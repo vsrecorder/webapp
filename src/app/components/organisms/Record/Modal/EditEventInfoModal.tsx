@@ -402,7 +402,18 @@ export default function EditEventInfoModal({
         closeToast(toastId);
       }
 
-      const ret: RecordUpdateResponseType = await res.json();
+      // 応答が読めなくても、記録は送った内容で更新されている。送った値で画面へ反映し、
+      // このあとの後片付け(使わなくなったイベントの削除など)も続ける
+      let ret: Pick<
+        RecordUpdateResponseType,
+        "official_event_id" | "tonamel_event_id" | "unofficial_event_id" | "tcg_meister_url" | "event_date"
+      >;
+      try {
+        ret = await res.json();
+      } catch (error) {
+        console.error(error);
+        ret = data;
+      }
 
       addToast({
         title: "変更完了",
@@ -461,10 +472,15 @@ export default function EditEventInfoModal({
         };
       });
 
-      triggerNotificationsRefresh();
-      // 開催日・イベントの格が変わると使用デッキのきずなLv.が動く
-      refreshKizuna();
-      onUpdated?.();
+      // ここから先で例外が出ても、変更は済んでいる。「変更失敗」とは出さずに閉じる
+      try {
+        triggerNotificationsRefresh();
+        // 開催日・イベントの格が変わると使用デッキのきずなLv.が動く
+        refreshKizuna();
+        onUpdated?.();
+      } catch (error) {
+        console.error(error);
+      }
 
       onClose();
     } catch (error) {
@@ -475,6 +491,13 @@ export default function EditEventInfoModal({
 
       if (toastId) {
         closeToast(toastId);
+      }
+
+      // 記録の更新は済んでいる(完了のトーストは出してある)。開いたままにしたり「変更失敗」と
+      // 出したりすると、失敗したのに反映されているように見え、押し直して同じ変更を送ることになる
+      if (saved) {
+        onClose();
+        return;
       }
 
       addToast({
@@ -492,12 +515,7 @@ export default function EditEventInfoModal({
 
       // 失敗時は閉じない。入力内容を保持したまま、そのままやり直せるようにする
       // (閉じると、開き直したときに入力が記録の内容へ戻ってしまう)。
-      // 記録の更新が済んだあとの後処理で失敗した場合だけは、これまでどおり閉じる
-      if (saved) {
-        onClose();
-      } else {
-        setIsUpdating(false);
-      }
+      setIsUpdating(false);
     }
   }
 

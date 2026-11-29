@@ -380,6 +380,46 @@ describe("EditEventInfoModal", () => {
       expect(count("PUT", RECORD)).toBe(1);
     });
 
+    /*
+     * 記録の更新は済んでいるのに応答が読めなかった場合。以前は画面への反映・使わなくなった
+     * イベントの削除・onUpdated をすべて飛ばして閉じていたので、画面は古いイベントのままだった。
+     */
+    it("更新は済んだのに応答が読めなかったときも、送った内容で画面へ反映して閉じる", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      stubFetch((call) => {
+        if (call.url === EVENTS && call.method === "POST") return ok(created, 201);
+        if (call.url === RECORD && call.method === "PUT") {
+          return new Response("<html>壊れた応答</html>", { headers: json });
+        }
+      });
+      const onOpenChange = vi.fn();
+      const onUpdated = vi.fn();
+      let applied: RecordGetByIdResponseType | null = null;
+      const setRecord = vi.fn(
+        (update: (prev: RecordGetByIdResponseType | null) => RecordGetByIdResponseType | null) => {
+          applied = update(officialRecord);
+        },
+      );
+      render(
+        <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+          <EditEventInfoModal
+            record={officialRecord}
+            setRecord={setRecord as never}
+            isOpen
+            onOpenChange={onOpenChange}
+            onUpdated={onUpdated}
+          />
+        </SWRConfig>,
+      );
+
+      await fillUnofficial("自主大会");
+      fireEvent.click(submitButton());
+
+      await waitFor(() => expect(onOpenChange).toHaveBeenCalled());
+      expect(onUpdated).toHaveBeenCalledTimes(1);
+      expect(applied).toMatchObject({ official_event_id: 0, unofficial_event_id: NEW_EVENT_ID });
+    });
+
     // 保存は済んでいるので、開いたままにすると「失敗したのに反映されている」ように見える
     it("記録の更新が済んだあとの後処理で失敗した場合は閉じる", async () => {
       vi.spyOn(console, "error").mockImplementation(() => {});

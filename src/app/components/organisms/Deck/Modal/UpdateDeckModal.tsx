@@ -212,6 +212,8 @@ export default function UpdateDeckModal({
     // サーバへの保存が済んだか。済んだあとの後処理で例外が出た場合は、開いたままにしない
     // (保存は済んでいるので、開いたままだと「失敗したのに反映されている」ように見える)
     let saved = false;
+    // 完了のトーストを出したか(後処理の例外で、完了をもう一度出さないため)
+    let announced = false;
 
     try {
       // URLの末尾に "/" を付けない。Next.js(trailingSlash: false)は
@@ -243,6 +245,8 @@ export default function UpdateDeckModal({
         color: "success",
         timeout: 3000,
       });
+
+      announced = true;
 
       setDeck({
         ...ret,
@@ -298,6 +302,22 @@ export default function UpdateDeckModal({
         closeToast(toastId);
       }
 
+      if (saved) {
+        // 保存は済んでいる。「失敗」と出すと押し直され、二重に登録・作成される
+        // (対戦結果の追加と同じ方針)。完了をまだ出していなければ出し、画面に出ないときは
+        // 読み込み直すよう添える
+        if (!announced) {
+          addToast({
+            title: "デッキ情報の更新が完了",
+            description: "デッキ情報を更新しました。画面に反映されないときは、読み込み直してください",
+            color: "success",
+            timeout: 5000,
+          });
+        }
+        onClose();
+        return;
+      }
+
       addToast({
         title: "デッキ情報の更新に失敗",
         description: (
@@ -313,12 +333,7 @@ export default function UpdateDeckModal({
 
       // 失敗時は閉じない。入力内容を保持したまま、そのまま再送できるようにする
       // (閉じると、閉じたときの後始末が入力を初期値に戻してしまい、デッキ名・アイコン・タグを入れ直すことになる)。
-      // 保存が済んだあとの後処理で失敗した場合だけは、これまでどおり閉じる
-      if (saved) {
-        onClose();
-      } else {
-        setIsDisabled(false);
-      }
+      setIsDisabled(false);
     }
   };
 

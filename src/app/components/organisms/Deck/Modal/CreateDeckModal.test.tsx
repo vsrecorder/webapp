@@ -6,6 +6,17 @@ import CreateDeckModal from "@app/components/organisms/Deck/Modal/CreateDeckModa
 
 import { DeckPokemonSpriteType } from "@app/types/pokemon_sprite";
 
+// 完了・失敗の通知(addToast)だけを差し替える。他の HeroUI の部品は本物を使う
+const addToast = vi.hoisted(() =>
+  vi.fn<(props: { title?: unknown; description?: unknown }) => string>(() => "toast-1"),
+);
+vi.mock("@heroui/react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@heroui/react")>()),
+  addToast,
+  closeToast: vi.fn(),
+}));
+const toastTitles = () => addToast.mock.calls.map(([props]) => props.title);
+
 // アイコン一覧(/api/pokemon-sprites)・デッキコード確認とも、ここでは空で返しておく。
 // 一覧が届く前でも id から画像を組めることの確認も兼ねる。
 beforeEach(() => {
@@ -17,7 +28,10 @@ beforeEach(() => {
   );
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  addToast.mockClear();
+});
 
 // PokemonSprite は id(先頭ゼロ除去)を alt に出す。アイコン無しは "unknown"
 const spriteIds = () =>
@@ -167,7 +181,7 @@ describe("CreateDeckModal", () => {
     });
 
     // 保存は済んでいるので、開いたままにすると、もう一度押して同じデッキが二重に登録される
-    it("保存が済んだあとの後処理で失敗した場合は閉じる", async () => {
+    it("保存が済んだあとの後処理で失敗した場合は、完了として閉じる", async () => {
       const postCount = stubDeckPost(() => new Response("{}", { status: 201, headers: json }));
       const onOpenChange = vi.fn();
       const onCreated = vi.fn(() => {
@@ -182,6 +196,9 @@ describe("CreateDeckModal", () => {
       await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
       await waitFor(() => expect(onOpenChange).toHaveBeenCalled());
       expect(postCount()).toBe(1);
+      // 「失敗」とは出さない。完了は 1 回だけ出す(後処理の前に出している)
+      expect(toastTitles()).not.toContain("デッキ登録に失敗");
+      expect(toastTitles().filter((t) => t === "デッキ登録が完了")).toHaveLength(1);
 
       consoleError.mockRestore();
     });

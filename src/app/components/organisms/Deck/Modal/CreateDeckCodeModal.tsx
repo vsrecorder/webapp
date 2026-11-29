@@ -166,6 +166,8 @@ export default function CreateDeckCodeModal({
     // サーバへの保存が済んだか。済んだあとの後処理で例外が出た場合は、開いたままにしない
     // (もう一度押すと、同じバージョンが二重に作られるため)
     let saved = false;
+    // 完了のトーストを出したか(後処理の例外で、完了をもう一度出さないため)
+    let announced = false;
 
     try {
       const res = await fetch(`/api/deckcodes`, {
@@ -199,6 +201,8 @@ export default function CreateDeckCodeModal({
         color: "success",
         timeout: 3000,
       });
+
+      announced = true;
 
       // 件数を出している側と記録詳細は SWR キャッシュを見ているので、新しいバージョンを足して取り直す。
       // setDeckCode より先に行う: 記録詳細では setDeckCode が記録の使用バージョンを付け替えるので、
@@ -240,6 +244,22 @@ export default function CreateDeckCodeModal({
         closeToast(toastId);
       }
 
+      if (saved) {
+        // 保存は済んでいる。「失敗」と出すと押し直され、二重に登録・作成される
+        // (対戦結果の追加と同じ方針)。完了をまだ出していなければ出し、画面に出ないときは
+        // 読み込み直すよう添える
+        if (!announced) {
+          addToast({
+            title: "新しいバージョンの作成が完了",
+            description: "新しいバージョンを作成しました。画面に反映されないときは、読み込み直してください",
+            color: "success",
+            timeout: 5000,
+          });
+        }
+        onClose();
+        return;
+      }
+
       addToast({
         title: "新しいバージョンの作成に失敗",
         description: (
@@ -255,12 +275,7 @@ export default function CreateDeckCodeModal({
 
       // 失敗時は閉じない。入力内容を保持したまま、そのまま再送できるようにする
       // (閉じると、閉じたときの後始末が入力を初期値に戻してしまい、デッキコード・メモ・タグ・アイコンを入れ直すことになる)。
-      // 保存が済んだあとの後処理で失敗した場合だけは、これまでどおり閉じる
-      if (saved) {
-        onClose();
-      } else {
-        setIsDisabled(false);
-      }
+      setIsDisabled(false);
     }
   };
 

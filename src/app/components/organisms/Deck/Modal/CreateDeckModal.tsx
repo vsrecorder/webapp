@@ -264,6 +264,8 @@ export default function CreateDeckModal({
     // サーバへの保存が済んだか。済んだあとの後処理で例外が出た場合は、開いたままにしない
     // (もう一度押すと、同じデッキが二重に登録されるため)
     let saved = false;
+    // 完了のトーストを出したか(後処理の例外で、完了をもう一度出さないため)
+    let announced = false;
 
     try {
       const res = await fetch("/api/decks", {
@@ -291,6 +293,8 @@ export default function CreateDeckModal({
         timeout: 3000,
       });
 
+      announced = true;
+
       // 導線を問わないデッキ登録のベースライン計測
       // (クイックスタート経由は DeckCodeQuickStartModal 側で同じイベントを送っている)。
       sendGAEvent("event", "deck_created", {
@@ -312,6 +316,22 @@ export default function CreateDeckModal({
         closeToast(toastId);
       }
 
+      if (saved) {
+        // 保存は済んでいる。「失敗」と出すと押し直され、二重に登録・作成される
+        // (対戦結果の追加と同じ方針)。完了をまだ出していなければ出し、画面に出ないときは
+        // 読み込み直すよう添える
+        if (!announced) {
+          addToast({
+            title: "デッキ登録が完了",
+            description: "デッキに登録しました。画面に反映されないときは、読み込み直してください",
+            color: "success",
+            timeout: 5000,
+          });
+        }
+        onClose();
+        return;
+      }
+
       addToast({
         title: "デッキ登録に失敗",
         description: (
@@ -327,12 +347,7 @@ export default function CreateDeckModal({
 
       // 失敗時は閉じない。入力内容を保持したまま、そのまま再送できるようにする
       // (閉じると、閉じたときの後始末が入力を初期値に戻してしまい、デッキ名・デッキコード・アイコン・タグを入れ直すことになる)。
-      // 保存が済んだあとの後処理で失敗した場合だけは、これまでどおり閉じる
-      if (saved) {
-        onClose();
-      } else {
-        setIsDisabled(false);
-      }
+      setIsDisabled(false);
     }
   };
 

@@ -6,7 +6,7 @@ module.exports = {
       instances: 2,
       exec_mode: 'cluster',
       //
-      // プロセス単位のメモリ上限。docker-compose.yml の mem_limit(1536m)は
+      // プロセス単位のメモリ上限。docker-compose.yml の mem_limit(1024m)は
       // コンテナ全体に対するカーネルの制限で、超えると cgroup の OOM Killer が
       // プロセスを SIGKILL する。処理中のリクエストはその場で切断される。
       //

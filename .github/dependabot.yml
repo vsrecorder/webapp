@@ -27,6 +27,20 @@ updates:
       npm-minor-and-patch:
         update-types: ["minor", "patch"]
 
+  # 実行用イメージに載せる pm2(docker/pm2/package.json / package-lock.json)。
+  # Dockerfile の prep 段がこの lock のとおりに入れる。本番の pid 1 になるので、
+  # アプリの依存とは PR を分け、メジャー・マイナー・パッチを問わず 1 本ずつ変更点を読んでから取り込む。
+  - package-ecosystem: "npm"
+    directory: "/docker/pm2"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Tokyo"
+    open-pull-requests-limit: 2
+    cooldown:
+      default-days: 7
+
   # Dockerfile のベースイメージ。ビルド用の node(タグ)と、実行用のディストロレス(ダイジェスト)。
   # ディストロレスは版のタグが無くダイジェストで固定しているので、ダイジェストの更新が PR で来る。
   # 実行時の Node のパッチ版はこの PR で上がる(Dockerfile 冒頭を参照)。

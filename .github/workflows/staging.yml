@@ -5,38 +5,102 @@ on:
   push:
     branches:
       - 'main'
-      - 'master'
 
 # GITHUB_TOKEN の権限は、リポジトリの取得(checkout)に要る読み取りだけにする。
 # リポジトリの設定(Settings → Actions → Workflow permissions)が書き込み可に変わっても、
 # ここで絞った権限が優先される。このワークフローは GitHub への書き込み(コメント・リリース・
 # タグなど)をしないので、書き込みが要るステップを足すときは、そのジョブにだけ permissions を書き足すこと。
+# ジョブの permissions はここの指定に足されるのではなく丸ごと置き換わり、書かなかった権限は
+# none になる。checkout が要る contents: read も、そのジョブに併せて書くこと。
 permissions:
   contents: read
 
+#
+# 同時に走らせない。続けて merge すると push ごとにビルドが並走し、後に終わった方が latest を取る。
+# ビルドの所要時間は 2〜3 分でばらつくので、古いコミットのビルドが後に終わると latest が
+# 古い中身へ戻る(2026-11-25 に 5 本が並走し、1 組で完了順が逆転した。このときは最後の
+# コミットのビルドがたまたま最後に終わった)。
+#
+# cancel-in-progress: false なので、走っている実行は最後までやり、次の 1 本が待つ。
+# 待っている間にさらに push が来ると、待っていた方が取り消されて新しい方に置き換わる
+# (取り消された実行は Actions の一覧に cancelled と出る。そのコミット単体のイメージは作られない)。
+# 結果として、最後に push したコミットのビルドが必ず最後に終わる。
+#
+concurrency:
+  group: staging-latest
+  cancel-in-progress: false
+
+#
+# run: の中に ${{ }} を直接書かないこと。式はシェルが解釈する前に文字として埋め込まれるので、
+# 値に " や $ や ; が入っていると、コマンドの一部として実行される(ブランチ名は git の参照名として
+# 有効な範囲で自由に付けられる。secrets の値も同じ壊れ方をする)。
+# 値は env: に渡し、シェルの変数として引く。
+#
 jobs:
   build-and-push-container-image:
     runs-on: ubuntu-latest
+    # 普段は 2〜3 分で終わる。指定しないと、固まったビルドが既定の 360 分まで走り続け、
+    # 上の concurrency で後続のビルドも待たされたままになる
+    timeout-minutes: 15
     steps:
+      # ここで作る vsrecorder/webapp:latest は、本番の make deploy がそのまま取り込む。
+      # 手動実行(workflow_dispatch)は Actions の画面でどのブランチでも選べるので、
+      # main 以外では何もせずに止める(レビュー前のブランチの中身で latest を上書きさせない)。
+      - name: Verify Branch
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          if [[ "$REF" != "refs/heads/main" ]]; then
+            echo "::error::main 以外からは実行できません(${REF})。latest は本番が取り込むイメージです。"
+            exit 1
+          fi
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 後続のステップで git の認証操作はしないので、トークンを .git/config に残さない
+          persist-credentials: false
       - name: Login to Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
+      #
+      # レイヤーキャッシュ(--cache-from / --cache-to)は使っていない。毎回すべての層を作り直す。
+      #
+      # 以前は --cache-from vsrecorder/webapp:latest を付けていたが、キャッシュの情報を持たない
+      # イメージを指していたので一度も効いておらず(実行ログに CACHED が 0 行)、外した。
+      # 効かせるには、途中の段(deps・builder・prep)の層も書き出す mode=max が要る
+      # (BUILDKIT_INLINE_CACHE=1 は最終段の層しか持たないので、npm ci の層が入らない)。
+      #
+      # mode=max を手元で測ると(2026-11-29)、ソースを 1 行変えた再ビルドで npm ci と pm2 の導入が
+      # 省けて 23 秒縮む一方、毎回作り直される next build の層(圧縮後 約 410MB)の書き出しに
+      # 36 秒かかり、差し引きで遅くなった。速くするなら、ビルド時間の半分以上を占める
+      # next build の側から見ること。
+      #
+      # --label でイメージに元のコミットを刻む(GITHUB_SHA はランナーが用意する環境変数)。
+      # 本番の make deploy が、取り込んだ latest とチェックアウト中のコミットを照らし合わせる
+      # (Makefile の verify-image)。
+      #
       - name: Build Container Image
+        env:
+          NEXT_PUBLIC_FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ secrets.FIREBASE_AUTH_DOMAIN }}
+          NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ secrets.FIREBASE_STORAGE_BUCKET }}
+          NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.FIREBASE_MESSAGING_SENDER_ID }}
+          NEXT_PUBLIC_FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
         run: |
           DOCKER_BUILDKIT=1 \
           docker build . \
-            --build-arg NEXT_PUBLIC_FIREBASE_API_KEY="${{ secrets.FIREBASE_API_KEY }}" \
-            --build-arg NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN="${{ secrets.FIREBASE_AUTH_DOMAIN }}" \
-            --build-arg NEXT_PUBLIC_FIREBASE_PROJECT_ID="${{ secrets.FIREBASE_PROJECT_ID }}" \
-            --build-arg NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET="${{ secrets.FIREBASE_STORAGE_BUCKET }}" \
-            --build-arg NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID="${{ secrets.FIREBASE_MESSAGING_SENDER_ID }}" \
-            --build-arg NEXT_PUBLIC_FIREBASE_APP_ID="${{ secrets.FIREBASE_APP_ID }}" \
-            --build-arg NEXT_PUBLIC_VAPID_PUBLIC_KEY="${{ secrets.VAPID_PUBLIC_KEY }}" \
-            --cache-from vsrecorder/webapp:latest \
+            --build-arg NEXT_PUBLIC_FIREBASE_API_KEY="$NEXT_PUBLIC_FIREBASE_API_KEY" \
+            --build-arg NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN="$NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN" \
+            --build-arg NEXT_PUBLIC_FIREBASE_PROJECT_ID="$NEXT_PUBLIC_FIREBASE_PROJECT_ID" \
+            --build-arg NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET="$NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET" \
+            --build-arg NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID="$NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID" \
+            --build-arg NEXT_PUBLIC_FIREBASE_APP_ID="$NEXT_PUBLIC_FIREBASE_APP_ID" \
+            --build-arg NEXT_PUBLIC_VAPID_PUBLIC_KEY="$NEXT_PUBLIC_VAPID_PUBLIC_KEY" \
+            --label org.opencontainers.image.revision="$GITHUB_SHA" \
             --tag vsrecorder/webapp:latest
       - name: Push Container Image
         run: |
@@ -47,18 +111,21 @@ jobs:
     needs:
       - build-and-push-container-image
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Slack Notification
-        run: |
-          SLACK_WEBHOOK_URL="${{ secrets.SLACK_WEBHOOK_URL }}" \
-          SUCCESS="${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}" \
-          WORKFLOW="${{ github.workflow }}" \
-          SERVER_URL="${{ github.server_url }}" \
-          REPOSITORY="${{ github.repository }}" \
-          BRANCH="${{ github.ref_name }}" \
-          SHA="${{ github.sha }}" \
-          RUN_ID="${{ github.run_id }}" \
-          ACTOR="${{ github.actor }}" \
-          /bin/bash ./.github/scripts/notify_slack.sh
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SUCCESS: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+          WORKFLOW: ${{ github.workflow }}
+          SERVER_URL: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          ACTOR: ${{ github.actor }}
+        run: /bin/bash ./.github/scripts/notify_slack.sh

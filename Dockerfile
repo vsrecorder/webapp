@@ -23,6 +23,9 @@
 # 最新のダイジェストは次で分かる(先頭の Digest。プラットフォーム別ではなく index のもの):
 #   docker buildx imagetools inspect gcr.io/distroless/nodejs26-debian13:latest
 #
+# CI の lint・テスト(.github/workflows/pull_request-to-main-branch.yml)は、下の行から Node の版を
+# 読んで同じ版で走る。`FROM node:<x.y.z>-… AS base` の形を変えると、読み取れずに CI が落ちる。
+#
 FROM node:26.13.1-trixie-slim AS base
 
 FROM gcr.io/distroless/nodejs26-debian13:latest@sha256:b462e87a3db156aea160dd8a5306b85d02c3061ca0e3194fe0af81282a830ab0 AS runtime
@@ -105,8 +108,18 @@ RUN --mount=type=bind,from=runtime,source=/nodejs/bin/node,target=/tmp/runtime-n
     if (older) { console.error("実行側(distroless)の Node がビルド側より古い、またはメジャーが違います。runtime のダイジェストを上げてください。"); process.exit(1); }' \
   "$(node -p process.versions.node)" "$(/tmp/runtime-node -p process.versions.node)"
 
+#
 # pm2 は npm が無い実行用イメージでは入れられないので、ここで入れて丸ごと運ぶ。
-RUN npm install -g pm2
+#
+# 版は docker/pm2/package-lock.json で、pm2 が依存するパッケージごと固定する。
+# 以前は `npm install -g pm2` で、ビルドのたびにその時点の最新版(依存も含む)が入っていた。
+# 同じコミットから違う中身のイメージができ、公開直後の版が本番の pid 1 にそのまま入る
+# (npm の依存に掛けている 7 日の cooldown が、ここだけ効いていなかった)。
+# 更新は Dependabot の PR で受ける(.github/dependabot.yml の /docker/pm2)。
+# 手で上げるときは docker/pm2 で package.json の版を書き換え、`npm install --package-lock-only`。
+#
+COPY docker/pm2/package.json docker/pm2/package-lock.json /opt/pm2/
+RUN cd /opt/pm2 && npm ci --omit=dev --no-audit --no-fund
 
 #
 # 実行ユーザ nextjs(uid 1001)。ディストロレス既定の nonroot(uid 65532)にしないのは、
@@ -196,7 +209,8 @@ ENV MALLOC_ARENA_MAX=2
 # ステージをまたぐ COPY は元の所有者をそのまま引き継ぐ(prep で付けた uid 1001 が残る)。
 COPY --from=prep /out/etc/passwd /out/etc/group /etc/
 COPY --from=prep --chown=1001:1001 /out/home/nextjs /home/nextjs
-COPY --from=prep /usr/local/lib/node_modules/pm2 /opt/pm2
+# pm2 本体は /opt/pm2/node_modules/pm2、その依存は隣(/opt/pm2/node_modules/*)に並ぶ
+COPY --from=prep /opt/pm2 /opt/pm2
 COPY --from=prep /out/app /app
 
 USER nextjs
@@ -211,4 +225,4 @@ ENV HOSTNAME="0.0.0.0"
 
 # ENTRYPOINT はディストロレス既定の /nodejs/bin/node。シェルが無いので
 # pm2-runtime の shebang(#!/usr/bin/env node)は解決できず、node の引数として渡す。
-CMD ["/opt/pm2/bin/pm2-runtime", "start", "ecosystem.config.cjs"]
+CMD ["/opt/pm2/node_modules/pm2/bin/pm2-runtime", "start", "ecosystem.config.cjs"]

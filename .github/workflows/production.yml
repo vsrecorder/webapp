@@ -10,54 +10,106 @@ on:
 # リポジトリの設定(Settings → Actions → Workflow permissions)が書き込み可に変わっても、
 # ここで絞った権限が優先される。このワークフローは GitHub への書き込み(コメント・リリース・
 # タグなど)をしないので、書き込みが要るステップを足すときは、そのジョブにだけ permissions を書き足すこと。
+# ジョブの permissions はここの指定に足されるのではなく丸ごと置き換わり、書かなかった権限は
+# none になる。checkout が要る contents: read も、そのジョブに併せて書くこと。
 permissions:
   contents: read
 
+#
+# run: の中に ${{ }} を直接書かないこと。式はシェルが解釈する前に文字として埋め込まれるので、
+# 値に " や $ や ; が入っていると、コマンドの一部として実行される(タグ名やブランチ名は
+# git の参照名として有効な範囲で自由に付けられる。secrets の値も同じ壊れ方をする)。
+# 値は env: に渡し、シェルの変数("$IMAGE_TAG" など)として引く。
+#
 jobs:
   build-and-push-container-image:
     runs-on: ubuntu-latest
+    # 普段は 2〜3 分で終わる。指定しないと、固まったビルドが既定の 360 分まで走り続ける
+    timeout-minutes: 15
     steps:
+      # 手動実行(workflow_dispatch)は、Actions の画面でタグだけでなくブランチも選べる。
+      # ブランチを選ぶと ref_name がブランチ名になり、そのままイメージのタグになってしまう
+      # (main なら vsrecorder/webapp:main ができる)。v で始まるタグ以外では、何もせずに止める。
+      # あわせて、Docker のタグに使える文字だけでできているかも確かめる。
+      - name: Verify Tag
+        env:
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [[ "$REF" != refs/tags/v* ]] || [[ ! "$REF_NAME" =~ ^v[A-Za-z0-9_.-]{0,127}$ ]]; then
+            echo "::error::v で始まるタグ以外からは実行できません(${REF})。手動実行では「Use workflow from」でタグを選んでください。タグ名に使えるのは英数字と _ . - だけです。"
+            exit 1
+          fi
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 後続のステップで git の認証操作はしないので、トークンを .git/config に残さない
+          persist-credentials: false
+          # 下の Verify Tagged Commit が main との関係を調べるので、履歴を全部取る
+          # (既定の 1 コミットだけでは origin/main が手元に無い)
+          fetch-depth: 0
+      # タグは main に入っていないコミットにも打てる。レビュー前のブランチの中身が
+      # リリース用のイメージになるのを防ぐため、main の履歴に含まれるコミットだけを通す。
+      - name: Verify Tagged Commit
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::このタグが指すコミット(${GITHUB_SHA})は main に入っていません。main に merge してからタグを打ってください。"
+            exit 1
+          fi
       - name: Login to Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
+      # レイヤーキャッシュ(--cache-from)は使っていない。理由は staging.yml のコメントを参照
       - name: Build Container Image
+        env:
+          NEXT_PUBLIC_FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ secrets.FIREBASE_AUTH_DOMAIN }}
+          NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ secrets.FIREBASE_STORAGE_BUCKET }}
+          NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.FIREBASE_MESSAGING_SENDER_ID }}
+          NEXT_PUBLIC_FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          IMAGE_TAG: ${{ github.ref_name }}
         run: |
           DOCKER_BUILDKIT=1 \
           docker build . \
-            --build-arg NEXT_PUBLIC_FIREBASE_API_KEY="${{ secrets.FIREBASE_API_KEY }}" \
-            --build-arg NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN="${{ secrets.FIREBASE_AUTH_DOMAIN }}" \
-            --build-arg NEXT_PUBLIC_FIREBASE_PROJECT_ID="${{ secrets.FIREBASE_PROJECT_ID }}" \
-            --build-arg NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET="${{ secrets.FIREBASE_STORAGE_BUCKET }}" \
-            --build-arg NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID="${{ secrets.FIREBASE_MESSAGING_SENDER_ID }}" \
-            --build-arg NEXT_PUBLIC_FIREBASE_APP_ID="${{ secrets.FIREBASE_APP_ID }}" \
-            --build-arg NEXT_PUBLIC_VAPID_PUBLIC_KEY="${{ secrets.VAPID_PUBLIC_KEY }}" \
-            --cache-from vsrecorder/webapp:${{ github.ref_name }} \
-            --tag vsrecorder/webapp:${{ github.ref_name }}
+            --build-arg NEXT_PUBLIC_FIREBASE_API_KEY="$NEXT_PUBLIC_FIREBASE_API_KEY" \
+            --build-arg NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN="$NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN" \
+            --build-arg NEXT_PUBLIC_FIREBASE_PROJECT_ID="$NEXT_PUBLIC_FIREBASE_PROJECT_ID" \
+            --build-arg NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET="$NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET" \
+            --build-arg NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID="$NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID" \
+            --build-arg NEXT_PUBLIC_FIREBASE_APP_ID="$NEXT_PUBLIC_FIREBASE_APP_ID" \
+            --build-arg NEXT_PUBLIC_VAPID_PUBLIC_KEY="$NEXT_PUBLIC_VAPID_PUBLIC_KEY" \
+            --label org.opencontainers.image.revision="$GITHUB_SHA" \
+            --tag "vsrecorder/webapp:${IMAGE_TAG}"
       - name: Push Container Image
+        env:
+          IMAGE_TAG: ${{ github.ref_name }}
         run: |
-          docker push vsrecorder/webapp:${{ github.ref_name }}
+          docker push "vsrecorder/webapp:${IMAGE_TAG}"
 
   notify-slack:
     if: ${{ always() }}
     needs:
       - build-and-push-container-image
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Slack Notification
-        run: |
-          SLACK_WEBHOOK_URL="${{ secrets.SLACK_WEBHOOK_URL }}" \
-          SUCCESS="${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}" \
-          WORKFLOW="${{ github.workflow }}" \
-          SERVER_URL="${{ github.server_url }}" \
-          REPOSITORY="${{ github.repository }}" \
-          BRANCH="${{ github.ref_name }}" \
-          SHA="${{ github.sha }}" \
-          RUN_ID="${{ github.run_id }}" \
-          ACTOR="${{ github.actor }}" \
-          /bin/bash ./.github/scripts/notify_slack.sh
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SUCCESS: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+          WORKFLOW: ${{ github.workflow }}
+          SERVER_URL: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          ACTOR: ${{ github.actor }}
+        run: /bin/bash ./.github/scripts/notify_slack.sh

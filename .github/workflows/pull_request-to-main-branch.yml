@@ -11,6 +11,8 @@ on:
 # リポジトリの設定(Settings → Actions → Workflow permissions)が書き込み可に変わっても、
 # ここで絞った権限が優先される。このワークフローは GitHub への書き込み(コメント・リリース・
 # タグなど)をしないので、書き込みが要るステップを足すときは、そのジョブにだけ permissions を書き足すこと。
+# ジョブの permissions はここの指定に足されるのではなく丸ごと置き換わり、書かなかった権限は
+# none になる。checkout が要る contents: read も、そのジョブに併せて書くこと。
 permissions:
   contents: read
 
@@ -26,20 +28,44 @@ permissions:
 # Firebase などの build-arg も空になる。NEXT_PUBLIC_* は値がビルド結果へ埋め込まれるだけで、
 # 空でもビルドは通る(画面で auth/invalid-api-key になるだけ。push しないので問題ない)。
 #
+# run: の中に ${{ }} を直接書かないこと。式はシェルが解釈する前に文字として埋め込まれるので、
+# 値に " や $ や ; が入っていると、コマンドの一部として実行される(ブランチ名は git の参照名として
+# 有効な範囲で自由に付けられる。secrets の値も同じ壊れ方をする)。
+# 値は env: に渡し、シェルの変数として引く。
+#
 jobs:
   # lint(npm run lint)と vitest(npm test)。secrets は使わないので、Dependabot・fork の PR でもそのまま走る。
   # ビルドとは並行に走らせ、互いの結果を待たない(lint・テストが落ちても develop の push は止めない)。
   # 結果は notify-slack と PR のチェック欄に出る。
   lint-and-test:
     runs-on: ubuntu-latest
+    # 普段は 2 分ほどで終わる。指定しないと、固まったテストが既定の 360 分まで走り続ける
+    timeout-minutes: 15
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 後続のステップで git の認証操作はしないので、トークンを .git/config に残さない。
+          # この後の npm ci は依存のライフサイクルスクリプト(第三者のコード)を実行する
+          persist-credentials: false
+      # Node の版は Dockerfile の base(FROM node:<版>-… AS base)から読む。ここに版を直接書くと、
+      # Dependabot の PR が Dockerfile だけを上げたときに、ビルドより古い Node で lint とテストが
+      # 走り続ける(ずれても何も落ちないので気付けない)。
+      # 読み取れなかったとき(FROM の書き方を変えたとき)は、黙って別の版を使わずに落とす。
+      - name: Read Node.js Version From Dockerfile
+        id: node
+        run: |
+          version="$(sed -nE 's/^FROM node:([0-9]+\.[0-9]+\.[0-9]+)(-[^ ]*)? AS base$/\1/p' Dockerfile)"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Dockerfile から Node の版を読み取れませんでした(FROM node:<版>-… AS base の行を探しています)。"
+            exit 1
+          fi
+          echo "Node.js ${version}"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          # Dockerfile の base(node:26.13.1-trixie-slim)と揃える。上げるときは両方を変える
-          node-version: "26.13.1"
+          node-version: ${{ steps.node.outputs.version }}
           cache: npm
       - name: Install Dependencies
         id: install
@@ -53,30 +79,42 @@ jobs:
 
   build-and-push-container-image:
     runs-on: ubuntu-latest
+    # 普段は 2〜3 分で終わる
+    timeout-minutes: 15
     env:
       # secrets は steps の if で直接参照できないので、ジョブの env に真偽を移して使う
       HAS_REGISTRY_CREDENTIALS: ${{ secrets.DOCKER_USERNAME != '' && secrets.DOCKER_PASSWORD != '' }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Login to Container Registry
         if: env.HAS_REGISTRY_CREDENTIALS == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
+      # レイヤーキャッシュ(--cache-from)は使っていない。理由は staging.yml のコメントを参照
       - name: Build Container Image
+        env:
+          NEXT_PUBLIC_FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ secrets.FIREBASE_AUTH_DOMAIN }}
+          NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ secrets.FIREBASE_STORAGE_BUCKET }}
+          NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.FIREBASE_MESSAGING_SENDER_ID }}
+          NEXT_PUBLIC_FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
         run: |
           DOCKER_BUILDKIT=1 \
           docker build . \
-            --build-arg NEXT_PUBLIC_FIREBASE_API_KEY="${{ secrets.FIREBASE_API_KEY }}" \
-            --build-arg NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN="${{ secrets.FIREBASE_AUTH_DOMAIN }}" \
-            --build-arg NEXT_PUBLIC_FIREBASE_PROJECT_ID="${{ secrets.FIREBASE_PROJECT_ID }}" \
-            --build-arg NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET="${{ secrets.FIREBASE_STORAGE_BUCKET }}" \
-            --build-arg NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID="${{ secrets.FIREBASE_MESSAGING_SENDER_ID }}" \
-            --build-arg NEXT_PUBLIC_FIREBASE_APP_ID="${{ secrets.FIREBASE_APP_ID }}" \
-            --build-arg NEXT_PUBLIC_VAPID_PUBLIC_KEY="${{ secrets.VAPID_PUBLIC_KEY }}" \
-            --cache-from vsrecorder/webapp:develop \
+            --build-arg NEXT_PUBLIC_FIREBASE_API_KEY="$NEXT_PUBLIC_FIREBASE_API_KEY" \
+            --build-arg NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN="$NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN" \
+            --build-arg NEXT_PUBLIC_FIREBASE_PROJECT_ID="$NEXT_PUBLIC_FIREBASE_PROJECT_ID" \
+            --build-arg NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET="$NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET" \
+            --build-arg NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID="$NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID" \
+            --build-arg NEXT_PUBLIC_FIREBASE_APP_ID="$NEXT_PUBLIC_FIREBASE_APP_ID" \
+            --build-arg NEXT_PUBLIC_VAPID_PUBLIC_KEY="$NEXT_PUBLIC_VAPID_PUBLIC_KEY" \
             --tag vsrecorder/webapp:develop
       - name: Push Container Image
         if: env.HAS_REGISTRY_CREDENTIALS == 'true'
@@ -95,22 +133,25 @@ jobs:
       - lint-and-test
       - build-and-push-container-image
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     env:
       HAS_SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK_URL != '' }}
     steps:
       - name: Checkout Repository
         if: env.HAS_SLACK_WEBHOOK == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Slack Notification
         if: env.HAS_SLACK_WEBHOOK == 'true'
-        run: |
-          SLACK_WEBHOOK_URL="${{ secrets.SLACK_WEBHOOK_URL }}" \
-          SUCCESS="${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}" \
-          WORKFLOW="${{ github.workflow }}" \
-          SERVER_URL="${{ github.server_url }}" \
-          REPOSITORY="${{ github.repository }}" \
-          BRANCH="${{ github.ref_name }}" \
-          SHA="${{ github.sha }}" \
-          RUN_ID="${{ github.run_id }}" \
-          ACTOR="${{ github.actor }}" \
-          /bin/bash ./.github/scripts/notify_slack.sh
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SUCCESS: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+          WORKFLOW: ${{ github.workflow }}
+          SERVER_URL: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          ACTOR: ${{ github.actor }}
+        run: /bin/bash ./.github/scripts/notify_slack.sh

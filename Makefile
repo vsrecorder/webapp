@@ -41,8 +41,43 @@ deploy:
 	git pull --ff-only
 	git fetch --prune
 	docker compose pull
+	$(MAKE) verify-image
 	docker compose up -d --no-deps --wait webapp
 	$(MAKE) warmup
+
+#
+# 取り込んだイメージが、いまチェックアウトしているコミットから作られたものかを確かめる。
+#
+# latest は「最後に push されたビルド」を指すだけで、どのコミットの中身かは名前から分からない。
+# CI(For Staging)が終わる前や失敗した後に deploy すると、古いイメージのままコンテナを
+# 作り直して「デプロイした」ことになってしまう。CI はイメージに元のコミットをラベル
+# (org.opencontainers.image.revision)で刻んでいるので、それを HEAD と照らし合わせる。
+# 食い違ったら、コンテナを作り直す前に止める(動いているコンテナには触らない)。
+#
+# わざと別のコミットのイメージを動かすとき(切り戻しなど)は、確認を飛ばす:
+#   make deploy SKIP_IMAGE_CHECK=1
+#
+# DEPLOY_IMAGE は docker-compose.yml の image と揃えること。
+#
+DEPLOY_IMAGE ?= vsrecorder/webapp:latest
+
+.PHONY: verify-image
+verify-image:
+	@image_rev="$$(docker image inspect '$(DEPLOY_IMAGE)' --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' 2>/dev/null || true)"; \
+	head_rev="$$(git rev-parse HEAD)"; \
+	echo "イメージの元コミット: $${image_rev:-(ラベル無し)}"; \
+	echo "チェックアウト中    : $${head_rev}"; \
+	if [ -n "$$image_rev" ] && [ "$$image_rev" = "$$head_rev" ]; then \
+		exit 0; \
+	fi; \
+	if [ -n "$(SKIP_IMAGE_CHECK)" ]; then \
+		echo "食い違っていますが、SKIP_IMAGE_CHECK が指定されているので続けます。"; \
+		exit 0; \
+	fi; \
+	echo "エラー: $(DEPLOY_IMAGE) は、チェックアウト中のコミットから作られたものではありません。"; \
+	echo "  GitHub Actions の For Staging が終わっているか(失敗していないか)を確かめてください。"; \
+	echo "  このイメージのまま進めるなら: make deploy SKIP_IMAGE_CHECK=1"; \
+	exit 1
 
 #
 # 起動直後の最初の閲覧者に初回レンダリングを負わせないための予熱。

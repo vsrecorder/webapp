@@ -77,6 +77,10 @@ jobs:
       # 36 秒かかり、差し引きで遅くなった。速くするなら、ビルド時間の半分以上を占める
       # next build の側から見ること。
       #
+      # --label でイメージに元のコミットを刻む(GITHUB_SHA はランナーが用意する環境変数)。
+      # 本番の make deploy が、取り込んだ latest とチェックアウト中のコミットを照らし合わせる
+      # (Makefile の verify-image)。
+      #
       - name: Build Container Image
         env:
           NEXT_PUBLIC_FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
@@ -96,6 +100,7 @@ jobs:
             --build-arg NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID="$NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID" \
             --build-arg NEXT_PUBLIC_FIREBASE_APP_ID="$NEXT_PUBLIC_FIREBASE_APP_ID" \
             --build-arg NEXT_PUBLIC_VAPID_PUBLIC_KEY="$NEXT_PUBLIC_VAPID_PUBLIC_KEY" \
+            --label org.opencontainers.image.revision="$GITHUB_SHA" \
             --tag vsrecorder/webapp:latest
       - name: Push Container Image
         run: |

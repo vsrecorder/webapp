@@ -169,11 +169,16 @@ Docker イメージのビルドと Docker Compose によるデプロイに対応
 
 ```bash
 make image     # Docker イメージのビルド & push
-make deploy    # git pull → イメージ pull → compose up
+make deploy    # git pull → イメージ pull → イメージの元コミットを確認 → compose up
 make up        # docker compose up -d
 make down      # docker compose down
 make restart   # 再起動
 ```
+
+`make deploy` は、取り込んだイメージがチェックアウト中のコミットから作られたものでなければ、コンテナを作り直す前に止まります
+（CI がイメージに刻むラベル `org.opencontainers.image.revision` と `HEAD` を比べる）。
+止まったときは GitHub Actions の For Staging が終わっているかを確かめてください。
+切り戻しなどでわざと別のコミットのイメージを動かすときは `make deploy SKIP_IMAGE_CHECK=1`。
 
 実行用イメージはディストロレス（`gcr.io/distroless/nodejs26-debian13`）で、シェルも `wget` も `ps` も入っていません。
 

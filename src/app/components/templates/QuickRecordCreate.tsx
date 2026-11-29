@@ -174,6 +174,20 @@ export default function TemplateQuickRecordCreate({
     useState<number>(DEFAULT_REGULATION_ID);
   const [tonamelEventId, setTonamelEventId] = useState("");
   const [tonamelValid, setTonamelValid] = useState(false);
+
+  /*
+   * 開催日を変える。開催日が変わるとその日の公式イベント候補も変わるため、選択を解除する。
+   *
+   * 開催日は全種別で共通なので、Tonamel の日付欄もここを通すこと。以前は Tonamel の日付欄だけ
+   * setEventDate を直接呼んでいて、公式イベントを選んだあと Tonamel で日付を変えて戻ると、
+   * 選択欄は空欄に見えるのに選択が残り、別の日の公式イベントの記録が保存できた。
+   */
+  function changeEventDate(value: CalendarDate | null) {
+    setEventDate(value == null ? today(JST_TIME_ZONE) : value);
+    setOfficialEventId(null);
+    setOfficialEventRegulationId(DEFAULT_REGULATION_ID);
+  }
+
   const [yourPrizeCards, setYourPrizeCards] = useState(0);
   const [opponentsPrizeCards, setOpponentsPrizeCards] = useState(0);
   const [memo, setMemo] = useState("");
@@ -925,7 +939,7 @@ export default function TemplateQuickRecordCreate({
                   // Tonamelは記録作成ページと同等の入力(開催日DatePicker＋ID検証＋プレビュー)
                   <TonamelEventInput
                     date={eventDate}
-                    onDateChange={setEventDate}
+                    onDateChange={changeEventDate}
                     eventId={tonamelEventId}
                     onEventIdChange={setTonamelEventId}
                     onValidityChange={setTonamelValid}
@@ -945,12 +959,7 @@ export default function TemplateQuickRecordCreate({
                         size="sm"
                         firstDayOfWeek="sun"
                         value={eventDate}
-                        onChange={(value) => {
-                          setEventDate(value == null ? today(JST_TIME_ZONE) : value);
-                          // 開催日が変わると公式イベント候補も変わるため、選択をリセットする
-                          setOfficialEventId(null);
-                          setOfficialEventRegulationId(DEFAULT_REGULATION_ID);
-                        }}
+                        onChange={changeEventDate}
                       />
                     </div>
 

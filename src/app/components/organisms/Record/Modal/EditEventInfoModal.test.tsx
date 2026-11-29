@@ -12,6 +12,29 @@ vi.mock("next-auth/react", () => ({
 }));
 vi.mock("@next/third-parties/google", () => ({ sendGAEvent: vi.fn() }));
 
+/*
+ * Tonamel の入力欄は本物のまま、開催日を変えるボタンだけを添える。
+ * 日付ピッカー(HeroUI)は jsdom ではセグメントの入力を再現しづらいので、
+ * 日付欄が呼ぶ onDateChange をこのボタンで直接呼ぶ。
+ */
+vi.mock("@app/components/organisms/Record/TonamelEventInput", async (importOriginal) => {
+  const { default: Real } =
+    await importOriginal<typeof import("@app/components/organisms/Record/TonamelEventInput")>();
+  const { CalendarDate } = await import("@internationalized/date");
+  return {
+    default: function TonamelEventInputWithDateButton(props: Parameters<typeof Real>[0]) {
+      return (
+        <>
+          <Real {...props} />
+          <button type="button" onClick={() => props.onDateChange(new CalendarDate(2026, 11, 21))}>
+            テスト用: Tonamel の開催日を変える
+          </button>
+        </>
+      );
+    },
+  };
+});
+
 // jsdom は ResizeObserver / IntersectionObserver を持たない
 globalThis.ResizeObserver = class {
   observe() {}
@@ -174,6 +197,31 @@ describe("EditEventInfoModal", () => {
       expect(count("PUT", `${EVENTS}/${OLD_EVENT_ID}`)).toBe(2);
       expect(count("PUT", RECORD)).toBe(1);
     });
+  });
+
+  /*
+   * 開催日は全種別で共通。公式イベントの選択は「その日の候補」から選んだものなので、
+   * どのタブで開催日を変えても解除する。以前は Tonamel のタブの日付欄だけが解除しておらず、
+   * 公式イベントのタブへ戻ると選択欄は空欄に見えるのに選択が残り、
+   * 別の日付の公式イベントの記録として保存できた。
+   */
+  it("Tonamel のタブで開催日を変えたら、公式イベントの選択を解除する", async () => {
+    const { count } = stubFetch(() => undefined);
+    renderModal({ record: officialRecord, onOpenChange: () => {} });
+
+    // 公式イベントの記録なので、最初は公式イベントのタブ。何も変えていないので押せない
+    await screen.findByRole("tab", { name: "Tonamel" });
+    expect(isDisabled(submitButton())).toBe(true);
+
+    selectTab("Tonamel");
+    fireEvent.click(await screen.findByRole("button", { name: "テスト用: Tonamel の開催日を変える" }));
+    selectTab("公式イベント");
+
+    // 開催日が変わったので「変更あり」だが、イベントが選ばれていないので押せない
+    await screen.findByText("イベント");
+    await waitFor(() => expect(isDisabled(submitButton())).toBe(true));
+    fireEvent.click(submitButton());
+    expect(count("PUT", RECORD)).toBe(0);
   });
 
   describe("公式イベントから自由形式へ変える", () => {

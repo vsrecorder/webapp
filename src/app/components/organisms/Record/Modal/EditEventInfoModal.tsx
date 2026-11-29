@@ -268,9 +268,11 @@ export default function EditEventInfoModal({
 
   const canSubmit = !isLoading && !isUpdating && isFilled && isChanged;
 
+  // 開催日を変える。開催日が変わるとその日の公式イベント候補も変わるため、選択をリセットする。
+  // 開催日は全種別で共通なので、Tonamel の日付欄もここを通すこと(以前は Tonamel の日付欄だけ
+  // setEventDate を直接呼んでいて、公式イベントの選択が残ったまま別の日付で保存できた)
   const handleDateChange = useCallback((value: CalendarDate | null) => {
     setEventDate(value == null ? today(JST_TIME_ZONE) : value);
-    // 開催日が変わるとその日の公式イベント候補も変わるため、選択をリセットする
     setOfficialEventId(null);
   }, []);
 
@@ -598,7 +600,7 @@ export default function EditEventInfoModal({
                         {/* Tonamelは記録作成と同等の入力(開催日DatePicker＋ID検証＋プレビュー) */}
                         <TonamelEventInput
                           date={eventDate}
-                          onDateChange={setEventDate}
+                          onDateChange={handleDateChange}
                           eventId={tonamelEventId}
                           onEventIdChange={setTonamelEventId}
                           onValidityChange={setIsValidTonamelEventId}

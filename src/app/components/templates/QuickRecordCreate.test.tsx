@@ -18,6 +18,41 @@ vi.mock("@next/third-parties/google", () => ({ sendGAEvent: vi.fn() }));
 // 記録を作ったあとのルーターのキャッシュ破棄(サーバーアクション)。ここでは呼ばれるだけでよい
 vi.mock("@app/actions/routerCache", () => ({ refreshClientRouterCache: async () => {} }));
 
+/*
+ * 公式イベントの選択欄(react-select)と、Tonamel の日付欄(HeroUI の DatePicker)は jsdom では
+ * 操作しづらい。公式イベントは「選ぶ」ボタンに置き換え、Tonamel は本物の入力欄に
+ * 「開催日を変える」ボタンを添える(日付欄が呼ぶ onDateChange を直接呼ぶ)。
+ */
+vi.mock("@app/components/organisms/Record/OfficialEventSelect", () => ({
+  default: function OfficialEventSelectStub(props: {
+    selectedId: number | null;
+    onChange: (option: { id: number; title: string } | null) => void;
+  }) {
+    return (
+      <button type="button" onClick={() => props.onChange({ id: 1190477, title: "ジムバトル" })}>
+        テスト用: 公式イベントを選ぶ(選択中: {props.selectedId ?? "なし"})
+      </button>
+    );
+  },
+}));
+vi.mock("@app/components/organisms/Record/TonamelEventInput", async (importOriginal) => {
+  const { default: Real } =
+    await importOriginal<typeof import("@app/components/organisms/Record/TonamelEventInput")>();
+  const { CalendarDate } = await import("@internationalized/date");
+  return {
+    default: function TonamelEventInputWithDateButton(props: Parameters<typeof Real>[0]) {
+      return (
+        <>
+          <Real {...props} />
+          <button type="button" onClick={() => props.onDateChange(new CalendarDate(2026, 11, 21))}>
+            テスト用: Tonamel の開催日を変える
+          </button>
+        </>
+      );
+    },
+  };
+});
+
 // 保存後の後処理のひとつ。失敗させるテストだけ差し替える
 const refreshKizuna = vi.fn();
 vi.mock("@app/utils/kizunaClient", () => ({ refreshKizuna: () => refreshKizuna() }));
@@ -188,5 +223,39 @@ describe("QuickRecordCreate の保存のやり直し", () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith(`/records/${RECORD_ID}`));
     expect(posts("/api/records")).toHaveLength(1);
     expect(posts("/api/matches")).toHaveLength(1);
+  });
+});
+
+/*
+ * 開催日は全種別で共通。公式イベントの選択は「その日の候補」から選んだものなので、
+ * どの種別の日付欄で開催日を変えても解除する。以前は Tonamel の日付欄だけが解除しておらず、
+ * 公式イベントへ戻ると選択欄は空欄に見えるのに選択が残り、別の日付の公式イベントの記録
+ * (レギュレーションもそのイベントのまま)が保存できた。
+ */
+describe("QuickRecordCreate の開催日の変更", () => {
+  const officialButton = () => screen.getByRole("button", { name: "公式イベント" });
+  const tonamelButton = () => screen.getByRole("button", { name: "Tonamel" });
+
+  it("Tonamel で開催日を変えたら、公式イベントの選択を解除する", async () => {
+    stubFetch();
+    renderForm();
+    fillRequired();
+    // イベント種別は「詳細を追加」の中にある
+    fireEvent.click(screen.getByRole("button", { name: /^詳細を追加/ }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "公式イベント" }));
+    fireEvent.click(await screen.findByRole("button", { name: /テスト用: 公式イベントを選ぶ/ }));
+    // 選べば記録できる
+    await waitFor(() => expect(isDisabled(submitButton())).toBe(false));
+
+    fireEvent.click(tonamelButton());
+    fireEvent.click(await screen.findByRole("button", { name: "テスト用: Tonamel の開催日を変える" }));
+    fireEvent.click(officialButton());
+
+    // 選び直すまで記録できない
+    expect(
+      await screen.findByRole("button", { name: /テスト用: 公式イベントを選ぶ\(選択中: なし\)/ }),
+    ).toBeTruthy();
+    expect(isDisabled(submitButton())).toBe(true);
   });
 });

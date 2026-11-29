@@ -150,8 +150,11 @@ jobs:
           WORKFLOW: ${{ github.workflow }}
           SERVER_URL: ${{ github.server_url }}
           REPOSITORY: ${{ github.repository }}
-          BRANCH: ${{ github.ref_name }}
-          SHA: ${{ github.sha }}
+          # pull_request では ref_name が「84/merge」、sha が GitHub の作る一時的な merge コミットになり、
+          # 通知のリンクが切れる(/commits/84/merge は 404)。PR のブランチと先頭のコミットを渡す。
+          # 手動実行(workflow_dispatch)では head_ref も pull_request も無いので、従来の値に落ちる。
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           RUN_ID: ${{ github.run_id }}
           ACTOR: ${{ github.actor }}
         run: /bin/bash ./.github/scripts/notify_slack.sh

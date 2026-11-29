@@ -30,6 +30,18 @@ services:
     memswap_limit: 1024m
     mem_reservation: 256m
     #
+    # docker logs の上限。本番ホストの Docker は既定のまま(json-file・上限なし、/etc/docker/daemon.json なし)で、
+    # 指定しないとコンテナを作り直すまでログが無制限に溜まる。
+    # 平常時は 25 分で約 2.4KB(2026-11-29 の本番)なので、普段は 1 ファイル目すら埋まらない。
+    # 上限が効くのは、エラーが大量に出続ける障害のとき(古い方から捨てられる)。
+    # pm2 はファイルへ書かない設定にしてあるので(ecosystem.config.cjs の out_file)、ログはここだけ。
+    #
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    #
     # 応答できる状態になったかの判定。
     #
     # これが無いと `docker compose up --wait` は「コンテナが起動した」だけで完了し、
@@ -79,11 +91,25 @@ services:
     #
     ports:
       - "127.0.0.1:3003:3003"
+    #
+    # コンテナへ渡す環境変数。ここに書いた名前だけが届く(.env に書いても、ここに無ければ届かない)。
+    #
+    # サーバ側のコードで process.env を読む変数を足したら、ここにも足すこと。
+    # 漏れは src/app/utils/composeEnvironment.test.ts が検出する
+    # (2026-11-29 まで、緊急停止用のフラグ 6 個がここに無く、.env で false にしても止まらなかった)。
+    #
+    # 「未設定なら既定の動作」の変数は ${名前:-} にする。未設定のときは空文字が渡り、
+    # コード側は空文字を未設定と同じに扱う(フラグは !== "false"、オリジンは ||)。
+    # :- を付けないと、未設定の変数ごとに compose が毎回 warning を出す。
+    #
     environment:
       - TZ=Asia/Tokyo
       - ENV=${ENV}
       - VSRECORDER_DOMAIN=${VSRECORDER_DOMAIN}
       - VSRECORDER_JWT_SECRET=${VSRECORDER_JWT_SECRET}
+      # 上流(core-apiserver)・バトラボへの接続先。未設定なら公開ドメイン経由(utils/upstream.ts ほか)
+      - VSRECORDER_UPSTREAM_ORIGIN=${VSRECORDER_UPSTREAM_ORIGIN:-}
+      - VSLAB_ORIGIN=${VSLAB_ORIGIN:-}
       - AUTH_URL=${AUTH_URL}
       - AUTH_SECRET=${AUTH_SECRET}
       - AUTH_TRUST_HOST=${AUTH_TRUST_HOST}
@@ -91,7 +117,14 @@ services:
       - FIREBASE_CLIENT_EMAIL=${FIREBASE_CLIENT_EMAIL}
       - FIREBASE_PRIVATE_KEY=${FIREBASE_PRIVATE_KEY}
       - FIREBASE_MEASUREMENT_ID=${FIREBASE_MEASUREMENT_ID}
+      # 機能の緊急停止用フラグ(utils/featureFlags.ts)。false で止まり、未設定なら有効
       - FIRST_RECORD_CTA_ENABLED=${FIRST_RECORD_CTA_ENABLED}
+      - RECORDING_NOW_ENABLED=${RECORDING_NOW_ENABLED:-}
+      - WINBACK_CARD_ENABLED=${WINBACK_CARD_ENABLED:-}
+      - ENV_WINDOW_ENABLED=${ENV_WINDOW_ENABLED:-}
+      - QUICK_START_MODAL_ENABLED=${QUICK_START_MODAL_ENABLED:-}
+      - ENV_RETURN_ENABLED=${ENV_RETURN_ENABLED:-}
+      - VALUE_METER_ENABLED=${VALUE_METER_ENABLED:-}
       - SAKURA_OBJECTSTORAGE_ACCESS_KEY_ID=${SAKURA_OBJECTSTORAGE_ACCESS_KEY_ID}
       - SAKURA_OBJECTSTORAGE_SECRET_ACCESS_KEY=${SAKURA_OBJECTSTORAGE_SECRET_ACCESS_KEY}
       - SAKURA_OBJECTSTORAGE_ENDPOINT=${SAKURA_OBJECTSTORAGE_ENDPOINT}

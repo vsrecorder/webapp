@@ -20,6 +20,19 @@ module.exports = {
       // docker-compose.yml の mem_limit(1024m)の内側に収まる。
       //
       max_memory_restart: '384M',
+      //
+      // アプリの標準出力・標準エラーをファイルに書かない。
+      //
+      // pm2-runtime はアプリの出力を自分の標準出力へ流し、それが docker logs に入る。
+      // 既定ではそれとは別に ~/.pm2/logs/webapp-{out,error}-<n>.log にも同じ内容を書き、
+      // こちらは上限も切り替えも無く、コンテナを作り直すまで溜まり続けていた。
+      // ログは docker logs(docker-compose.yml の logging で上限付き)で見る。
+      //
+      // /dev/null はファイルへの書き出しだけを止め、docker logs への出力は止めない
+      // (pm2 7.1.2 で確認。両方止める disable_logs とは別物なので、そちらは付けないこと)。
+      //
+      out_file: '/dev/null',
+      error_file: '/dev/null',
       env: {
         NODE_ENV: 'production',
         PORT: 3003,

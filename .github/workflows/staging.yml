@@ -26,8 +26,13 @@ permissions:
 # (取り消された実行は Actions の一覧に cancelled と出る。そのコミット単体のイメージは作られない)。
 # 結果として、最後に push したコミットのビルドが必ず最後に終わる。
 #
+# 組の名前に ref を混ぜ、main 以外からの手動実行を別の組にする。混ぜないと、main のビルドが
+# 待っている間に別のブランチから手動実行したとき、待っていた main のビルドが取り消されて
+# 置き換わり、割り込んだ方は下の Verify Branch で落ちる(そのコミットのイメージが作られない)。
+# latest を書くのは main だけなので、組を分けても並走は起きない。
+#
 concurrency:
-  group: staging-latest
+  group: staging-latest-${{ github.ref }}
   cancel-in-progress: false
 
 #

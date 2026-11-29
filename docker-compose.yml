@@ -30,6 +30,18 @@ services:
     memswap_limit: 1024m
     mem_reservation: 256m
     #
+    # docker logs の上限。本番ホストの Docker は既定のまま(json-file・上限なし、/etc/docker/daemon.json なし)で、
+    # 指定しないとコンテナを作り直すまでログが無制限に溜まる。
+    # 平常時は 25 分で約 2.4KB(2026-11-29 の本番)なので、普段は 1 ファイル目すら埋まらない。
+    # 上限が効くのは、エラーが大量に出続ける障害のとき(古い方から捨てられる)。
+    # pm2 はファイルへ書かない設定にしてあるので(ecosystem.config.cjs の out_file)、ログはここだけ。
+    #
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    #
     # 応答できる状態になったかの判定。
     #
     # これが無いと `docker compose up --wait` は「コンテナが起動した」だけで完了し、

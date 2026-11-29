@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type SetStateAction } from "react";
 
 import { Card, CardHeader, CardBody } from "@heroui/react";
 import { Skeleton, Chip } from "@heroui/react";
@@ -143,11 +143,30 @@ export default function DeckCard({
    * effect で入れ直すと古い内容での描画が一度挟まるので、前回の回数を控えて描画中に入れ直す
    */
   const [syncedRefreshCount, setSyncedRefreshCount] = useState(refreshCount);
+  /*
+   * カードのモーダルで、手元の中身を変えたか(新しいバージョンの作成・デッキ情報の更新など)。
+   *
+   * 取り直しの要求はマウント直後に出るので、応答が遅いと、その前にモーダルで変えた中身を
+   * 「変える前の内容」で上書きしてしまう(作ったばかりのバージョンが前のものへ戻る)。
+   * 手元で変えたあとは、取り直しの結果を入れない(手元の中身は保存の応答から作った最新のもの)。
+   */
+  const [changedLocally, setChangedLocally] = useState(false);
   if (syncedRefreshCount !== refreshCount) {
     setSyncedRefreshCount(refreshCount);
-    setDeck(deckData);
-    setDeckCode(deckcodeData);
+    if (!changedLocally) {
+      setDeck(deckData);
+      setDeckCode(deckcodeData);
+    }
   }
+  // モーダルへ渡す setter。呼ばれたら「手元で変えた」とする
+  const setDeckFromModal = useCallback((value: SetStateAction<DeckGetByIdResponseType | null>) => {
+    setChangedLocally(true);
+    setDeck(value);
+  }, []);
+  const setDeckCodeFromModal = useCallback((value: SetStateAction<DeckCodeType | null>) => {
+    setChangedLocally(true);
+    setDeckCode(value);
+  }, []);
 
   // 段階的開示の開閉状態はリスト表示とギャラリー表示で独立させる。
   // リスト表示は先攻/後攻の内訳・デッキコード画像、ギャラリー表示はヒーロー画像より
@@ -259,9 +278,9 @@ export default function DeckCard({
         {enableShowDeckModal && (
           <ShowDeckModal
             deck={deck}
-            setDeck={setDeck}
+            setDeck={setDeckFromModal}
             deckcode={deckcode}
-            setDeckCode={setDeckCode}
+            setDeckCode={setDeckCodeFromModal}
             isOpen={isOpen}
             onOpenChange={onOpenChange}
             onRemove={onRemove}
@@ -808,9 +827,9 @@ export default function DeckCard({
       {enableShowDeckModal && (
         <ShowDeckModal
           deck={deck}
-          setDeck={setDeck}
+          setDeck={setDeckFromModal}
           deckcode={deckcode}
-          setDeckCode={setDeckCode}
+          setDeckCode={setDeckCodeFromModal}
           isOpen={isOpen}
           onOpenChange={onOpenChange}
           onRemove={onRemove}

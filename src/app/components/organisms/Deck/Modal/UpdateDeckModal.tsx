@@ -115,7 +115,12 @@ export default function UpdateDeckModal({
   // デッキ名とタグの source に pokemonSpritesData を混ぜないこと。アイコン一覧は SWR で
   // 取っていて再検証で参照が変わりうるため、混ぜると入力中に名前や選択タグが
   // 巻き戻る余地ができる。
-  useSyncOnChange({ isOpen, deck }, () => {
+  //
+  // deck もオブジェクトそのものではなく id で見る。一覧は戻ったあとに取り直してカードへ
+  // 同じデッキの新しいオブジェクトを渡すので、参照で見ると、開いて入力している途中に
+  // 取り直しが届いた時点で、入力した名前やタグが消える。デッキが届いたとき(null → あり)と
+  // 別のデッキになったときは id が変わるので入れ直す。
+  useSyncOnChange({ isOpen, deckId: deck?.id ?? null }, () => {
     if (!isOpen || !deck) return;
 
     setNewDeckName(deck.name);

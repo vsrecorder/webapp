@@ -131,7 +131,12 @@ export default function CreateDeckCodeModal({
   // 元のバージョンが未設定なら空のまま始める。デッキのスプライトで埋めると、作っただけで
   // 「デッキと同じスプライトをバージョンに固定」してしまい、あとでデッキのスプライトを
   // 変えてもこのバージョンに反映されなくなる(未設定ならデッキのスプライトが表示される)。
-  useSyncOnChange({ isOpen, deckcode }, () => {
+  //
+  // deckcode はオブジェクトそのものではなく id で見る。一覧は戻ったあとに取り直してカードへ
+  // 同じバージョンの新しいオブジェクトを渡すので、参照で見ると、開いて選んでいる途中に
+  // 取り直しが届いた時点で、選んだタグやスプライトが元へ戻る。元にするバージョンが変わったときは
+  // id が変わるので入れ直す。
+  useSyncOnChange({ isOpen, deckcodeId: deckcode?.id ?? null }, () => {
     if (isOpen) {
       const initialTags = deckcode?.id ? deckcode.tags : deck?.tags;
       setTagIds((initialTags ?? []).map((tag) => tag.id));

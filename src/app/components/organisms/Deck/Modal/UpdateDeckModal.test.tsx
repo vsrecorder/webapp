@@ -138,6 +138,37 @@ describe("UpdateDeckModal", () => {
     expect(close[0].hasAttribute("disabled")).toBe(false);
   });
 
+  /*
+   * 一覧は戻ったあとに取り直し、カードへ同じデッキの新しいオブジェクトを渡す。
+   * 入れ直しを参照の変化で行っていたので、入力の途中に取り直しが届くと、入力した名前が消えていた。
+   */
+  it("入力の途中に同じデッキの取り直しが届いても、入力した名前を残す", () => {
+    const { rerender } = renderModal({ deck, isOpen: true });
+    fireEvent.change(deckNameInput(), { target: { value: "入力中の名前" } });
+
+    rerender(
+      <UpdateDeckModal deck={{ ...deck }} setDeck={() => {}} isOpen onOpenChange={() => {}} />,
+    );
+
+    expect(deckNameInput().value).toBe("入力中の名前");
+  });
+
+  it("別のデッキに変わったら、そのデッキの名前を入れ直す", () => {
+    const { rerender } = renderModal({ deck, isOpen: true });
+    fireEvent.change(deckNameInput(), { target: { value: "入力中の名前" } });
+
+    rerender(
+      <UpdateDeckModal
+        deck={{ ...deck, id: "01KZNTTDTF88D814T7GQHGYNTY", name: "別のデッキ" }}
+        setDeck={() => {}}
+        isOpen
+        onOpenChange={() => {}}
+      />,
+    );
+
+    expect(deckNameInput().value).toBe("別のデッキ");
+  });
+
   // デッキ名が空のままでは更新させない(上流は name が空だと400を返す)
   it("デッキ名を空にすると更新ボタンを押せない", () => {
     renderModal({ deck, isOpen: true });

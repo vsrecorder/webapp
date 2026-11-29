@@ -79,12 +79,14 @@ export function splitAfterBracketLabels(title: string): string[] {
  * 先頭に付くものは無い(2026-11-24 に本番で確認: Tonamel 372 件中 63 件、自由形式 961 件中 19 件)。
  * 途中の（）は日付の曜日「10/11(日)15:00〜」やレアリティ「リーリエの決心(SR)争奪戦」で、
  * 分けると語が割れるので分けない。末尾でも中身が曜日だけのもの「Last Mycalinks杯 7/19(日)」は
- * 日付から切り離さない。
+ * 日付から切り離さない(「(日曜)」「(土曜日)」のような書き方も同じ)。
  *
  * （の直前の空白は区切りに吸収する(行末に空白を残さない)。（）の前に文字が無いときは分けない。
  */
 const TRAILING_PAREN_NOTE = /^(.*?\S)\s*([（(][^（()）]*[）)])\s*$/;
-const WEEKDAY_ONLY = /^[（(]\s*[月火水木金土日祝・]+\s*[）)]$/;
+// 曜日は「日」「日曜」「日曜日」「祝」「祝日」のどれでもよく、並べてもよい(「土日祝」「土・日」「月曜・祝日」)
+const WEEKDAY = "[月火水木金土日祝](?:曜日?|日)?";
+const WEEKDAY_ONLY = new RegExp(`^[（(]\\s*${WEEKDAY}(?:\\s*[・、,]?\\s*${WEEKDAY})*\\s*[）)]$`);
 
 export function splitBeforeTrailingParen(line: string): string[] {
   const matched = TRAILING_PAREN_NOTE.exec(line);

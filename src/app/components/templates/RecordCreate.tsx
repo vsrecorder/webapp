@@ -64,6 +64,7 @@ import { refreshRecordingNow } from "@app/utils/recordingNowClient";
 import { refreshKizuna } from "@app/utils/kizunaClient";
 import { markRecordCreatedForPushPrompt } from "@app/utils/pushPrompt";
 import { JST_TIME_ZONE, formatJSTDateWithWeekday, toJSTDateString } from "@app/utils/date";
+import { calendarDateToYmd } from "@app/utils/eventDate";
 import { toOfficialEventDateKey } from "@app/utils/officialEventList";
 import { katakanaToHiragana } from "@app/utils/kana";
 import {
@@ -692,9 +693,7 @@ export default function TemplateRecordCreate({
   // イベント名に公式イベントのキーワード(ジムバトル等)が含まれ、かつ その開催日に
   // 該当する公式イベントが実在するときだけ、公式イベントに紐づけられることを伝えて誘導する。
   // 自由形式タブを開いている間だけ判定する(他タブでは入力欄自体が無く、取得も不要)。
-  const unofficialEventYmd = `${unofficialEventDate.year}-${String(
-    unofficialEventDate.month,
-  ).padStart(2, "0")}-${String(unofficialEventDate.day).padStart(2, "0")}`;
+  const unofficialEventYmd = calendarDateToYmd(unofficialEventDate);
   const unofficialTitleOfficialKeyword = useOfficialEventGuide(
     unofficialEventTitle,
     unofficialEventYmd,
@@ -800,18 +799,27 @@ export default function TemplateRecordCreate({
   };
 
   /*
+   * 自由形式の記録を作るときに、先に作った自由形式イベント。
    *
-   *
-   * 公式イベント用の記録を作成する関数
-   *
-   *
+   * 自由形式は イベント → 記録 の 2 回に分けて作る。記録の作成に失敗したあと押し直すたびに
+   * イベントを作り直すと、どの記録からも参照されないイベントが増えていく(通信が切れた・
+   * デプロイ中に当たった、などで起きる)。同じ内容(名前と開催日)でやり直すときは、
+   * 前回作ったものを使い回す(クイック記録の savedPartsRef と同じ考え方)。
+   * 内容を変えてからやり直したときは使い回さない(前のぶんは残るが、名前の違うイベントに
+   * 記録を付けてしまうよりよい)。
    */
-  async function createOfficialEventRecord(
-    officialEventId: number,
-    eventDate: Date,
-    deckId: string,
-    deckCodeId: string,
-  ) {
+  const pendingUnofficialEventRef = useRef<{ key: string; id: string } | null>(null);
+
+  /*
+   * 記録を作り、記録の画面へ進む。3 種別(公式イベント・Tonamel・自由形式)で共通。
+   *
+   * prepare は送る記録の中身を組み立てる(自由形式はここでイベントを作る)。prepare と記録の作成で
+   * 失敗したときは、失敗と示して押し直せるようにする。
+   *
+   * 記録ができたあとの処理(応答の読み取り・計測・通知の再取得など)で例外が出ても、失敗とはしない。
+   * 失敗と出すと押し直され、同じ記録が二重にできる(クイック記録・対戦の追加と同じ方針)。
+   */
+  async function submitRecord(prepare: () => Promise<RecordCreateRequestType>) {
     setIsSubmitting(true);
 
     const toastId = addToast({
@@ -821,13 +829,107 @@ export default function TemplateRecordCreate({
       promise: new Promise(() => {}),
     });
 
-    // eventDate は JST オフセット付き(例: 2026-06-29T00:00:00+09:00)で渡される。
-    // toISOString() を使うと UTC に変換され日付が一日前へずれるため、JSTの暦日へ直して組み立てる
-    // (端末のタイムゾーンで読むと、UTCより西の端末で同じように前日へずれる)。
-    const eventDateISO = `${toJSTDateString(eventDate)}T00:00:00Z`;
+    let record: RecordCreateRequestType;
+    let res: Response;
+    try {
+      record = await prepare();
 
-    const record: RecordCreateRequestType = {
-      official_event_id: officialEventId,
+      res = await fetch("/api/records", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(record),
+      });
+
+      if (!res.ok) {
+        throw new Error(await httpErrorMessage(res));
+      }
+    } catch (error) {
+      console.error(error);
+
+      const errorMessage =
+        error instanceof Error ? error.message : "不明なエラーが発生しました";
+
+      if (toastId) {
+        closeToast(toastId);
+      }
+
+      addToast({
+        title: "記録作成失敗",
+        description: (
+          <>
+            記録の作成に失敗しました
+            <br />
+            {errorMessage}
+          </>
+        ),
+        color: "danger",
+        timeout: 5000,
+      });
+
+      setIsSubmitting(false);
+
+      onClose();
+      return;
+    }
+
+    // ここから先は記録ができている
+    pendingUnofficialEventRef.current = null;
+
+    if (toastId) {
+      closeToast(toastId);
+    }
+
+    addToast({
+      title: "記録作成完了",
+      description: "記録を作成しました",
+      color: "success",
+      timeout: 3000,
+    });
+
+    let createdId: string | null = null;
+    try {
+      const ret: RecordCreateResponseType = await res.json();
+      createdId = ret.id;
+
+      // 記録作成のベースライン計測。導線(通常フォーム/クイック記録)を問わず
+      // 「記録が作られた」ことを1つのイベントで追えるようにしておく。
+      // 施策単位の quick_record_saved とは目的が違うので、両方送る。
+      sendGAEvent("event", "record_created", {
+        entry_point: "form",
+        event_type:
+          record.official_event_id !== 0
+            ? "official"
+            : record.tonamel_event_id !== ""
+              ? "tonamel"
+              : "unofficial",
+        with_deck: record.deck_id !== "" || record.deck_code_id !== "",
+      });
+
+      triggerNotificationsRefresh();
+      // 作ったばかりの記録が「記録中」になる。画面下のバーにすぐ出す
+      refreshRecordingNow();
+      // 使用デッキのきずなLv.が動く(記録の数・日数・舞台)
+      refreshKizuna();
+      // 価値を体験した直後に通知の許諾を求める(遷移先で PushPermissionPrompt が出す)
+      markRecordCreatedForPushPrompt();
+    } catch (error) {
+      console.error(error);
+    }
+
+    // 応答が読めなかったときは、作った記録の ID が分からないので記録の一覧へ進む
+    router.push(createdId ? "/records/" + createdId : "/records");
+  }
+
+  // 3 種別で共通の記録の中身。種別ごとのイベントの ID は、呼び出し側で上書きする
+  function recordRequest(
+    eventDateISO: string,
+    deckId: string,
+    deckCodeId: string,
+  ): RecordCreateRequestType {
+    return {
+      official_event_id: 0,
       tonamel_event_id: "",
       friend_id: "",
       deck_id: deckId,
@@ -843,83 +945,30 @@ export default function TemplateRecordCreate({
       // 作成時は空にして記録詳細から付けてもらう。
       tag_ids: [],
     };
+  }
 
-    try {
-      const res = await fetch("/api/records", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(record),
-      });
+  /*
+   *
+   *
+   * 公式イベント用の記録を作成する関数
+   *
+   *
+   */
+  async function createOfficialEventRecord(
+    officialEventId: number,
+    eventDate: Date,
+    deckId: string,
+    deckCodeId: string,
+  ) {
+    // eventDate は JST オフセット付き(例: 2026-06-29T00:00:00+09:00)で渡される。
+    // toISOString() を使うと UTC に変換され日付が一日前へずれるため、JSTの暦日へ直して組み立てる
+    // (端末のタイムゾーンで読むと、UTCより西の端末で同じように前日へずれる)。
+    const eventDateISO = `${toJSTDateString(eventDate)}T00:00:00Z`;
 
-      if (!res.ok) {
-        throw new Error(await httpErrorMessage(res));
-      }
-
-      if (toastId) {
-        closeToast(toastId);
-      }
-
-      const ret: RecordCreateResponseType = await res.json();
-
-      addToast({
-        title: "記録作成完了",
-        description: "記録を作成しました",
-        color: "success",
-        timeout: 3000,
-      });
-
-      // 記録作成のベースライン計測。導線(通常フォーム/クイック記録)を問わず
-      // 「記録が作られた」ことを1つのイベントで追えるようにしておく。
-      // 施策単位の quick_record_saved とは目的が違うので、両方送る。
-      sendGAEvent("event", "record_created", {
-        entry_point: "form",
-        event_type:
-          record.official_event_id !== 0
-            ? "official"
-            : record.tonamel_event_id !== ""
-              ? "tonamel"
-              : "unofficial",
-        with_deck: record.deck_id !== "" || record.deck_code_id !== "",
-      });
-
-      triggerNotificationsRefresh();
-      // 作ったばかりの記録が「記録中」になる。画面下のバーにすぐ出す
-      refreshRecordingNow();
-      // 使用デッキのきずなLv.が動く(記録の数・日数・舞台)
-      refreshKizuna();
-      // 価値を体験した直後に通知の許諾を求める(遷移先で PushPermissionPrompt が出す)
-      markRecordCreatedForPushPrompt();
-
-      router.push("/records/" + ret.id);
-    } catch (error) {
-      console.error(error);
-
-      const errorMessage =
-        error instanceof Error ? error.message : "不明なエラーが発生しました";
-
-      if (toastId) {
-        closeToast(toastId);
-      }
-
-      addToast({
-        title: "記録作成失敗",
-        description: (
-          <>
-            記録の作成に失敗しました
-            <br />
-            {errorMessage}
-          </>
-        ),
-        color: "danger",
-        timeout: 5000,
-      });
-
-      setIsSubmitting(false);
-
-      onClose();
-    }
+    await submitRecord(async () => ({
+      ...recordRequest(eventDateISO, deckId, deckCodeId),
+      official_event_id: officialEventId,
+    }));
   }
 
   /*
@@ -935,114 +984,12 @@ export default function TemplateRecordCreate({
     deckId: string,
     deckCodeId: string,
   ) {
-    setIsSubmitting(true);
+    const eventDateISO = `${calendarDateToYmd(eventDate)}T00:00:00Z`;
 
-    const toastId = addToast({
-      title: "記録作成中",
-      description: "しばらくお待ちください",
-      color: "default",
-      promise: new Promise(() => {}),
-    });
-
-    const yyyy = eventDate.year;
-    const mm = String(eventDate.month).padStart(2, "0");
-    const dd = String(eventDate.day).padStart(2, "0");
-    const eventDateISO = `${yyyy}-${mm}-${dd}T00:00:00Z`;
-
-    const record: RecordCreateRequestType = {
-      official_event_id: 0,
+    await submitRecord(async () => ({
+      ...recordRequest(eventDateISO, deckId, deckCodeId),
       tonamel_event_id: tonamelEventId,
-      friend_id: "",
-      deck_id: deckId,
-      deck_code_id: deckCodeId,
-      private_flg: true,
-      ignore_stats_flg: ignoreStatsFlg,
-      regulation_id: regulationId,
-      tcg_meister_url: "",
-      memo: "",
-      event_date: eventDateISO,
-      unofficial_event_id: "",
-      // タグは大会順位のように結果が出てから付けるものが多いため、
-      // 作成時は空にして記録詳細から付けてもらう。
-      tag_ids: [],
-    };
-
-    try {
-      const res = await fetch("/api/records", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(record),
-      });
-
-      if (!res.ok) {
-        throw new Error(await httpErrorMessage(res));
-      }
-
-      if (toastId) {
-        closeToast(toastId);
-      }
-
-      const ret: RecordCreateResponseType = await res.json();
-
-      addToast({
-        title: "記録作成完了",
-        description: "記録を作成しました",
-        color: "success",
-        timeout: 3000,
-      });
-
-      // 記録作成のベースライン計測。導線(通常フォーム/クイック記録)を問わず
-      // 「記録が作られた」ことを1つのイベントで追えるようにしておく。
-      // 施策単位の quick_record_saved とは目的が違うので、両方送る。
-      sendGAEvent("event", "record_created", {
-        entry_point: "form",
-        event_type:
-          record.official_event_id !== 0
-            ? "official"
-            : record.tonamel_event_id !== ""
-              ? "tonamel"
-              : "unofficial",
-        with_deck: record.deck_id !== "" || record.deck_code_id !== "",
-      });
-
-      triggerNotificationsRefresh();
-      // 作ったばかりの記録が「記録中」になる。画面下のバーにすぐ出す
-      refreshRecordingNow();
-      // 使用デッキのきずなLv.が動く(記録の数・日数・舞台)
-      refreshKizuna();
-      // 価値を体験した直後に通知の許諾を求める(遷移先で PushPermissionPrompt が出す)
-      markRecordCreatedForPushPrompt();
-
-      router.push("/records/" + ret.id);
-    } catch (error) {
-      console.error(error);
-
-      const errorMessage =
-        error instanceof Error ? error.message : "不明なエラーが発生しました";
-
-      if (toastId) {
-        closeToast(toastId);
-      }
-
-      addToast({
-        title: "記録作成失敗",
-        description: (
-          <>
-            記録の作成に失敗しました
-            <br />
-            {errorMessage}
-          </>
-        ),
-        color: "danger",
-        timeout: 5000,
-      });
-
-      setIsSubmitting(false);
-
-      onClose();
-    }
+    }));
   }
 
   /*
@@ -1060,138 +1007,45 @@ export default function TemplateRecordCreate({
     deckId: string,
     deckCodeId: string,
   ) {
-    setIsSubmitting(true);
+    const eventDateISO = `${calendarDateToYmd(eventDate)}T00:00:00Z`;
 
-    const toastId = addToast({
-      title: "記録作成中",
-      description: "しばらくお待ちください",
-      color: "default",
-      promise: new Promise(() => {}),
-    });
-
-    // CalendarDate を RFC3339(UTC 0時)の文字列へ変換する
-    const yyyy = eventDate.year;
-    const mm = String(eventDate.month).padStart(2, "0");
-    const dd = String(eventDate.day).padStart(2, "0");
-    const eventDateISO = `${yyyy}-${mm}-${dd}T00:00:00Z`;
-
-    try {
+    await submitRecord(async () => {
       // 1. 先に自由形式イベント(unofficial_events)を作成し、そのIDを取得する。
       //    records とは疎結合とし、records は unofficial_event_id で参照する。
+      //    前回の失敗で同じ内容のイベントを作ってあれば、作り直さずにそれを使う。
       const unofficialEventReq: UnofficialEventCreateRequestType = {
         title: eventTitle.trim(),
         date: eventDateISO,
       };
+      const key = JSON.stringify(unofficialEventReq);
+      const pending = pendingUnofficialEventRef.current;
+      let unofficialEventId = pending?.key === key ? pending.id : "";
 
-      const unofficialEventRes = await fetch("/api/unofficial_events", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(unofficialEventReq),
-      });
+      if (!unofficialEventId) {
+        const unofficialEventRes = await fetch("/api/unofficial_events", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(unofficialEventReq),
+        });
 
-      if (!unofficialEventRes.ok) {
-        throw new Error(await httpErrorMessage(unofficialEventRes));
+        if (!unofficialEventRes.ok) {
+          throw new Error(await httpErrorMessage(unofficialEventRes));
+        }
+
+        const unofficialEvent: UnofficialEventCreateResponseType =
+          await unofficialEventRes.json();
+        unofficialEventId = unofficialEvent.id;
+        pendingUnofficialEventRef.current = { key, id: unofficialEventId };
       }
-
-      const unofficialEvent: UnofficialEventCreateResponseType =
-        await unofficialEventRes.json();
 
       // 2. 取得した unofficial_event_id を使って記録を作成する。
-      const record: RecordCreateRequestType = {
-        official_event_id: 0,
-        tonamel_event_id: "",
-        friend_id: "",
-        deck_id: deckId,
-        deck_code_id: deckCodeId,
-        private_flg: true,
-        ignore_stats_flg: ignoreStatsFlg,
-        regulation_id: regulationId,
-        tcg_meister_url: "",
-        memo: "",
-        event_date: eventDateISO,
-        unofficial_event_id: unofficialEvent.id,
-        // タグは大会順位のように結果が出てから付けるものが多いため、
-        // 作成時は空にして記録詳細から付けてもらう。
-        tag_ids: [],
+      return {
+        ...recordRequest(eventDateISO, deckId, deckCodeId),
+        unofficial_event_id: unofficialEventId,
       };
-
-      const res = await fetch("/api/records", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(record),
-      });
-
-      if (!res.ok) {
-        throw new Error(await httpErrorMessage(res));
-      }
-
-      if (toastId) {
-        closeToast(toastId);
-      }
-
-      const ret: RecordCreateResponseType = await res.json();
-
-      addToast({
-        title: "記録作成完了",
-        description: "記録を作成しました",
-        color: "success",
-        timeout: 3000,
-      });
-
-      // 記録作成のベースライン計測。導線(通常フォーム/クイック記録)を問わず
-      // 「記録が作られた」ことを1つのイベントで追えるようにしておく。
-      // 施策単位の quick_record_saved とは目的が違うので、両方送る。
-      sendGAEvent("event", "record_created", {
-        entry_point: "form",
-        event_type:
-          record.official_event_id !== 0
-            ? "official"
-            : record.tonamel_event_id !== ""
-              ? "tonamel"
-              : "unofficial",
-        with_deck: record.deck_id !== "" || record.deck_code_id !== "",
-      });
-
-      triggerNotificationsRefresh();
-      // 作ったばかりの記録が「記録中」になる。画面下のバーにすぐ出す
-      refreshRecordingNow();
-      // 使用デッキのきずなLv.が動く(記録の数・日数・舞台)
-      refreshKizuna();
-      // 価値を体験した直後に通知の許諾を求める(遷移先で PushPermissionPrompt が出す)
-      markRecordCreatedForPushPrompt();
-
-      router.push("/records/" + ret.id);
-    } catch (error) {
-      console.error(error);
-
-      const errorMessage =
-        error instanceof Error ? error.message : "不明なエラーが発生しました";
-
-      if (toastId) {
-        closeToast(toastId);
-      }
-
-      addToast({
-        title: "記録作成失敗",
-        description: (
-          <>
-            記録の作成に失敗しました
-            <br />
-            {errorMessage}
-          </>
-        ),
-        color: "danger",
-        timeout: 5000,
-      });
-
-      setIsSubmitting(false);
-
-      onClose();
-    }
+    });
   }
 
   return (

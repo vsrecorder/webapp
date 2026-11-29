@@ -27,6 +27,7 @@ import {
   countTextLength,
   exceedsTextLength,
 } from "@app/utils/textLength";
+import { errorMessageOf } from "@app/utils/httpError";
 
 type Props = {
   userId: string;
@@ -206,7 +207,7 @@ export default function UpdateNameModal({
       if (toastId) closeToast(toastId);
       addToast({
         title: "更新に失敗しました",
-        description: error instanceof Error ? error.message : "不明なエラー",
+        description: errorMessageOf(error, "不明なエラー"),
         color: "danger",
         timeout: 5000,
       });

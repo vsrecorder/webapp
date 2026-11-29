@@ -90,7 +90,7 @@ import {
   UnofficialEventCreateResponseType,
 } from "@app/types/unofficial_event";
 import { HEADER_BAR } from "@app/utils/headerBar";
-import { httpErrorMessage } from "@app/utils/httpError";
+import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
 
 type DeckOption = {
   label: string;
@@ -853,7 +853,7 @@ export default function TemplateRecordCreate({
       console.error(error);
 
       const errorMessage =
-        error instanceof Error ? error.message : "不明なエラーが発生しました";
+        errorMessageOf(error);
 
       if (toastId) {
         closeToast(toastId);

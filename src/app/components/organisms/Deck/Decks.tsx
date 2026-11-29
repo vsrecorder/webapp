@@ -43,7 +43,7 @@ import {
 import { ZERO_DATE } from "@app/utils/date";
 import { writeSessionStorage } from "@app/utils/sessionStorageStore";
 import { useReturnTargetItem } from "@app/hooks/useReturnTargetItem";
-import { httpErrorMessage } from "@app/utils/httpError";
+import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
 
 // APIが「未設定」を表すために返す日時のゼロ値(Goのtime.Timeのゼロ値)。
 // お気に入りの解除を再取得を待たずに画面へ反映するとき、この値を入れる。
@@ -249,7 +249,7 @@ export default function Decks({
       console.error(error);
 
       const errorMessage =
-        error instanceof Error ? error.message : "不明なエラーが発生しました";
+        errorMessageOf(error);
 
       addToast({
         title: next ? "お気に入りの設定に失敗" : "お気に入りの解除に失敗",

@@ -29,7 +29,7 @@ import { triggerNotificationsRefresh } from "@app/utils/notificationEvents";
 import { MAX_DECK_NAME_LENGTH, countTextLength } from "@app/utils/textLength";
 import { normalizeDeckCode } from "@app/utils/deckCode";
 import { ACTIVITY_DECK_FORM, sendDailyActivity } from "@app/utils/dailyActivity";
-import { httpErrorMessage } from "@app/utils/httpError";
+import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
 
 const DECK_CODE_LENGTH = 20;
 const DECK_CODE_CHECK_DEBOUNCE_MS = 500;
@@ -208,7 +208,7 @@ export default function DeckCodeQuickStartModal({ isOpen, onOpenChange }: Props)
     } catch (error) {
       console.error(error);
       const errorMessage =
-        error instanceof Error ? error.message : "不明なエラーが発生しました";
+        errorMessageOf(error);
 
       if (toastId) closeToast(toastId);
       addToast({

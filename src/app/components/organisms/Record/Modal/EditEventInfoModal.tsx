@@ -53,7 +53,7 @@ import { useSyncOnChange } from "@app/hooks/useSyncOnChange";
 import { triggerNotificationsRefresh } from "@app/utils/notificationEvents";
 import { refreshKizuna } from "@app/utils/kizunaClient";
 import { JST_TIME_ZONE, isZeroDate, toJSTDateString } from "@app/utils/date";
-import { httpErrorMessage } from "@app/utils/httpError";
+import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
 
 type EventType = "official" | "tonamel" | "unofficial";
 
@@ -487,7 +487,7 @@ export default function EditEventInfoModal({
       console.error(error);
 
       const errorMessage =
-        error instanceof Error ? error.message : "不明なエラーが発生しました";
+        errorMessageOf(error);
 
       if (toastId) {
         closeToast(toastId);

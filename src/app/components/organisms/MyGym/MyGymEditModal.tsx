@@ -19,6 +19,7 @@ import MyGymShopRow from "@app/components/organisms/MyGym/MyGymShopRow";
 import { ShopGetResponseType, ShopType } from "@app/types/shop";
 import { scrollToTopAfterKeyboard } from "@app/utils/keyboard";
 import { UserGymType } from "@app/types/user_gym";
+import { errorMessageOf } from "@app/utils/httpError";
 
 type Props = {
   isOpen: boolean;
@@ -156,7 +157,7 @@ export default function MyGymEditModal({
     } catch (error) {
       addToast({
         title: "登録に失敗しました",
-        description: error instanceof Error ? error.message : "不明なエラー",
+        description: errorMessageOf(error, "不明なエラー"),
         color: "danger",
         timeout: 8000,
       });
@@ -186,7 +187,7 @@ export default function MyGymEditModal({
     } catch (error) {
       addToast({
         title: "解除に失敗しました",
-        description: error instanceof Error ? error.message : "不明なエラー",
+        description: errorMessageOf(error, "不明なエラー"),
         color: "danger",
         timeout: 8000,
       });

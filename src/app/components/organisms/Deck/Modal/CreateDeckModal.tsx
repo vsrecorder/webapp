@@ -32,7 +32,7 @@ import { swrFetcher } from "@app/utils/deckCodePost";
 import { spriteImageUrl } from "@app/utils/sprite";
 import { getSpriteBySlot } from "@app/utils/spriteSlot";
 import { useSyncOnChange } from "@app/hooks/useSyncOnChange";
-import { httpErrorMessage } from "@app/utils/httpError";
+import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
 
 const DECK_CODE_LENGTH = 20;
 const DECK_CODE_CHECK_DEBOUNCE_MS = 500;
@@ -310,7 +310,7 @@ export default function CreateDeckModal({
       console.error(error);
 
       const errorMessage =
-        error instanceof Error ? error.message : "不明なエラーが発生しました";
+        errorMessageOf(error);
 
       if (toastId) {
         closeToast(toastId);

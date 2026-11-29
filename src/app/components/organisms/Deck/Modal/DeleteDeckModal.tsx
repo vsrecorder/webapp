@@ -9,7 +9,7 @@ import { addToast, closeToast } from "@heroui/react";
 
 import { Modal } from "@app/components/atoms/AppModal";
 import { DeckGetByIdResponseType } from "@app/types/deck";
-import { httpErrorMessage } from "@app/utils/httpError";
+import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
 
 type Props = {
   deck: DeckGetByIdResponseType | null;
@@ -72,7 +72,7 @@ export default function DeleteDeckModal({ deck, isOpen, onOpenChange, onRemove }
       console.error(error);
 
       const errorMessage =
-        error instanceof Error ? error.message : "不明なエラーが発生しました";
+        errorMessageOf(error);
 
       if (toastId) {
         closeToast(toastId);

@@ -73,7 +73,7 @@ import {
 } from "@app/utils/deckEnv";
 import { JST_TIME_ZONE } from "@app/utils/date";
 import { ACCORDION_MOTION_PROPS } from "@app/utils/accordionMotion";
-import { httpErrorMessage } from "@app/utils/httpError";
+import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
 
 // ひらがなをカタカナに統一して比較できるようにする
 const toKatakana = (str: string) =>
@@ -577,7 +577,7 @@ export default function TemplateQuickRecordCreate({
       }
 
       const errorMessage =
-        error instanceof Error ? error.message : "不明なエラーが発生しました";
+        errorMessageOf(error);
 
       if (toastId) closeToast(toastId);
       addToast({

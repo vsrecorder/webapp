@@ -39,6 +39,7 @@ import PokemonSprite from "@app/components/atoms/PokemonSprite";
 import { getSpriteBySlot } from "@app/utils/spriteSlot";
 import { hasPrizeCards } from "@app/utils/match";
 import { useTagResolver } from "@app/hooks/useTagResolver";
+import { errorMessageOf, httpErrorMessage } from "@app/utils/httpError";
 
 type SectionKey = "qualifying" | "final" | "other";
 
@@ -389,7 +390,7 @@ export default function Matches({
         });
 
         if (!res.ok) {
-          throw new Error(`HTTP error: ${res.status}`);
+          throw new Error(await httpErrorMessage(res));
         }
 
         sync.confirmed = target;
@@ -404,7 +405,13 @@ export default function Matches({
 
       addToast({
         title: "並び替えに失敗",
-        description: "対戦結果の並び替えに失敗しました",
+        description: (
+          <>
+            対戦結果の並び替えに失敗しました
+            <br />
+            {errorMessageOf(err)}
+          </>
+        ),
         color: "danger",
         timeout: 5000,
       });

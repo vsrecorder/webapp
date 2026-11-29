@@ -74,7 +74,7 @@ import { closingPassthroughClassNames } from "@app/utils/modal";
 import { refreshKizuna } from "@app/utils/kizunaClient";
 import { formatJSTDateTimeWithWeekday, isZeroDate } from "@app/utils/date";
 import { useTagResolver } from "@app/hooks/useTagResolver";
-import { httpErrorMessage } from "@app/utils/httpError";
+import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
 
 async function fetchDeckCodesByDeckId(deck_id: string) {
   try {
@@ -334,7 +334,7 @@ export default function DisplayDeckCodesModal({
       console.error(error);
 
       const errorMessage =
-        error instanceof Error ? error.message : "不明なエラーが発生しました";
+        errorMessageOf(error);
 
       if (toastId) {
         closeToast(toastId);
@@ -474,7 +474,7 @@ export default function DisplayDeckCodesModal({
       console.error(error);
 
       const errorMessage =
-        error instanceof Error ? error.message : "不明なエラーが発生しました";
+        errorMessageOf(error);
 
       if (toastId) {
         closeToast(toastId);

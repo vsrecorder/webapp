@@ -16,6 +16,7 @@ import { LuTriangleAlert } from "react-icons/lu";
 import { Modal } from "@app/components/atoms/AppModal";
 import { UserPlayerCreateRequestType, UserPlayerType } from "@app/types/user_player";
 import { scrollIntoViewAfterKeyboard } from "@app/utils/keyboard";
+import { errorMessageOf } from "@app/utils/httpError";
 
 type Props = {
   isOpen: boolean;
@@ -98,7 +99,7 @@ export default function LinkPlayerIdModal({ isOpen, onOpenChange, onLinked }: Pr
       if (toastId) closeToast(toastId);
       addToast({
         title: "連携に失敗しました",
-        description: error instanceof Error ? error.message : "不明なエラー",
+        description: errorMessageOf(error, "不明なエラー"),
         color: "danger",
         timeout: 8000,
       });

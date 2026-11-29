@@ -15,6 +15,7 @@ import { LuTriangleAlert } from "react-icons/lu";
 
 import { Modal } from "@app/components/atoms/AppModal";
 import { handleWithdraw } from "@app/handlers/handleWithdraw";
+import { errorMessageOf } from "@app/utils/httpError";
 
 type Props = {
   userId: string;
@@ -48,7 +49,7 @@ export default function WithdrawModal({ userId, isOpen, onOpenChange }: Props) {
       if (toastId) closeToast(toastId);
       addToast({
         title: "退会に失敗しました",
-        description: error instanceof Error ? error.message : "不明なエラー",
+        description: errorMessageOf(error, "不明なエラー"),
         color: "danger",
         timeout: 5000,
       });

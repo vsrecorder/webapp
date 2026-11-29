@@ -34,7 +34,7 @@ import { deckImageUrl } from "@app/utils/deckImage";
 import { useSyncOnChange } from "@app/hooks/useSyncOnChange";
 import { refreshKizuna } from "@app/utils/kizunaClient";
 import { katakanaToHiragana } from "@app/utils/kana";
-import { httpErrorMessage } from "@app/utils/httpError";
+import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
 
 // 失敗レスポンスのボディをそのまま返すと、選択肢を組み立てるmap/forEachがレンダー中に
 // 例外になりページ全体が落ちる。取得できなかったことはSWRのerrorとして扱う。
@@ -485,7 +485,7 @@ export default function UpdateUsedDeckModal({
       console.error(error);
 
       const errorMessage =
-        error instanceof Error ? error.message : "不明なエラーが発生しました";
+        errorMessageOf(error);
 
       if (toastId) {
         closeToast(toastId);

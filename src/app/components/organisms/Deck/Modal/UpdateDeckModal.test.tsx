@@ -7,6 +7,17 @@ import UpdateDeckModal from "@app/components/organisms/Deck/Modal/UpdateDeckModa
 
 import { DeckGetByIdResponseType } from "@app/types/deck";
 
+// 完了・失敗の通知(addToast)だけを差し替える。他の HeroUI の部品は本物を使う
+const addToast = vi.hoisted(() =>
+  vi.fn<(props: { title?: unknown; description?: unknown }) => string>(() => "toast-1"),
+);
+vi.mock("@heroui/react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@heroui/react")>()),
+  addToast,
+  closeToast: vi.fn(),
+}));
+const toastTitles = () => addToast.mock.calls.map(([props]) => props.title);
+
 // jsdom は ResizeObserver を持たない。タグの候補行(HScrollRow)が溢れ判定に使う
 globalThis.ResizeObserver = class {
   observe() {}
@@ -27,7 +38,10 @@ beforeEach(() => {
 // vitest.config.ts は globals を有効にしていないため、testing-library の
 // 自動クリーンアップが登録されない。明示的に消さないと前のテストのモーダルが
 // DOM に残り、次のテストの getBy* が「複数見つかった」で落ちる。
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  addToast.mockClear();
+});
 
 const deck = {
   id: "01KZNTTDTF88D814T7GQHGYNTX",
@@ -124,6 +138,37 @@ describe("UpdateDeckModal", () => {
     expect(close[0].hasAttribute("disabled")).toBe(false);
   });
 
+  /*
+   * 一覧は戻ったあとに取り直し、カードへ同じデッキの新しいオブジェクトを渡す。
+   * 入れ直しを参照の変化で行っていたので、入力の途中に取り直しが届くと、入力した名前が消えていた。
+   */
+  it("入力の途中に同じデッキの取り直しが届いても、入力した名前を残す", () => {
+    const { rerender } = renderModal({ deck, isOpen: true });
+    fireEvent.change(deckNameInput(), { target: { value: "入力中の名前" } });
+
+    rerender(
+      <UpdateDeckModal deck={{ ...deck }} setDeck={() => {}} isOpen onOpenChange={() => {}} />,
+    );
+
+    expect(deckNameInput().value).toBe("入力中の名前");
+  });
+
+  it("別のデッキに変わったら、そのデッキの名前を入れ直す", () => {
+    const { rerender } = renderModal({ deck, isOpen: true });
+    fireEvent.change(deckNameInput(), { target: { value: "入力中の名前" } });
+
+    rerender(
+      <UpdateDeckModal
+        deck={{ ...deck, id: "01KZNTTDTF88D814T7GQHGYNTY", name: "別のデッキ" }}
+        setDeck={() => {}}
+        isOpen
+        onOpenChange={() => {}}
+      />,
+    );
+
+    expect(deckNameInput().value).toBe("別のデッキ");
+  });
+
   // デッキ名が空のままでは更新させない(上流は name が空だと400を返す)
   it("デッキ名を空にすると更新ボタンを押せない", () => {
     renderModal({ deck, isOpen: true });
@@ -193,6 +238,24 @@ describe("UpdateDeckModal", () => {
       await waitFor(() => expect(setDeck).toHaveBeenCalledTimes(1));
       await waitFor(() => expect(onOpenChange).toHaveBeenCalled());
       expect(putCount()).toBe(1);
+    });
+
+    // 更新は済んでいる。「失敗」と出すと、押し直して同じ更新をもう一度送ることになる
+    it("更新は済んだのに応答が読めなかったときは、完了として閉じ、読み込み直すよう添える", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const putCount = stubDeckPut(() => new Response("<html>壊れた応答</html>", { headers: json }));
+      const onOpenChange = vi.fn();
+      render(<UpdateDeckModal deck={deck} setDeck={() => {}} isOpen onOpenChange={onOpenChange} />);
+
+      fireEvent.change(deckNameInput(), { target: { value: "変更後のデッキ名" } });
+      fireEvent.click(updateButton());
+
+      await waitFor(() => expect(onOpenChange).toHaveBeenCalled());
+      expect(putCount()).toBe(1);
+      expect(toastTitles()).not.toContain("デッキ情報の更新に失敗");
+      expect(toastTitles().filter((t) => t === "デッキ情報の更新が完了")).toHaveLength(1);
+      const done = addToast.mock.calls.find(([props]) => props.title === "デッキ情報の更新が完了");
+      expect(String(done?.[0].description)).toContain("読み込み直して");
     });
   });
 

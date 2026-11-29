@@ -74,7 +74,7 @@ import { closingPassthroughClassNames } from "@app/utils/modal";
 import { refreshKizuna } from "@app/utils/kizunaClient";
 import { formatJSTDateTimeWithWeekday, isZeroDate } from "@app/utils/date";
 import { useTagResolver } from "@app/hooks/useTagResolver";
-import { httpErrorMessage } from "@app/utils/httpError";
+import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
 
 async function fetchDeckCodesByDeckId(deck_id: string) {
   try {
@@ -334,7 +334,7 @@ export default function DisplayDeckCodesModal({
       console.error(error);
 
       const errorMessage =
-        error instanceof Error ? error.message : "不明なエラーが発生しました";
+        errorMessageOf(error);
 
       if (toastId) {
         closeToast(toastId);
@@ -384,6 +384,8 @@ export default function DisplayDeckCodesModal({
     // サーバへの保存が済んだか。済んだあとの後処理で例外が出た場合は、開いたままにしない
     // (保存は済んでいるので、開いたままだと「失敗したのに反映されている」ように見える)
     let saved = false;
+    // 完了のトーストを出したか(後処理の例外で、完了をもう一度出さないため)
+    let announced = false;
 
     try {
       const data: DeckCodeUpdateRequestType = {
@@ -420,6 +422,8 @@ export default function DisplayDeckCodesModal({
         color: "success",
         timeout: 3000,
       });
+
+      announced = true;
 
       // スプライトを返さない古いバックエンドでは、送った内容をそのまま表示に使う
       // (保存自体は無視されているが、未定義のまま持つと一覧の表示がデッキのものへ戻ってしまう)
@@ -470,10 +474,26 @@ export default function DisplayDeckCodesModal({
       console.error(error);
 
       const errorMessage =
-        error instanceof Error ? error.message : "不明なエラーが発生しました";
+        errorMessageOf(error);
 
       if (toastId) {
         closeToast(toastId);
+      }
+
+      if (saved) {
+        // 保存は済んでいる。「失敗」と出すと押し直され、二重に登録・作成される
+        // (対戦結果の追加と同じ方針)。完了をまだ出していなければ出し、画面に出ないときは
+        // 読み込み直すよう添える
+        if (!announced) {
+          addToast({
+            title: "保存しました",
+            description: "保存しました。画面に反映されないときは、読み込み直してください",
+            color: "success",
+            timeout: 5000,
+          });
+        }
+        onClose();
+        return;
       }
 
       addToast({
@@ -491,12 +511,7 @@ export default function DisplayDeckCodesModal({
 
       // 失敗時は閉じない。入力内容を保持したまま、そのまま再送できるようにする
       // (閉じると、閉じたときの後始末が入力を初期値に戻してしまい、メモ・タグ・アイコンを入れ直すことになる)。
-      // 保存が済んだあとの後処理で失敗した場合だけは、これまでどおり閉じる
-      if (saved) {
-        onClose();
-      } else {
-        setIsMemoSaving(false);
-      }
+      setIsMemoSaving(false);
     }
   };
 

@@ -72,7 +72,7 @@ import {
   isBO3GamesFilled,
   toGameInputs,
 } from "@app/utils/bo3";
-import { httpErrorMessage } from "@app/utils/httpError";
+import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
 
 const SPRITE_BASE_URL = `${CDN_ORIGIN}/images/pokemon-sprites`;
 
@@ -578,7 +578,7 @@ export default function UpdateMatchModal({
       console.error(error);
 
       const errorMessage =
-        error instanceof Error ? error.message : "不明なエラーが発生しました";
+        errorMessageOf(error);
 
       if (toastId) {
         closeToast(toastId);

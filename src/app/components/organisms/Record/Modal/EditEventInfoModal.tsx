@@ -32,6 +32,7 @@ import { Modal } from "@app/components/atoms/AppModal";
 import OfficialEventGuideNote from "@app/components/molecules/OfficialEventGuideNote";
 import OfficialEventSelect from "@app/components/organisms/Record/OfficialEventSelect";
 import TonamelEventInput from "@app/components/organisms/Record/TonamelEventInput";
+import { isRecordableEventDate } from "@app/utils/eventDate";
 
 import {
   RecordGetByIdResponseType,
@@ -52,7 +53,7 @@ import { useSyncOnChange } from "@app/hooks/useSyncOnChange";
 import { triggerNotificationsRefresh } from "@app/utils/notificationEvents";
 import { refreshKizuna } from "@app/utils/kizunaClient";
 import { JST_TIME_ZONE, isZeroDate, toJSTDateString } from "@app/utils/date";
-import { httpErrorMessage } from "@app/utils/httpError";
+import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
 
 type EventType = "official" | "tonamel" | "unofficial";
 
@@ -266,11 +267,15 @@ export default function EditEventInfoModal({
     isChanged = eventTitle.trim() !== initialEventTitle.trim() || isDateChanged;
   }
 
-  const canSubmit = !isLoading && !isUpdating && isFilled && isChanged;
+  // 開催日の年を打ち直している途中(3 桁以下など)は押せない(utils/eventDate の isRecordableEventDate)
+  const canSubmit =
+    !isLoading && !isUpdating && isFilled && isChanged && isRecordableEventDate(eventDate);
 
+  // 開催日を変える。開催日が変わるとその日の公式イベント候補も変わるため、選択をリセットする。
+  // 開催日は全種別で共通なので、Tonamel の日付欄もここを通すこと(以前は Tonamel の日付欄だけ
+  // setEventDate を直接呼んでいて、公式イベントの選択が残ったまま別の日付で保存できた)
   const handleDateChange = useCallback((value: CalendarDate | null) => {
     setEventDate(value == null ? today(JST_TIME_ZONE) : value);
-    // 開催日が変わるとその日の公式イベント候補も変わるため、選択をリセットする
     setOfficialEventId(null);
   }, []);
 
@@ -397,7 +402,18 @@ export default function EditEventInfoModal({
         closeToast(toastId);
       }
 
-      const ret: RecordUpdateResponseType = await res.json();
+      // 応答が読めなくても、記録は送った内容で更新されている。送った値で画面へ反映し、
+      // このあとの後片付け(使わなくなったイベントの削除など)も続ける
+      let ret: Pick<
+        RecordUpdateResponseType,
+        "official_event_id" | "tonamel_event_id" | "unofficial_event_id" | "tcg_meister_url" | "event_date"
+      >;
+      try {
+        ret = await res.json();
+      } catch (error) {
+        console.error(error);
+        ret = data;
+      }
 
       addToast({
         title: "変更完了",
@@ -456,20 +472,32 @@ export default function EditEventInfoModal({
         };
       });
 
-      triggerNotificationsRefresh();
-      // 開催日・イベントの格が変わると使用デッキのきずなLv.が動く
-      refreshKizuna();
-      onUpdated?.();
+      // ここから先で例外が出ても、変更は済んでいる。「変更失敗」とは出さずに閉じる
+      try {
+        triggerNotificationsRefresh();
+        // 開催日・イベントの格が変わると使用デッキのきずなLv.が動く
+        refreshKizuna();
+        onUpdated?.();
+      } catch (error) {
+        console.error(error);
+      }
 
       onClose();
     } catch (error) {
       console.error(error);
 
       const errorMessage =
-        error instanceof Error ? error.message : "不明なエラーが発生しました";
+        errorMessageOf(error);
 
       if (toastId) {
         closeToast(toastId);
+      }
+
+      // 記録の更新は済んでいる(完了のトーストは出してある)。開いたままにしたり「変更失敗」と
+      // 出したりすると、失敗したのに反映されているように見え、押し直して同じ変更を送ることになる
+      if (saved) {
+        onClose();
+        return;
       }
 
       addToast({
@@ -487,12 +515,7 @@ export default function EditEventInfoModal({
 
       // 失敗時は閉じない。入力内容を保持したまま、そのままやり直せるようにする
       // (閉じると、開き直したときに入力が記録の内容へ戻ってしまう)。
-      // 記録の更新が済んだあとの後処理で失敗した場合だけは、これまでどおり閉じる
-      if (saved) {
-        onClose();
-      } else {
-        setIsUpdating(false);
-      }
+      setIsUpdating(false);
     }
   }
 
@@ -598,7 +621,7 @@ export default function EditEventInfoModal({
                         {/* Tonamelは記録作成と同等の入力(開催日DatePicker＋ID検証＋プレビュー) */}
                         <TonamelEventInput
                           date={eventDate}
-                          onDateChange={setEventDate}
+                          onDateChange={handleDateChange}
                           eventId={tonamelEventId}
                           onEventIdChange={setTonamelEventId}
                           onValidityChange={setIsValidTonamelEventId}

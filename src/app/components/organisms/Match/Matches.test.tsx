@@ -11,8 +11,9 @@ import { MatchGetResponseType } from "@app/types/match";
  * ここで見たいのはパネルの状態(骨格 / 対戦一覧 / 0件 / 取得失敗)の描き分けなので、
  * 中身は出さない形に置き換える。
  */
+// 編集モーダルは、開いたかだけ分かるようにする
 vi.mock("@app/components/organisms/Match/Modal/UpdateMatchModal", () => ({
-  default: () => null,
+  default: ({ isOpen }: { isOpen: boolean }) => (isOpen ? <div>対戦の編集モーダル</div> : null),
 }));
 vi.mock("@app/components/organisms/Match/Modal/DisplayMatchDetailModal", () => ({
   default: () => null,
@@ -211,6 +212,40 @@ describe("Matches の並び替え", () => {
     // 通った 1 回目の並びへ戻る(最初の a,b,c ではない)。送信待ちだった 3 回目は送らない
     await waitFor(() => expect(order()).toBe("b,a,c"));
     expect(requests).toHaveLength(2);
+  });
+
+  /*
+   * 並び替えの PUT は押した時点の予選/決勝のしるしを持っている。送信中に編集でしるしを
+   * 付け替えると、あとから届いた並び替えがサーバ側のしるしを古い値へ戻してしまう
+   */
+  // 対戦のボタン(相手デッキ名の入った行)
+  const matchButton = (deck: string) => screen.getByText(deck).closest("button")!;
+
+  it("並び替えの送信中は、対戦の編集を開かない。終わったら開ける", async () => {
+    const requests = stubOrderApi();
+    render(<Harness initial={[m("a"), m("b")]} />);
+
+    moveDown(0);
+    expect(requests).toHaveLength(1);
+
+    fireEvent.click(matchButton("a"));
+    expect(screen.queryByText("対戦の編集モーダル")).toBeNull();
+
+    await act(async () => requests[0].respond(true));
+
+    fireEvent.click(matchButton("a"));
+    expect(await screen.findByText("対戦の編集モーダル")).toBeTruthy();
+  });
+
+  // 送信は 1 本ずつなので、返ってこない 1 本があると後から押したぶんも送られない
+  it("並び替えの送信には待つ上限を付ける", async () => {
+    stubOrderApi();
+    render(<Harness initial={[m("a"), m("b")]} />);
+
+    moveDown(0);
+
+    const [, init] = vi.mocked(fetch).mock.calls.find(([url]) => String(url) === ORDER_URL)!;
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
   });
 
   it("失敗のあと、もう一度押せば送り直せる", async () => {

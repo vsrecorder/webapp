@@ -259,6 +259,30 @@ describe("OfficialEventSelect", () => {
     expect(document.activeElement).not.toBe(combobox);
   });
 
+  // マウス主体の端末にはソフトウェアキーボードが無い。キーボードで操作しているときに
+  // フォーカスを外すと、Tab での移動がページの先頭からやり直しになる
+  it("マウス主体の端末(pointer: fine)では、閉じても検索欄のフォーカスを残す", async () => {
+    vi.stubGlobal(
+      "matchMedia",
+      (query: string) =>
+        ({
+          matches: query === "(pointer: fine)",
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList,
+    );
+    render(<Harness />);
+
+    const combobox = screen.getByRole("combobox");
+    combobox.focus();
+
+    await openMenu();
+    fireEvent.keyDown(combobox, { key: "Escape" });
+
+    expect(document.activeElement).toBe(combobox);
+  });
+
   it("候補は API の順(開催時刻順)ではなく、種別 → 区分(オープン → マスター → シニア → ジュニア)の順に並ぶ", async () => {
     const TRAINERS_MASTER: RecordCreateOfficialEventType = {
       ...GYM,

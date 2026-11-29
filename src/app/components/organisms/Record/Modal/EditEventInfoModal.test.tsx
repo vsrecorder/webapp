@@ -12,6 +12,33 @@ vi.mock("next-auth/react", () => ({
 }));
 vi.mock("@next/third-parties/google", () => ({ sendGAEvent: vi.fn() }));
 
+/*
+ * Tonamel の入力欄は本物のまま、開催日を変えるボタンだけを添える。
+ * 日付ピッカー(HeroUI)は jsdom ではセグメントの入力を再現しづらいので、
+ * 日付欄が呼ぶ onDateChange をこのボタンで直接呼ぶ。
+ */
+vi.mock("@app/components/organisms/Record/TonamelEventInput", async (importOriginal) => {
+  const { default: Real } =
+    await importOriginal<typeof import("@app/components/organisms/Record/TonamelEventInput")>();
+  const { CalendarDate } = await import("@internationalized/date");
+  return {
+    default: function TonamelEventInputWithDateButton(props: Parameters<typeof Real>[0]) {
+      return (
+        <>
+          <Real {...props} />
+          <button type="button" onClick={() => props.onDateChange(new CalendarDate(2026, 11, 21))}>
+            テスト用: Tonamel の開催日を変える
+          </button>
+          {/* 年を 1 桁消したところ(2026 → 202)。日付欄は打ち直しの途中でも値を渡してくる */}
+          <button type="button" onClick={() => props.onDateChange(new CalendarDate(202, 11, 21))}>
+            テスト用: 年を打ち直している途中にする
+          </button>
+        </>
+      );
+    },
+  };
+});
+
 // jsdom は ResizeObserver / IntersectionObserver を持たない
 globalThis.ResizeObserver = class {
   observe() {}
@@ -176,6 +203,54 @@ describe("EditEventInfoModal", () => {
     });
   });
 
+  /*
+   * 開催日は全種別で共通。公式イベントの選択は「その日の候補」から選んだものなので、
+   * どのタブで開催日を変えても解除する。以前は Tonamel のタブの日付欄だけが解除しておらず、
+   * 公式イベントのタブへ戻ると選択欄は空欄に見えるのに選択が残り、
+   * 別の日付の公式イベントの記録として保存できた。
+   */
+  it("Tonamel のタブで開催日を変えたら、公式イベントの選択を解除する", async () => {
+    const { count } = stubFetch(() => undefined);
+    renderModal({ record: officialRecord, onOpenChange: () => {} });
+
+    // 公式イベントの記録なので、最初は公式イベントのタブ。何も変えていないので押せない
+    await screen.findByRole("tab", { name: "Tonamel" });
+    expect(isDisabled(submitButton())).toBe(true);
+
+    selectTab("Tonamel");
+    fireEvent.click(await screen.findByRole("button", { name: "テスト用: Tonamel の開催日を変える" }));
+    selectTab("公式イベント");
+
+    // 開催日が変わったので「変更あり」だが、イベントが選ばれていないので押せない
+    await screen.findByText("イベント");
+    await waitFor(() => expect(isDisabled(submitButton())).toBe(true));
+    fireEvent.click(submitButton());
+    expect(count("PUT", RECORD)).toBe(0);
+  });
+
+  // 年が 3 桁の日時("202-11-21T00:00:00Z")は上流が読めず 400 になる。送る前に押せなくする
+  it("開催日の年を打ち直している途中は変更できない", async () => {
+    const { count } = stubFetch((call) => {
+      if (call.url === "/api/tonamel_events/YFUVY") {
+        return ok({ id: "YFUVY", title: "テスト大会", image: "" });
+      }
+    });
+    renderModal({ record: officialRecord, onOpenChange: () => {} });
+
+    await screen.findByRole("tab", { name: "Tonamel" });
+    selectTab("Tonamel");
+    fireEvent.change(await screen.findByPlaceholderText("例) YFUVY"), {
+      target: { value: "YFUVY" },
+    });
+    // ID の実在を確認できると変更できる
+    await waitFor(() => expect(isDisabled(submitButton())).toBe(false), { timeout: 3000 });
+
+    fireEvent.click(screen.getByRole("button", { name: "テスト用: 年を打ち直している途中にする" }));
+    await waitFor(() => expect(isDisabled(submitButton())).toBe(true));
+    fireEvent.click(submitButton());
+    expect(count("PUT", RECORD)).toBe(0);
+  });
+
   describe("公式イベントから自由形式へ変える", () => {
     const created = { id: NEW_EVENT_ID, user_id: "u1", title: "自主大会", date: "2026-11-20T00:00:00Z" };
 
@@ -303,6 +378,46 @@ describe("EditEventInfoModal", () => {
       await waitFor(() => expect(onOpenChange).toHaveBeenCalled());
       expect(count("POST", EVENTS)).toBe(1);
       expect(count("PUT", RECORD)).toBe(1);
+    });
+
+    /*
+     * 記録の更新は済んでいるのに応答が読めなかった場合。以前は画面への反映・使わなくなった
+     * イベントの削除・onUpdated をすべて飛ばして閉じていたので、画面は古いイベントのままだった。
+     */
+    it("更新は済んだのに応答が読めなかったときも、送った内容で画面へ反映して閉じる", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      stubFetch((call) => {
+        if (call.url === EVENTS && call.method === "POST") return ok(created, 201);
+        if (call.url === RECORD && call.method === "PUT") {
+          return new Response("<html>壊れた応答</html>", { headers: json });
+        }
+      });
+      const onOpenChange = vi.fn();
+      const onUpdated = vi.fn();
+      let applied: RecordGetByIdResponseType | null = null;
+      const setRecord = vi.fn(
+        (update: (prev: RecordGetByIdResponseType | null) => RecordGetByIdResponseType | null) => {
+          applied = update(officialRecord);
+        },
+      );
+      render(
+        <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+          <EditEventInfoModal
+            record={officialRecord}
+            setRecord={setRecord as never}
+            isOpen
+            onOpenChange={onOpenChange}
+            onUpdated={onUpdated}
+          />
+        </SWRConfig>,
+      );
+
+      await fillUnofficial("自主大会");
+      fireEvent.click(submitButton());
+
+      await waitFor(() => expect(onOpenChange).toHaveBeenCalled());
+      expect(onUpdated).toHaveBeenCalledTimes(1);
+      expect(applied).toMatchObject({ official_event_id: 0, unofficial_event_id: NEW_EVENT_ID });
     });
 
     // 保存は済んでいるので、開いたままにすると「失敗したのに反映されている」ように見える

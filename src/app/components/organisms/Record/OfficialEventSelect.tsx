@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import useSWR from "swr";
 import WindowedSelect from "@app/components/molecules/Select/WindowedSelect";
+import { FINE_POINTER_QUERY } from "@app/utils/sheetCloseButton";
 import {
   components as reactSelectComponents,
   GroupBase,
@@ -262,10 +263,18 @@ export default function OfficialEventSelect({
    * もう一度タップして閉じた場合や Esc で閉じた場合は、検索欄にフォーカスが残り
    * キーボードが出たままになる。閉じ方によらず外す。
    * 他の欄へフォーカスが移って閉じた場合は、移った先を外さないよう自分の中だけを見る。
+   *
+   * マウス主体の端末(pointer: fine)では何もしない。ソフトウェアキーボードは無く、
+   * キーボードで候補を選んで(Enter)閉じたときにフォーカスを外すと、Tab での移動が
+   * ページ(モーダル)の先頭からやり直しになる。
    */
   const containerRef = useRef<HTMLDivElement>(null);
 
   const handleMenuClose = () => {
+    if (typeof window.matchMedia === "function" && window.matchMedia(FINE_POINTER_QUERY).matches) {
+      return;
+    }
+
     if (onMenuClose) {
       onMenuClose();
       return;

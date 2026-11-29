@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { httpErrorMessage } from "@app/utils/httpError";
+import { errorMessageOf, httpErrorMessage } from "@app/utils/httpError";
 
 const jsonResponse = (body: unknown, status: number) =>
   new Response(JSON.stringify(body), {
@@ -77,5 +77,37 @@ describe("httpErrorMessage", () => {
     expect(await httpErrorMessage(jsonResponse({ message: "", error: "too large" }, 413))).toBe(
       "HTTP error: 413 Message: too large",
     );
+  });
+});
+
+describe("errorMessageOf", () => {
+  it("通信の失敗(ブラウザごとの文言)は、案内を添えて元の文言を括弧に残す", () => {
+    for (const message of [
+      "Failed to fetch",
+      "Load failed",
+      "NetworkError when attempting to fetch resource.",
+    ]) {
+      expect(errorMessageOf(new TypeError(message))).toBe(
+        `通信できませんでした。電波の良いところでもう一度お試しください (${message})`,
+      );
+    }
+  });
+
+  it("待つ上限(AbortSignal.timeout)を超えたときは、応答が無かったと案内する", () => {
+    const error = new DOMException("signal timed out", "TimeoutError");
+    expect(errorMessageOf(error)).toBe(
+      "応答がありませんでした。少し待ってからもう一度お試しください (signal timed out)",
+    );
+  });
+
+  it("通信と関係ない TypeError(プログラムの不具合)は、そのまま出す", () => {
+    const message = "Cannot read properties of undefined (reading 'id')";
+    expect(errorMessageOf(new TypeError(message))).toBe(message);
+  });
+
+  it("ふつうの Error はその文言、Error でないものは既定の文言", () => {
+    expect(errorMessageOf(new Error("HTTP error: 500"))).toBe("HTTP error: 500");
+    expect(errorMessageOf("文字列")).toBe("不明なエラーが発生しました");
+    expect(errorMessageOf(undefined, "不明なエラー")).toBe("不明なエラー");
   });
 });

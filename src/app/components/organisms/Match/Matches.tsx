@@ -39,8 +39,12 @@ import PokemonSprite from "@app/components/atoms/PokemonSprite";
 import { getSpriteBySlot } from "@app/utils/spriteSlot";
 import { hasPrizeCards } from "@app/utils/match";
 import { useTagResolver } from "@app/hooks/useTagResolver";
+import { errorMessageOf, httpErrorMessage } from "@app/utils/httpError";
 
 type SectionKey = "qualifying" | "final" | "other";
+
+// 並び替えの送信を待つ上限。応答はふだん 1 秒もかからない
+export const ORDER_SAVE_TIMEOUT_MS = 15_000;
 
 const SECTION_LABELS: Record<SectionKey, string> = {
   qualifying: "🎯 予選",
@@ -380,10 +384,13 @@ export default function Matches({
             "Content-Type": "application/json",
           },
           body: JSON.stringify(body),
+          // 送信は 1 本ずつなので、1 本が返ってこないと後から押したぶんも送られないまま残る
+          // (電波の悪い場所で起きる)。時間を区切って失敗として扱い、受け付けた並びへ戻す
+          signal: AbortSignal.timeout(ORDER_SAVE_TIMEOUT_MS),
         });
 
         if (!res.ok) {
-          throw new Error(`HTTP error: ${res.status}`);
+          throw new Error(await httpErrorMessage(res));
         }
 
         sync.confirmed = target;
@@ -398,7 +405,13 @@ export default function Matches({
 
       addToast({
         title: "並び替えに失敗",
-        description: "対戦結果の並び替えに失敗しました",
+        description: (
+          <>
+            対戦結果の並び替えに失敗しました
+            <br />
+            {errorMessageOf(err)}
+          </>
+        ),
         color: "danger",
         timeout: 5000,
       });
@@ -557,6 +570,25 @@ export default function Matches({
                                           match.group_match_flg ? "py-7" : "py-6"
                                         }`}
                                         onPress={() => {
+                                          /*
+                                           * 並び替えの送信中は編集を開かない。並び替えの PUT は押した時点の
+                                           * 予選/決勝のしるしを持っているので、編集で付け替えた直後にそれが
+                                           * 届くと、サーバ側のしるしが古い値へ戻る。送信は長くても
+                                           * ORDER_SAVE_TIMEOUT_MS で終わる
+                                           */
+                                          if (
+                                            enableUpdateMatchModalButton &&
+                                            orderSyncRef.current.sending
+                                          ) {
+                                            addToast({
+                                              title: "並び替えを保存しています",
+                                              description: "保存が終わってから開いてください",
+                                              color: "default",
+                                              timeout: 3000,
+                                            });
+                                            return;
+                                          }
+
                                           setSelectedMatch(match);
                                           // 編集可能な場合は編集モーダル、
                                           // それ以外は対戦の詳細モーダル(環境データ・タグ・メモ)を開く

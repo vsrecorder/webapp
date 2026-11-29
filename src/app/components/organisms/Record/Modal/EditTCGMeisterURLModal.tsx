@@ -17,7 +17,7 @@ import {
 import { Modal } from "@app/components/atoms/AppModal";
 import { safeExternalUrl } from "@app/utils/url";
 import { scrollIntoViewAfterKeyboard } from "@app/utils/keyboard";
-import { httpErrorMessage } from "@app/utils/httpError";
+import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
 
 type Props = {
   record: RecordGetByIdResponseType;
@@ -119,7 +119,7 @@ export default function UpdateUsedDeckModal({
       console.error(error);
 
       const errorMessage =
-        error instanceof Error ? error.message : "不明なエラーが発生しました";
+        errorMessageOf(error);
 
       if (toastId) {
         closeToast(toastId);

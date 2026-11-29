@@ -141,4 +141,28 @@ describe("DeckCard", () => {
     expect(dialog.textContent).toContain(NEW_CODE);
     expect(dialog.textContent).not.toContain(OLD_CODE);
   });
+
+  /*
+   * 取り直しの要求はマウント直後に出る。応答が遅いと、その前にモーダルで作ったバージョンを
+   * 「作る前の内容」で上書きしてしまい、作ったばかりのバージョンが前のものへ戻っていた。
+   */
+  it("モーダルで作ったあとに届いた取り直しで、作ったバージョンを古いものへ戻さない", async () => {
+    const { rerender } = render(cardElement({ deck: deckWith(oldVersion), refreshCount: 0 }));
+    const dialog = await openDeckModal();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: /新バージョン/ }));
+    const input = (await screen.findByLabelText("デッキコード")) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: NEW_CODE } });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "作成" }).hasAttribute("disabled")).toBe(false),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "作成" }));
+    await waitFor(() => expect(dialog.textContent).toContain(NEW_CODE));
+
+    // 作る前に出していた取り直しが、いまごろ届く(中身は作る前の古いバージョン)
+    rerender(cardElement({ deck: deckWith(oldVersion), refreshCount: 1 }));
+
+    expect(dialog.textContent).toContain(NEW_CODE);
+    expect(dialog.textContent).not.toContain(OLD_CODE);
+  });
 });

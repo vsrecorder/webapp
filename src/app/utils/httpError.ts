@@ -56,3 +56,26 @@ export async function httpErrorMessage(res: Response): Promise<string> {
   const hint = detail !== null && isJapanese(detail) ? null : hintFor(res.status);
   return hint === null ? technical : `${hint} (${technical})`;
 }
+
+/*
+ * 例外から、トーストに出す1行を作る(catch の error を渡す)。
+ *
+ * 応答が返ってこなかった失敗は httpErrorMessage を通らず、ブラウザの英語の文言がそのまま
+ * 出ていた(Chrome は "Failed to fetch"、Safari は "Load failed"、Firefox は "NetworkError when
+ * attempting to fetch resource.")。利用者にしてほしいことを先に添え、元の文言は括弧に残す。
+ *
+ * fetch の通信の失敗は TypeError で届くが、プログラムの不具合(undefined の参照など)も
+ * TypeError なので、文言で見分ける。待つ上限(AbortSignal.timeout)を超えた場合は TimeoutError。
+ */
+const NETWORK_FAILURE_PATTERN = /Failed to fetch|Load failed|NetworkError|network error|fetch failed/i;
+
+export function errorMessageOf(error: unknown, fallback = "不明なエラーが発生しました"): string {
+  if (error instanceof Error && error.name === "TimeoutError") {
+    return `応答がありませんでした。少し待ってからもう一度お試しください (${error.message})`;
+  }
+  if (error instanceof TypeError && NETWORK_FAILURE_PATTERN.test(error.message)) {
+    return `通信できませんでした。電波の良いところでもう一度お試しください (${error.message})`;
+  }
+  if (error instanceof Error) return error.message;
+  return fallback;
+}

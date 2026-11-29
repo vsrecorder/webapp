@@ -35,7 +35,7 @@ import {
 } from "@app/types/deck";
 import { scrollIntoViewAfterKeyboard } from "@app/utils/keyboard";
 import { MAX_DECK_NAME_LENGTH, countTextLength } from "@app/utils/textLength";
-import { httpErrorMessage } from "@app/utils/httpError";
+import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
 
 async function fetcherForPokemonSprites(url: string) {
   const res = await fetch(url, {
@@ -115,7 +115,12 @@ export default function UpdateDeckModal({
   // デッキ名とタグの source に pokemonSpritesData を混ぜないこと。アイコン一覧は SWR で
   // 取っていて再検証で参照が変わりうるため、混ぜると入力中に名前や選択タグが
   // 巻き戻る余地ができる。
-  useSyncOnChange({ isOpen, deck }, () => {
+  //
+  // deck もオブジェクトそのものではなく id で見る。一覧は戻ったあとに取り直してカードへ
+  // 同じデッキの新しいオブジェクトを渡すので、参照で見ると、開いて入力している途中に
+  // 取り直しが届いた時点で、入力した名前やタグが消える。デッキが届いたとき(null → あり)と
+  // 別のデッキになったときは id が変わるので入れ直す。
+  useSyncOnChange({ isOpen, deckId: deck?.id ?? null }, () => {
     if (!isOpen || !deck) return;
 
     setNewDeckName(deck.name);
@@ -212,6 +217,8 @@ export default function UpdateDeckModal({
     // サーバへの保存が済んだか。済んだあとの後処理で例外が出た場合は、開いたままにしない
     // (保存は済んでいるので、開いたままだと「失敗したのに反映されている」ように見える)
     let saved = false;
+    // 完了のトーストを出したか(後処理の例外で、完了をもう一度出さないため)
+    let announced = false;
 
     try {
       // URLの末尾に "/" を付けない。Next.js(trailingSlash: false)は
@@ -243,6 +250,8 @@ export default function UpdateDeckModal({
         color: "success",
         timeout: 3000,
       });
+
+      announced = true;
 
       setDeck({
         ...ret,
@@ -292,10 +301,26 @@ export default function UpdateDeckModal({
       console.error(error);
 
       const errorMessage =
-        error instanceof Error ? error.message : "不明なエラーが発生しました";
+        errorMessageOf(error);
 
       if (toastId) {
         closeToast(toastId);
+      }
+
+      if (saved) {
+        // 保存は済んでいる。「失敗」と出すと押し直され、二重に登録・作成される
+        // (対戦結果の追加と同じ方針)。完了をまだ出していなければ出し、画面に出ないときは
+        // 読み込み直すよう添える
+        if (!announced) {
+          addToast({
+            title: "デッキ情報の更新が完了",
+            description: "デッキ情報を更新しました。画面に反映されないときは、読み込み直してください",
+            color: "success",
+            timeout: 5000,
+          });
+        }
+        onClose();
+        return;
       }
 
       addToast({
@@ -313,12 +338,7 @@ export default function UpdateDeckModal({
 
       // 失敗時は閉じない。入力内容を保持したまま、そのまま再送できるようにする
       // (閉じると、閉じたときの後始末が入力を初期値に戻してしまい、デッキ名・アイコン・タグを入れ直すことになる)。
-      // 保存が済んだあとの後処理で失敗した場合だけは、これまでどおり閉じる
-      if (saved) {
-        onClose();
-      } else {
-        setIsDisabled(false);
-      }
+      setIsDisabled(false);
     }
   };
 

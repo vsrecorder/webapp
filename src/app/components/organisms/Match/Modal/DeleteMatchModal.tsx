@@ -10,7 +10,7 @@ import { addToast, closeToast } from "@heroui/react";
 import { Modal } from "@app/components/atoms/AppModal";
 import { MatchGetResponseType } from "@app/types/match";
 import { refreshKizuna } from "@app/utils/kizunaClient";
-import { httpErrorMessage } from "@app/utils/httpError";
+import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
 
 type Props = {
   match: MatchGetResponseType | null;
@@ -79,7 +79,7 @@ export default function DeleteMatchModal({
       console.error(error);
 
       const errorMessage =
-        error instanceof Error ? error.message : "不明なエラーが発生しました";
+        errorMessageOf(error);
 
       if (toastId) {
         closeToast(toastId);

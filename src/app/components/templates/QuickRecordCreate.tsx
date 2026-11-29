@@ -42,6 +42,7 @@ import {
 } from "@app/types/unofficial_event";
 import { RecordCreateRequestType, RecordCreateResponseType } from "@app/types/record";
 import { DEFAULT_REGULATION_ID } from "@app/types/regulation";
+import { isRecordableEventDate } from "@app/utils/eventDate";
 import { defaultRegulationIdForOfficialEvent } from "@app/components/organisms/Record/officialEventHelpers";
 import { MatchCreateRequestType } from "@app/types/match";
 import { MatchPokemonSpriteType, PokemonSpriteType } from "@app/types/pokemon_sprite";
@@ -267,6 +268,8 @@ export default function TemplateQuickRecordCreate({
   );
 
   const canSubmit =
+    // 開催日の年を打ち直している途中(3 桁以下など)は押せない(utils/eventDate の isRecordableEventDate)
+    isRecordableEventDate(eventDate) &&
     opponentsDeckInfo.trim() !== "" &&
     !isOpponentsDeckInfoTooLong &&
     !isEventTitleTooLong &&

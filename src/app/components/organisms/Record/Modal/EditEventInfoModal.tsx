@@ -32,6 +32,7 @@ import { Modal } from "@app/components/atoms/AppModal";
 import OfficialEventGuideNote from "@app/components/molecules/OfficialEventGuideNote";
 import OfficialEventSelect from "@app/components/organisms/Record/OfficialEventSelect";
 import TonamelEventInput from "@app/components/organisms/Record/TonamelEventInput";
+import { isRecordableEventDate } from "@app/utils/eventDate";
 
 import {
   RecordGetByIdResponseType,
@@ -266,7 +267,9 @@ export default function EditEventInfoModal({
     isChanged = eventTitle.trim() !== initialEventTitle.trim() || isDateChanged;
   }
 
-  const canSubmit = !isLoading && !isUpdating && isFilled && isChanged;
+  // 開催日の年を打ち直している途中(3 桁以下など)は押せない(utils/eventDate の isRecordableEventDate)
+  const canSubmit =
+    !isLoading && !isUpdating && isFilled && isChanged && isRecordableEventDate(eventDate);
 
   // 開催日を変える。開催日が変わるとその日の公式イベント候補も変わるため、選択をリセットする。
   // 開催日は全種別で共通なので、Tonamel の日付欄もここを通すこと(以前は Tonamel の日付欄だけ

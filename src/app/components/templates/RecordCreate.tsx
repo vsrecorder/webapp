@@ -64,7 +64,7 @@ import { refreshRecordingNow } from "@app/utils/recordingNowClient";
 import { refreshKizuna } from "@app/utils/kizunaClient";
 import { markRecordCreatedForPushPrompt } from "@app/utils/pushPrompt";
 import { JST_TIME_ZONE, formatJSTDateWithWeekday, toJSTDateString } from "@app/utils/date";
-import { calendarDateToYmd } from "@app/utils/eventDate";
+import { calendarDateToYmd, isRecordableEventDate } from "@app/utils/eventDate";
 import { toOfficialEventDateKey } from "@app/utils/officialEventList";
 import { katakanaToHiragana } from "@app/utils/kana";
 import {
@@ -682,7 +682,9 @@ export default function TemplateRecordCreate({
   const isDisabledCreateOfficialEventRecord = !selectedOfficialEventOption || isSubmitting;
 
   // Tonamelは開催日(常に既定値あり)と、実在を確認できたイベントIDが必須。デッキは任意のため必須にしない
-  const isDisabledCreateTonamelEventRecord = !isValidTonamelEvent || isSubmitting;
+  // 開催日の年を打ち直している途中(3 桁以下など)は押せない(utils/eventDate の isRecordableEventDate)
+  const isDisabledCreateTonamelEventRecord =
+    !isValidTonamelEvent || !isRecordableEventDate(tonamelEventDate) || isSubmitting;
 
   // 上限を超えたままではAPIが400を返すため、作成させない
   const isUnofficialEventTitleTooLong = exceedsTextLength(
@@ -761,7 +763,9 @@ export default function TemplateRecordCreate({
 
   // 自由形式はイベント名が入力されていれば作成可能（デッキは任意）
   const isDisabledCreateUnofficialRecord =
-    !(unofficialEventTitle.trim() !== "" && !isUnofficialEventTitleTooLong) || isSubmitting;
+    !(unofficialEventTitle.trim() !== "" && !isUnofficialEventTitleTooLong) ||
+    !isRecordableEventDate(unofficialEventDate) ||
+    isSubmitting;
 
   /*
    * デッキが変更されたとき、SWR でデッキコードが取得され次第

@@ -29,6 +29,10 @@ vi.mock("@app/components/organisms/Record/TonamelEventInput", async (importOrigi
           <button type="button" onClick={() => props.onDateChange(new CalendarDate(2026, 11, 21))}>
             テスト用: Tonamel の開催日を変える
           </button>
+          {/* 年を 1 桁消したところ(2026 → 202)。日付欄は打ち直しの途中でも値を渡してくる */}
+          <button type="button" onClick={() => props.onDateChange(new CalendarDate(202, 11, 21))}>
+            テスト用: 年を打ち直している途中にする
+          </button>
         </>
       );
     },
@@ -219,6 +223,29 @@ describe("EditEventInfoModal", () => {
 
     // 開催日が変わったので「変更あり」だが、イベントが選ばれていないので押せない
     await screen.findByText("イベント");
+    await waitFor(() => expect(isDisabled(submitButton())).toBe(true));
+    fireEvent.click(submitButton());
+    expect(count("PUT", RECORD)).toBe(0);
+  });
+
+  // 年が 3 桁の日時("202-11-21T00:00:00Z")は上流が読めず 400 になる。送る前に押せなくする
+  it("開催日の年を打ち直している途中は変更できない", async () => {
+    const { count } = stubFetch((call) => {
+      if (call.url === "/api/tonamel_events/YFUVY") {
+        return ok({ id: "YFUVY", title: "テスト大会", image: "" });
+      }
+    });
+    renderModal({ record: officialRecord, onOpenChange: () => {} });
+
+    await screen.findByRole("tab", { name: "Tonamel" });
+    selectTab("Tonamel");
+    fireEvent.change(await screen.findByPlaceholderText("例) YFUVY"), {
+      target: { value: "YFUVY" },
+    });
+    // ID の実在を確認できると変更できる
+    await waitFor(() => expect(isDisabled(submitButton())).toBe(false), { timeout: 3000 });
+
+    fireEvent.click(screen.getByRole("button", { name: "テスト用: 年を打ち直している途中にする" }));
     await waitFor(() => expect(isDisabled(submitButton())).toBe(true));
     fireEvent.click(submitButton());
     expect(count("PUT", RECORD)).toBe(0);

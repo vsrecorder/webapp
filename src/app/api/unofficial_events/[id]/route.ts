@@ -10,16 +10,21 @@ import {
 
 import { fetchUpstream, upstreamErrorResponse, upstreamUrl } from "@app/utils/upstream";
 import { readJsonBody } from "@app/utils/requestBody";
-import { signUpstreamToken } from "@app/utils/upstreamToken";
+import { optionalAuthorizationHeader, signUpstreamToken } from "@app/utils/upstreamToken";
 
+// ログイン中なら本人として問い合わせる。core-apiserver は、持ち主か、公開記録から
+// 参照されているイベントしか返さない(非公開記録のイベント名と日付を、IDだけで他人に
+// 読ませないため)。トークンを付けないと、自分の非公開記録のイベントも 404 になる。
 async function getUnofficialEventById(
   id: string,
+  uid: string | undefined,
 ): Promise<UnofficialEventGetByIdResponseType> {
   return await fetchUpstream<UnofficialEventGetByIdResponseType>(
     upstreamUrl`/api/v1beta/unofficial_events/${id}`,
     {
       method: "GET",
       headers: {
+        ...optionalAuthorizationHeader(uid),
         Accept: "application/json",
       },
     },
@@ -30,10 +35,12 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  const session = await auth();
+
   try {
     const { id } = await params;
 
-    const ret = await getUnofficialEventById(id);
+    const ret = await getUnofficialEventById(id, session?.user.id);
 
     return NextResponse.json(ret, { status: 200 });
   } catch (error) {

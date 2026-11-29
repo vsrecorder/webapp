@@ -36,9 +36,21 @@ image:
 		--build-arg NEXT_PUBLIC_VAPID_PUBLIC_KEY="$(PROD_NEXT_PUBLIC_VAPID_PUBLIC_KEY)"
 	docker push vsrecorder/webapp:local
 
+#
+# deploy は git pull だけを行い、残りは make を起動し直して deploy-pulled で行う。
+#
+# make は起動時に Makefile を読み切るので、同じ make の中で pull しても、その回の手順は
+# pull する前の Makefile のままになる(deploy に手順を足したコミットは、最初のデプロイで
+# その手順が走らない)。起動し直すと、pull した後の Makefile が読まれる。
+# make deploy SKIP_IMAGE_CHECK=1 のようなコマンドラインの変数は、起動し直した側にも引き継がれる。
+#
 .PHONY: deploy
 deploy:
 	git pull --ff-only
+	$(MAKE) deploy-pulled
+
+.PHONY: deploy-pulled
+deploy-pulled:
 	git fetch --prune
 	docker compose pull
 	$(MAKE) verify-image

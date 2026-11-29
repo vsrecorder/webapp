@@ -23,6 +23,9 @@
 # 最新のダイジェストは次で分かる(先頭の Digest。プラットフォーム別ではなく index のもの):
 #   docker buildx imagetools inspect gcr.io/distroless/nodejs26-debian13:latest
 #
+# CI の lint・テスト(.github/workflows/pull_request-to-main-branch.yml)は、下の行から Node の版を
+# 読んで同じ版で走る。`FROM node:<x.y.z>-… AS base` の形を変えると、読み取れずに CI が落ちる。
+#
 FROM node:26.13.1-trixie-slim AS base
 
 FROM gcr.io/distroless/nodejs26-debian13:latest@sha256:b462e87a3db156aea160dd8a5306b85d02c3061ca0e3194fe0af81282a830ab0 AS runtime

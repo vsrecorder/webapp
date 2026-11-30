@@ -78,7 +78,7 @@ jobs:
       # 入っている依存が、この Node(= 本番と同じ Dockerfile の版)と Linux で動くかを確かめる。
       # 依存の engines / os / cpu に合わないものがあると 1 で終わる。pnpm install は警告を 1 行出すだけで
       # 止まらないので、Node より新しい版を求める依存が Dependabot の PR で入っても気付けなかった。
-      # 非推奨(pnpm audit deprecations)はここに入れない。firebase・firebase-admin の中の依存が
+      # 非推奨(pnpm audit deprecations)はここに入れない。firebase-admin の中の依存(node-domexception)が
       # 常に出て、こちらでは直せないため(手元で make deprecations を見る)
       - name: Check Engines
         run: pnpm audit engines

@@ -9,13 +9,13 @@
 # node に直接やらせる(docker-compose.yml の healthcheck、Makefile の warmup を参照)。
 #
 # ビルド側を alpine(musl)にしてはいけない。sharp などのネイティブモジュールは
-# npm ci を走らせた libc 向けのバイナリが入るので、実行側(glibc)で読み込めなくなる。
+# 依存を入れた libc 向けのバイナリが入るので、実行側(glibc)で読み込めなくなる。
 # Debian の版(trixie = 13)もディストロレスの debian13 と揃えている。
 #
 # Node の版: ディストロレスのタグはメジャー版までしか選べない(nodejs26)。タグだけで指すと、
 # パッチ版も OS のライブラリも「イメージを作り直した時点の最新」になり、同じコミットから
 # 違う中身ができる。ダイジェストで固定し、更新は Dependabot の PR で受ける
-# (.github/dependabot.yml の docker。公開直後の版を黙って取り込まないのは npm と同じ方針)。
+# (.github/dependabot.yml の docker。公開直後の版を黙って取り込まないのは npm の依存と同じ方針)。
 #
 # ビルド側(base)の Node を上げるときは、下の runtime のダイジェストも
 # その版以上の Node が入ったものへ上げること。ずれていると prep 段の検査でビルドが落ちる。
@@ -28,6 +28,15 @@
 #
 FROM node:26.13.1-trixie-slim AS base
 
+#
+# pnpm は corepack 経由で、package.json の packageManager に書いた版を使う。
+# Node 25 から corepack は Node に同梱されなくなった(node:26 のイメージにも入っていない)ので、npm で入れる。
+# 版を固定するのは、ビルドのたびに入るものが変わらないようにするため(use-up の apps/web と同じ)。
+# 上げるときは手元の corepack と揃える(corepack --version)。
+#
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN npm install -g corepack@0.36.0 && corepack enable pnpm
+
 FROM gcr.io/distroless/nodejs26-debian13:latest@sha256:b462e87a3db156aea160dd8a5306b85d02c3061ca0e3194fe0af81282a830ab0 AS runtime
 
 # Install dependencies only when needed
@@ -35,18 +44,13 @@ FROM base AS deps
 
 WORKDIR /app
 
-# Install dependencies based on the preferred package manager
-COPY package.json yarn.lock* package-lock.json* pnpm-lock.yaml* .npmrc* ./
-# package.json の "deepmerge": "file:vendor/deepmerge" が指す先。npm ci の前に要る
-# (node_modules/deepmerge は vendor/deepmerge へのシンボリックリンクになり、builder 段の COPY . . で中身が揃う)。
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+# package.json の "deepmerge": "file:vendor/deepmerge" が指す先。pnpm install の前に要る
+# (pnpm は vendor/deepmerge の中身を node_modules/.pnpm へ写して使う)。
 COPY vendor ./vendor
 
-RUN \
-  if [ -f yarn.lock ]; then yarn --frozen-lockfile; \
-  elif [ -f package-lock.json ]; then npm ci; \
-  elif [ -f pnpm-lock.yaml ]; then corepack enable pnpm && pnpm i --frozen-lockfile; \
-  else echo "Lockfile not found." && exit 1; \
-  fi
+# --frozen-lockfile: pnpm-lock.yaml と package.json / pnpm-workspace.yaml が食い違っていたら、lock を書き換えずに落とす
+RUN pnpm install --frozen-lockfile
 
 # Rebuild the source code only when needed
 FROM base AS builder
@@ -77,12 +81,7 @@ COPY . .
 # Uncomment the following line in case you want to disable telemetry during the build.
 # ENV NEXT_TELEMETRY_DISABLED=1
 
-RUN \
-  if [ -f yarn.lock ]; then yarn run build; \
-  elif [ -f package-lock.json ]; then npm run build; \
-  elif [ -f pnpm-lock.yaml ]; then corepack enable pnpm && pnpm run build; \
-  else echo "Lockfile not found." && exit 1; \
-  fi
+RUN pnpm run build
 
 #
 # 実行用イメージに載せるファイルを、所有者・権限込みで組み立てる段。
@@ -117,6 +116,11 @@ RUN --mount=type=bind,from=runtime,source=/nodejs/bin/node,target=/tmp/runtime-n
 # (npm の依存に掛けている 7 日の cooldown が、ここだけ効いていなかった)。
 # 更新は Dependabot の PR で受ける(.github/dependabot.yml の /docker/pm2)。
 # 手で上げるときは docker/pm2 で package.json の版を書き換え、`npm install --package-lock-only`。
+#
+# アプリの依存は pnpm に移したが(2026-11-30)、ここは npm のまま残している。
+# pm2 はアプリから import しない独立した道具で、本番の pid 1 として動く。pnpm にすると node_modules が
+# シンボリックリンクで組まれた形に変わり、runner への COPY やメモリ上限での入れ替えを確かめ直す必要がある。
+# また docker/pm2 で pnpm を走らせると、上の階層にあるアプリ側の pnpm-workspace.yaml を拾ってしまう。
 #
 COPY docker/pm2/package.json docker/pm2/package-lock.json /opt/pm2/
 RUN cd /opt/pm2 && npm ci --omit=dev --no-audit --no-fund

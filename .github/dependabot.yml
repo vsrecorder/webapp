@@ -12,7 +12,8 @@
 #   リポジトリの Settings → Advanced Security で Dependabot alerts / security updates を有効にする。
 version: 2
 updates:
-  # npm の依存(package.json / package-lock.json)
+  # アプリの依存(package.json / pnpm-lock.yaml)。pnpm も package-ecosystem は "npm" で指定する
+  # (Dependabot が pnpm-lock.yaml を見つけて pnpm で更新する。use-up も同じ設定で毎週更新できている)
   - package-ecosystem: "npm"
     directory: "/"
     schedule:
@@ -26,6 +27,12 @@ updates:
     groups:
       npm-minor-and-patch:
         update-types: ["minor", "patch"]
+    ignore:
+      # @internationalized/date は提案させない(版を問わず)。HeroUI の日付ピッカー(@heroui/calendar・
+      # @heroui/date-picker)がこのパッケージを完全一致の版("3.12.0")で指定しており、こちらだけ上がると
+      # CalendarDate の型が合わなくなって next build が落ちる(2026-11-30、pnpm への移行で直接の依存になった)。
+      # HeroUI を上げて日付ピッカーの指定が変わったら、package.json の版をそれに合わせて手で書き換える。
+      - dependency-name: "@internationalized/date"
 
   # 実行用イメージに載せる pm2(docker/pm2/package.json / package-lock.json)。
   # Dockerfile の prep 段がこの lock のとおりに入れる。本番の pid 1 になるので、

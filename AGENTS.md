@@ -10,7 +10,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## テスト
 
-`npm test`(vitest)。テストは実装の隣に `*.test.ts(x)` で置き、純粋関数・フック・小さな部品を対象にする。
+`pnpm test`(vitest)。テストは実装の隣に `*.test.ts(x)` で置き、純粋関数・フック・小さな部品を対象にする。
 ロジックを変えたら対応するテストを足すか直す。詳細は README の「テスト」の節を参照。
 
 ## 入力欄の文字サイズ

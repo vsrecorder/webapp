@@ -9,16 +9,16 @@ export
 .PHONY: run
 run:
 	rm -rf .next tsconfig.tsbuildinfo
-	npm run dev
+	pnpm run dev
 
 .PHONY: build
 build:
-	npm run build
+	pnpm run build
 
 .PHONY: install
 install:
 	rm -rf node_modules .next tsconfig.tsbuildinfo
-	npm install --force
+	pnpm install
 
 .PHONY: clean
 clean:

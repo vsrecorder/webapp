@@ -1,0 +1,44 @@
+# pnpm の設定(2026-11-30 に npm から移した)。
+#
+# pnpm 11 は package.json の "pnpm" / "overrides" フィールドも .npmrc の設定(認証以外)も読まないので、
+# 依存の上書きやビルドスクリプトの許可はここに書く。use-up(/home/taichi/use-up-xyz)と同じ置き方。
+# packages は書かない(このリポジトリはパッケージ 1 つだけで、ワークスペースとしては使っていない)。
+
+# 依存のインストール時に走るスクリプト(postinstall など)を実行してよいものの一覧。
+# ここに無い依存にスクリプトがあると、pnpm install が ERR_PNPM_IGNORED_BUILDS で失敗する
+# (pnpm 11 の既定 strictDepBuilds: true。npm 12 のように黙って飛ばすのではない)。
+# 依存の更新で新しく増えたら、中身を見て true / false を決めて書き足す。実行しないものも false として明示的に記録する。
+# npm 12 の allowScripts(package.json)から移したもの。
+allowBuilds:
+  # HeroUI が入っている React の版を見て、React 19 用のファイルに差し替える。
+  # 止めると React 18 用のまま残る(2026-11-25 の npm 12 で起きた。webapp #60)
+  '@heroui/shared-utils': true
+  # Firebase SDK の依存。postinstall は不要(実行しなくても SDK は動く)
+  '@firebase/util': false
+  protobufjs: false
+  # eslint-config-next の依存。プラットフォーム用のバイナリは optionalDependencies で入るので不要
+  unrs-resolver: false
+
+# pnpm 11 は公開から 24 時間たっていない版を入れない(既定の minimumReleaseAge: 1440 分)。
+# 公開直後の修正版をすぐ取り込む必要があるときだけ、minimumReleaseAgeExclude に "名前@版" を書いて外す
+# (use-up にも例がある)。取り込んだら消す。
+
+# 推移的な依存の上書き。直接の依存では直せない脆弱性を潰すために当てている。
+# 上げた・足したときは `pnpm run build` と `pnpm test` まで通すこと。
+overrides:
+  # firebase-admin(@aws-sdk 経由を含む)の依存
+  fast-xml-parser: "^5.10.1"
+  uuid: "^11.1.1"
+  # libheif・libvips の既知脆弱性と、画像最適化の RCE(GHSA-2464-fhr4-w9xw)への対応(next が古い版を固定している)。
+  # 0.35.5 を下回る値に戻さないこと(override が next の要求より優先される)
+  sharp: "^0.35.5"
+  # firebase が最新版でも ~1.9.0 に固定している。このアプリは Firestore を使わないので実行経路には乗らない
+  "@grpc/grpc-js": "^1.14.5"
+  # @typescript-eslint/typescript-estree は minimatch ^10 のまま。使っているのは minimatch() 関数だけで、
+  # 11 で消えた makeRe などには触れていない(webapp #40)
+  "@typescript-eslint/typescript-estree>minimatch": "^11.0.8"
+  # @heroui/theme が固定で使う deepmerge 4.3.1 を、プロトタイプ汚染(GHSA-gcqx-w48m-w2h4)の修正を当てた
+  # vendor/deepmerge に差し替える(webapp #41)。pnpm は相対パスをこのファイルの場所から解決する
+  # (npm のときは @heroui/theme 基準で解決されたので "$deepmerge" で package.json の指定を参照していた。
+  # pnpm では "$" の参照は非推奨)。package.json の dependencies の "deepmerge" と同じ値にしておく
+  deepmerge: "file:vendor/deepmerge"

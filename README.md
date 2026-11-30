@@ -56,7 +56,7 @@ src/
 ### 必要環境
 
 - Node.js 26 系（Dockerfile ではビルドが `node:26.13.1-trixie-slim`、実行がディストロレスの `gcr.io/distroless/nodejs26-debian13`）
-- npm
+- pnpm（版は `package.json` の `packageManager` で固定。`corepack enable pnpm` で入れると、その版が使われる）
 
 ### 環境変数
 
@@ -77,15 +77,27 @@ src/
 ### インストール
 
 ```bash
-npm install --force
-# または
+pnpm install
+# または（node_modules と .next を消してから入れ直す）
 make install
 ```
+
+依存の上書き（`overrides`）と、インストール時にスクリプトを実行してよい依存（`allowBuilds`）は
+`pnpm-workspace.yaml` に書く。pnpm 11 は package.json の `overrides` を読まない。
+
+pnpm は package.json に書いていないパッケージを import できない（npm のように、依存の依存がたまたま
+`node_modules` の直下に並んで import できてしまう、ということが起きない）。`@heroui/react` に含まれる
+部品でも、`@heroui/spinner` のように個別のパッケージから import するなら package.json に足す。
+`@heroui/theme` も同じ理由で直接の依存にしている。`src/app/globals.css` の `@source` が
+`node_modules/@heroui/theme` を読むので、ここに無いと HeroUI の部品が使うクラスが CSS から黙って抜ける
+（ビルドは通り、CSS が半分ほどの大きさになる）。
+`@internationalized/date` は `@heroui/date-picker` と同じ版に固定している（版がずれると、
+`CalendarDate` を DatePicker に渡すところで型が合わなくなる）。
 
 ## 開発
 
 ```bash
-npm run dev
+pnpm run dev
 # または（.next を削除してから起動）
 make run
 ```
@@ -95,21 +107,21 @@ make run
 ## ビルド
 
 ```bash
-npm run build   # make build
+pnpm run build   # make build
 ```
 
 ## スクリプト
 
 | コマンド        | 説明                                         |
 | --------------- | -------------------------------------------- |
-| `npm run dev`   | 開発サーバの起動                             |
-| `npm run build` | 本番ビルド                                   |
-| `npm run start` | ビルド済みの standalone 出力をローカルで起動 |
-| `npm run lint`  | Lint 実行                                    |
-| `npm test`      | テスト実行(vitest)                           |
-| `npm run test:watch` | テストを監視モードで実行                |
+| `pnpm run dev`   | 開発サーバの起動                             |
+| `pnpm run build` | 本番ビルド                                   |
+| `pnpm run start` | ビルド済みの standalone 出力をローカルで起動 |
+| `pnpm run lint`  | Lint 実行                                    |
+| `pnpm test`      | テスト実行(vitest)                           |
+| `pnpm run test:watch` | テストを監視モードで実行                |
 
-`npm run start` は `next start` ではなく `.next/standalone/server.js` を直接起動する。
+`pnpm run start` は `next start` ではなく `.next/standalone/server.js` を直接起動する。
 `output: "standalone"` を使っている場合 `next start` は動作せず、Next.js 16 は
 「`next start` does not work with `output: standalone`」と警告して案内する。
 
@@ -136,8 +148,8 @@ standalone 出力には `.next/static` が含まれず、`public/` もビルド�
 テストも対象にしている。同梱の理由と外し方は各ディレクトリの README を参照。
 
 ```
-npm test              # 一度だけ実行
-npm run test:watch    # 変更を監視して再実行
+pnpm test              # 一度だけ実行
+pnpm run test:watch    # 変更を監視して再実行
 ```
 
 ## UI の決まり

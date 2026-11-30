@@ -35,12 +35,26 @@ engines:
 
 #
 # registry が非推奨にした依存を一覧する。表示だけで、出ても失敗にしない。
-# firebase・firebase-admin の中の依存(OpenTelemetry・node-domexception)は常に出るが、こちらでは直せない。
+# firebase-admin の中の node-domexception は常に出るが、こちらでは直せない
+# (firebase の中の OpenTelemetry の古い版は、firebase 13.4.0 で出なくなった。webapp #86)。
 # 直接の依存(package.json に書いたもの)が出たら、置き換え先を見て直す。
 #
+# pnpm audit deprecations は registry に繋がらないと止まったまま戻らないので、DEPRECATIONS_TIMEOUT 秒で打ち切る
+# (ふだんは 2 秒、パッケージ情報のキャッシュが空でも 5 秒ほど。2026-11-30 に測った)。
+#
+DEPRECATIONS_TIMEOUT ?= 60
+# timeout(GNU coreutils)が無い環境(macOS の標準など)では、打ち切らずにそのまま実行する
+# (付けたままにすると「timeout: command not found」で、確認を飛ばしたまま成功に見える)
+timeout_for = $(if $(shell command -v timeout 2>/dev/null),timeout --foreground -k 5 $(1))
+
 .PHONY: deprecations
 deprecations:
-	pnpm audit deprecations || true
+	@$(call timeout_for,$(DEPRECATIONS_TIMEOUT)) pnpm audit deprecations; \
+	status=$$?; \
+	if [ $$status -eq 124 ] || [ $$status -eq 137 ]; then \
+		echo "$(DEPRECATIONS_TIMEOUT) 秒で打ち切りました(registry に繋がらない可能性があります)。延ばすなら DEPRECATIONS_TIMEOUT=120"; \
+	fi; \
+	exit 0
 
 .PHONY: image
 image:

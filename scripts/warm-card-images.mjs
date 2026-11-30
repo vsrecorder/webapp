@@ -17,8 +17,10 @@
  * 同じ画像を同時に何本も要求しないよう 4 並列にとどめる（サーバの sharp と公式サイトへの配慮）。
  */
 
-const WARM_ORIGIN = process.env.WARM_ORIGIN ?? "http://127.0.0.1:3003";
-const VSLAB_ORIGIN = process.env.VSLAB_ORIGIN ?? "https://lab.vsrecorder.mobi";
+// 本番のコンテナには docker-compose.yml が未設定の変数を空文字で渡す(${名前:-})。
+// ?? だと空文字がそのまま残って相対 URL になり fetch が落ちるので、|| で既定値に落とす
+const WARM_ORIGIN = process.env.WARM_ORIGIN || "http://127.0.0.1:3003";
+const VSLAB_ORIGIN = process.env.VSLAB_ORIGIN || "https://lab.vsrecorder.mobi";
 // 空なら直近の環境
 const WARM_ENV = process.env.WARM_ENV ?? "";
 // 試しに少しだけ回すとき（0 なら全部）

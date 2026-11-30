@@ -60,6 +60,37 @@ function collectComposeEnvNames(): Set<string> {
   return names;
 }
 
+/** docker-compose.yml の environment で `${名前:-}`(未設定なら空文字)として渡している名前 */
+function collectEmptyDefaultNames(): Set<string> {
+  const text = readFileSync(join(rootDir, "docker-compose.yml"), "utf8");
+  const names = new Set<string>();
+  for (const m of text.matchAll(/^ {6}- ([A-Z][A-Z0-9_]*)=\$\{\1:-\}\s*$/gm)) names.add(m[1]);
+  return names;
+}
+
+/**
+ * src(テストを除く)と scripts で `process.env.<名前> ??` と書いている箇所。
+ * scripts/warm-card-images.mjs はコンテナの node で動くので、compose の環境変数を受け取る。
+ */
+function collectNullishEnvReads(names: Set<string>): string[] {
+  const targets = [
+    ...readdirSync(srcDir, { recursive: true, encoding: "utf8" })
+      .filter((p) => /\.(ts|tsx)$/.test(p) && !/\.test\.(ts|tsx)$/.test(p))
+      .map((p) => join("src", p)),
+    ...readdirSync(join(rootDir, "scripts"), { recursive: true, encoding: "utf8" })
+      .filter((p) => /\.(mjs|js|ts)$/.test(p))
+      .map((p) => join("scripts", p)),
+  ];
+  const found: string[] = [];
+  for (const file of targets) {
+    const text = readFileSync(join(rootDir, file), "utf8");
+    for (const m of text.matchAll(/process\.env\.([A-Z][A-Z0-9_]*)\s*\?\?/g)) {
+      if (names.has(m[1])) found.push(`${file}: ${m[1]}`);
+    }
+  }
+  return found.sort();
+}
+
 describe("docker-compose.yml の environment", () => {
   it("読み取りの仕組みが壊れていない(どちらも既知の名前を拾える)", () => {
     // 正規表現が何も拾わなくなって、下のテストが素通りするのを防ぐ
@@ -76,5 +107,13 @@ describe("docker-compose.yml の environment", () => {
       missing,
       "docker-compose.yml の webapp の environment に足してください(未設定で既定の動作になるものは ${名前:-})",
     ).toEqual([]);
+  });
+
+  it("${名前:-} で渡す変数を ?? で既定値に落としていない", () => {
+    // 未設定でも空文字が届くので、?? では既定値に落ちない。2026-11-29 に VSLAB_ORIGIN を
+    // 渡し始めてから、scripts/warm-card-images.mjs が相対 URL で fetch して毎朝落ちていた
+    const names = collectEmptyDefaultNames();
+    expect(names, "読み取りの仕組みが壊れていない").toContain("VSLAB_ORIGIN");
+    expect(collectNullishEnvReads(names), "空文字も未設定として扱うよう || にしてください").toEqual([]);
   });
 });

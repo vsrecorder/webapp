@@ -42,7 +42,7 @@ ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
     COREPACK_HOME=/opt/corepack
 RUN npm install -g corepack@0.36.0 && corepack enable pnpm
 
-FROM gcr.io/distroless/nodejs26-debian13:latest@sha256:b462e87a3db156aea160dd8a5306b85d02c3061ca0e3194fe0af81282a830ab0 AS runtime
+FROM gcr.io/distroless/nodejs26-debian13:latest@sha256:13e3ac17e2911d238622fea7808a7a161ba6b33a41e542ded6e399387e1dbc84 AS runtime
 
 #
 # pnpm の実行ファイルを 1 回だけ取ってくる段。deps と builder はここから始める。

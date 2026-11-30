@@ -17,4 +17,14 @@ export type UserStatType = {
   wins: number;
   losses: number;
   win_rate: number;
+  // 参加した公式イベントを (種別, タイトル) ごとに数えた内訳。合計は official_event_count と一致する。
+  // 種類(ジムバトル・シティリーグ等)への振り分けは utils/eventStamps が行う。
+  // 上流が古い間は届かないので任意にしてある(欠けていれば「内訳なし」と読む)
+  official_event_types?: OfficialEventTypeCountType[];
+};
+
+export type OfficialEventTypeCountType = {
+  type_id: number;
+  title: string;
+  count: number;
 };

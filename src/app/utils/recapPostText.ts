@@ -9,11 +9,18 @@ import { DeckUsageItemType } from "@app/types/deck_usage_stat";
 import { OpponentDeckUsageItemType } from "@app/types/opponent_deck_usage_stat";
 import { UserStreakType } from "@app/types/streak";
 import { drawCount } from "@app/components/molecules/UserStat/UserStatSummary";
-import { periodNextLabel, periodTitle, type RecapPeriod } from "@app/utils/recapPeriod";
+import {
+  periodNextLabel,
+  periodParticle,
+  periodTitle,
+  type RecapPeriod,
+} from "@app/utils/recapPeriod";
+import { totalEventStamps, type EventStampRow } from "@app/utils/eventStamps";
 
 const HASHTAG = "#バトレコ";
 
-export type RecapCardKind = "summary" | "deck" | "opponent" | "streak" | "outro";
+export type RecapCardKind =
+  "summary" | "deck" | "opponent" | "events" | "streak" | "outro";
 
 export type RecapPostContext = {
   period: RecapPeriod;
@@ -26,6 +33,8 @@ export type RecapPostContext = {
   // 相手デッキの、同じ期間の環境全体での使用率(0〜1)。引けなければ null
   envRate?: number | null;
   streak?: UserStreakType;
+  // 大会スタンプの行(カードに出したもの)。カードが無い期間は undefined
+  eventStamps?: EventStampRow[];
 };
 
 function recordText(wins: number, losses: number, draws: number): string {
@@ -33,14 +42,77 @@ function recordText(wins: number, losses: number, draws: number): string {
 }
 
 /*
- * 全ページをまとめてシェアするときのポスト文。
+ * まとめてシェアに載せる枚数の上限。X の1ポストに付けられる画像は4枚までで、
+ * それを超える枚数を Web Share で渡すと、X 側で一部が落ちるか投稿できない。
+ */
+export const SHARE_ALL_MAX_IMAGES = 4;
+
+/*
+ * 4枚に絞るときに残す順(上ほど残す)。
+ * 締めは他のページの要約なので最初に外し、連続記録は期間の集計ではない(いま何週続いているか)
+ * ので次に外す。外したページも1枚ずつのシェアからは出せる。
+ */
+const SHARE_ALL_PRIORITY: RecapCardKind[] = [
+  "summary",
+  "deck",
+  "opponent",
+  "events",
+  "streak",
+  "outro",
+];
+
+// 画面に出ている順のページから、まとめてシェアに載せるものを選ぶ。並びは画面の順のまま
+export function pickShareAllKinds(kinds: RecapCardKind[]): RecapCardKind[] {
+  const keep = new Set(
+    [...kinds]
+      .sort((a, b) => SHARE_ALL_PRIORITY.indexOf(a) - SHARE_ALL_PRIORITY.indexOf(b))
+      .slice(0, SHARE_ALL_MAX_IMAGES),
+  );
+  return kinds.filter((kind) => keep.has(kind));
+}
+
+// まとめてシェアの説明で、外したページを呼ぶ名前
+export const RECAP_CARD_LABEL: Record<RecapCardKind, string> = {
+  summary: "まとめ",
+  deck: "相棒デッキ",
+  opponent: "相手デッキ",
+  events: "大会スタンプ",
+  streak: "連続記録",
+  outro: "締め",
+};
+
+// まとめてシェアのモーダルの説明。絞ったときは、何を外したかと、それをどう出せるかまで書く
+export function buildShareAllDescription(
+  allKinds: RecapCardKind[],
+  pickedKinds: RecapCardKind[],
+): string {
+  const n = pickedKinds.length;
+  const omitted = allKinds.filter((kind) => !pickedKinds.includes(kind));
+  if (omitted.length === 0) {
+    return `${n}枚すべてを画像にして、ポスト文と一緒にシェアできます。`;
+  }
+  return (
+    `${n}枚を画像にして、ポスト文と一緒にシェアできます。` +
+    `X に載せられる画像は${SHARE_ALL_MAX_IMAGES}枚までなので、` +
+    `${omitted.map((kind) => RECAP_CARD_LABEL[kind]).join("・")}のページは含めていません` +
+    `（1枚ずつのシェアから出せます）。`
+  );
+}
+
+/*
+ * まとめてシェアするときのポスト文。
  *
  * 画像を1枚ずつ説明すると長くなるので、レポート全体の要点だけを並べる。
- * 相棒・相手・連続記録は、そのページが出ているときだけ触れる
- * （ページが無いのに文だけ載ると、画像と食い違う）。
+ * 相棒・相手・大会スタンプ・連続記録は、そのページを画像に載せるときだけ触れる
+ * （画像に無いページの文が載ると、画像と食い違う）。載せるページは kinds で渡す
+ * (pickShareAllKinds で4枚に絞ったもの)。
  */
-export function buildRecapAllPostText(ctx: RecapPostContext): string {
+export function buildRecapAllPostText(
+  ctx: RecapPostContext,
+  kinds: RecapCardKind[],
+): string {
   const { stat } = ctx;
+  const has = (kind: RecapCardKind) => kinds.includes(kind);
   const record = recordText(stat.wins, stat.losses, drawCount(stat));
   const lines: string[] = [
     `${periodTitle(ctx.period)}のバトルレポート`,
@@ -48,16 +120,18 @@ export function buildRecapAllPostText(ctx: RecapPostContext): string {
     `${stat.total_matches}戦 ${record}（勝率 ${(stat.win_rate * 100).toFixed(1)}%）`,
   ];
 
-  if (ctx.deck) {
+  if (has("deck") && ctx.deck) {
     lines.push(`相棒デッキは『${ctx.deck.name.trim() || "名前のないデッキ"}』`);
   }
-  if (ctx.opponent) {
+  if (has("opponent") && ctx.opponent) {
     lines.push(
       `いちばん当たったのは『${ctx.opponent.deck_info.trim() || "デッキ名の記録なし"}』`,
     );
   }
-  // 連続記録は環境別のレポートには出ない（→ TemplateUserReport のカード組み立て）
-  if (ctx.period.kind !== "environment" && ctx.streak && ctx.streak.current_weeks > 0) {
+  if (has("events") && ctx.eventStamps && ctx.eventStamps.length > 0) {
+    lines.push(`出場した大会は${totalEventStamps(ctx.eventStamps)}回`);
+  }
+  if (has("streak") && ctx.streak && ctx.streak.current_weeks > 0) {
     lines.push(`${ctx.streak.current_weeks}週連続で記録中`);
   }
 
@@ -113,6 +187,19 @@ export function buildRecapPostText(kind: RecapCardKind, ctx: RecapPostContext): 
           `環境全体の使用率は ${(ctx.envRate * 100).toFixed(1)}%（${diff >= 0 ? "+" : "−"}${Math.abs(diff).toFixed(1)}pt）`,
         );
       }
+      break;
+    }
+
+    case "events": {
+      const rows = ctx.eventStamps;
+      if (!rows || rows.length === 0) return buildRecapPostText("summary", ctx);
+
+      // カードと同じ格の順で、種類ごとの回数を並べる
+      lines.push(
+        `${title}${periodParticle(ctx.period)}出場した大会は${totalEventStamps(rows)}回`,
+        "",
+        ...rows.map((row) => `${row.star ? "★" : ""}${row.label} ${row.count}回`),
+      );
       break;
     }
 

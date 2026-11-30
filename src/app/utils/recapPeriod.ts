@@ -109,6 +109,12 @@ export function periodSubjectPrefix(period: RecapPeriod): string {
     : `『${period.environment.title}』環境で、`;
 }
 
+// 期間の名前に続けて「〜で集めた」「〜に出場した」と書くときの助詞。
+// 環境は場所のように「で」、月・週は時なので「に」(「8月で集めた」は座りが悪い)。
+export function periodParticle(period: RecapPeriod): "で" | "に" {
+  return period.kind === "environment" ? "で" : "に";
+}
+
 // 「8月の相棒デッキは」「『アビスアイ』環境の相棒デッキは」のような連体修飾。
 // periodSubjectPrefix と同じく環境名を名指しする（受け側は行の折り返しを許容すること）。
 export function periodPossessive(period: RecapPeriod): string {

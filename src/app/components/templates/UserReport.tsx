@@ -19,6 +19,7 @@ import RecapSummaryCard from "@app/components/organisms/Report/RecapSummaryCard"
 import RecapDeckCard from "@app/components/organisms/Report/RecapDeckCard";
 import RecapOpponentCard from "@app/components/organisms/Report/RecapOpponentCard";
 import RecapStreakCard from "@app/components/organisms/Report/RecapStreakCard";
+import RecapEventStampCard from "@app/components/organisms/Report/RecapEventStampCard";
 import RecapOutroCard from "@app/components/organisms/Report/RecapOutroCard";
 
 import { UserStatType } from "@app/types/user_stat";
@@ -34,6 +35,8 @@ import {
 import {
   buildRecapAllPostText,
   buildRecapPostText,
+  buildShareAllDescription,
+  pickShareAllKinds,
   type RecapCardKind,
   type RecapPostContext,
 } from "@app/utils/recapPostText";
@@ -45,6 +48,7 @@ import {
   type RecapPeriod,
 } from "@app/utils/recapPeriod";
 import { todayJSTDateString } from "@app/utils/date";
+import { eventStampsForReport } from "@app/utils/eventStamps";
 import { EXCLUDE_DEFAULT_MATCHES_QUERY } from "@app/utils/excludeDefaultMatches";
 
 // 1080×1350 をそのまま @4x で焼くと canvas 上限に近づき、生成も重くなる。
@@ -116,7 +120,7 @@ export default function TemplateUserReport({ userId, period }: Props) {
   // 開閉フラグ(shareOpen)とは別に持つ。
   const [shareTarget, setShareTarget] = useState<RecapCard | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
-  // 全ページをまとめてシェアするモーダル
+  // ページをまとめてシェアするモーダル(X に載せられる4枚まで。shareAllCards)
   const [shareAllOpen, setShareAllOpen] = useState(false);
 
   const shouldReduceMotion = useReducedMotion();
@@ -171,6 +175,12 @@ export default function TemplateUserReport({ userId, period }: Props) {
     );
   }, [env, topOpponent]);
 
+  // 大会スタンプ(参加した大会を種類ごとに並べる)。出す期間と条件は eventStampsForReport
+  const eventStamps = useMemo(
+    () => (stat ? eventStampsForReport(stat, period) : null),
+    [stat, period],
+  );
+
   // usage_rate の分母は相手デッキ集計側で数えた試合数。戦績(stat)側の試合数とは
   // 集計条件が異なりうるため、「N戦中M回」はこちらを分母にして率と食い違わせない。
   const opponentTotalMatches = opponentStat?.total_matches || stat?.total_matches || 0;
@@ -210,6 +220,13 @@ export default function TemplateUserReport({ userId, period }: Props) {
       });
     }
 
+    if (eventStamps) {
+      list.push({
+        kind: "events",
+        node: <RecapEventStampCard period={period} rows={eventStamps} />,
+      });
+    }
+
     // 連続記録は「いま何週続いているか」であって期間の集計ではない。
     // 過去の環境のふりかえりに現在値を混ぜると読み違えるため、環境別では出さない
     // （週次・月次は「直近」のふりかえりなので現在値と噛み合う）。
@@ -227,7 +244,24 @@ export default function TemplateUserReport({ userId, period }: Props) {
     });
 
     return list;
-  }, [stat, period, topDecks, topOpponents, opponentTotalMatches, envRate, env, streak]);
+  }, [
+    stat,
+    period,
+    topDecks,
+    topOpponents,
+    opponentTotalMatches,
+    envRate,
+    env,
+    eventStamps,
+    streak,
+  ]);
+
+  // まとめてシェアに載せるページ。X に載せられる4枚に絞る(選び方は pickShareAllKinds)
+  const shareAllCards = useMemo(() => {
+    const kinds = pickShareAllKinds(cards.map((card) => card.kind));
+    return cards.filter((card) => kinds.includes(card.kind));
+  }, [cards]);
+  const shareAllKinds = shareAllCards.map((card) => card.kind);
 
   const postContext: RecapPostContext | null = stat
     ? {
@@ -238,6 +272,7 @@ export default function TemplateUserReport({ userId, period }: Props) {
         opponentTotalMatches,
         envRate,
         streak: streak ?? undefined,
+        eventStamps: eventStamps ?? undefined,
       }
     : null;
 
@@ -285,10 +320,10 @@ export default function TemplateUserReport({ userId, period }: Props) {
         </div>
       )}
 
-      {/* 1枚ずつのシェアとは別に、全ページをまとめて渡す。
+      {/* 1枚ずつのシェアとは別に、ページをまとめて渡す(X に載せられる4枚まで)。
           主役はレポートそのものなので、幅いっぱいの面を張らず、
           読み終わりに置いた控えめなボタンにしている。 */}
-      {!hasError && !isLoading && cards.length > 1 && (
+      {!hasError && !isLoading && shareAllCards.length > 1 && (
         <div className="flex justify-center pt-1">
           <Button
             size="md"
@@ -298,25 +333,28 @@ export default function TemplateUserReport({ userId, period }: Props) {
             startContent={<LuImages className="h-4 w-4" />}
             onPress={() => setShareAllOpen(true)}
           >
-            {cards.length}枚まとめてシェア
+            {shareAllCards.length}枚まとめてシェア
           </Button>
         </div>
       )}
 
-      {postContext && cards.length > 0 && (
+      {postContext && shareAllCards.length > 0 && (
         <PanelShareModal
           isOpen={shareAllOpen}
           onOpenChange={() => setShareAllOpen((open) => !open)}
           onClose={() => setShareAllOpen(false)}
-          description={`${cards.length}枚すべてを画像にして、ポスト文と一緒にシェアできます。`}
-          postText={buildRecapAllPostText(postContext)}
+          description={buildShareAllDescription(
+            cards.map((card) => card.kind),
+            shareAllKinds,
+          )}
+          postText={buildRecapAllPostText(postContext, shareAllKinds)}
           filenamePrefix={`recap_${periodValue(period).replace(":", "_")}_all`}
           capture={{
             width: CARD_WIDTH,
             bare: true,
             desiredPixelRatio: SHARE_PIXEL_RATIO,
           }}
-          sheets={cards.map((card) => ({ key: card.kind, node: card.node }))}
+          sheets={shareAllCards.map((card) => ({ key: card.kind, node: card.node }))}
         />
       )}
 

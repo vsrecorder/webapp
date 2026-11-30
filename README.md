@@ -83,7 +83,7 @@ make install
 ```
 
 依存の上書き（`overrides`）と、インストール時にスクリプトを実行してよい依存（`allowBuilds`）は
-`pnpm-workspace.yaml` に書く。pnpm 11 は package.json の `overrides` を読まない。
+`pnpm-workspace.yaml` に書く。pnpm 11 以降は package.json の `overrides` を読まない。
 
 pnpm は package.json に書いていないパッケージを import できない（npm のように、依存の依存がたまたま
 `node_modules` の直下に並んで import できてしまう、ということが起きない）。`@heroui/react` に含まれる

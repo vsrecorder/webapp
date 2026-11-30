@@ -34,6 +34,9 @@ FROM node:26.13.1-trixie-slim AS base
 # 版を固定するのは、ビルドのたびに入るものが変わらないようにするため(use-up の apps/web と同じ)。
 # 上げるときは手元の corepack と揃える(corepack --version)。
 #
+# pnpm 12 は Node のスクリプトではなく単体の実行ファイルで、corepack は最初に pnpm を使う段(deps・builder)で
+# その実行ファイルを registry から取ってくる(pnpm が署名を確かめる)。版と整合性は pnpm-lock.yaml の先頭の文書にも記録される。
+#
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN npm install -g corepack@0.36.0 && corepack enable pnpm
 

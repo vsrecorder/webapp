@@ -1,12 +1,14 @@
 # pnpm の設定(2026-11-30 に npm から移した)。
 #
-# pnpm 11 は package.json の "pnpm" / "overrides" フィールドも .npmrc の設定(認証以外)も読まないので、
+# pnpm 11 以降は package.json の "pnpm" / "overrides" フィールドも .npmrc の設定(認証以外)も読まないので、
 # 依存の上書きやビルドスクリプトの許可はここに書く。use-up(/home/taichi/use-up-xyz)と同じ置き方。
 # packages は書かない(このリポジトリはパッケージ 1 つだけで、ワークスペースとしては使っていない)。
+# pnpm 12 からは、pnpm の知らない設定名をここに書くと、警告ではなく ERR_PNPM_UNRECOGNIZED_WORKSPACE_SETTINGS で
+# 止まる(綴りの誤りで設定が黙って効かなくなるのを防ぐため)。
 
 # 依存のインストール時に走るスクリプト(postinstall など)を実行してよいものの一覧。
 # ここに無い依存にスクリプトがあると、pnpm install が ERR_PNPM_IGNORED_BUILDS で失敗する
-# (pnpm 11 の既定 strictDepBuilds: true。npm 12 のように黙って飛ばすのではない)。
+# (pnpm 11 以降の既定 strictDepBuilds: true。npm 12 のように黙って飛ばすのではない)。
 # 依存の更新で新しく増えたら、中身を見て true / false を決めて書き足す。実行しないものも false として明示的に記録する。
 # npm 12 の allowScripts(package.json)から移したもの。
 allowBuilds:
@@ -19,7 +21,7 @@ allowBuilds:
   # eslint-config-next の依存。プラットフォーム用のバイナリは optionalDependencies で入るので不要
   unrs-resolver: false
 
-# pnpm 11 は公開から 24 時間たっていない版を入れない(既定の minimumReleaseAge: 1440 分)。
+# pnpm 11 以降は公開から 24 時間たっていない版を入れない(既定の minimumReleaseAge: 1440 分)。
 # 公開直後の修正版をすぐ取り込む必要があるときだけ、minimumReleaseAgeExclude に "名前@版" を書いて外す
 # (use-up にも例がある)。取り込んだら消す。
 

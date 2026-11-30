@@ -120,6 +120,8 @@ pnpm run build   # make build
 | `pnpm run lint`  | Lint 実行                                    |
 | `pnpm test`      | テスト実行(vitest)                           |
 | `pnpm run test:watch` | テストを監視モードで実行                |
+| `make engines`   | 依存がいまの Node・OS で動くかを確認(合わないと失敗。CI でも実行) |
+| `make deprecations` | 非推奨になった依存を一覧(表示だけ)        |
 
 `pnpm run start` は `next start` ではなく `.next/standalone/server.js` を直接起動する。
 `output: "standalone"` を使っている場合 `next start` は動作せず、Next.js 16 は

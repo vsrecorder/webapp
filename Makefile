@@ -24,6 +24,24 @@ install:
 clean:
 	rm -rf .next tsconfig.tsbuildinfo
 
+#
+# 入っている依存が、いまの Node と OS で動くかを確かめる(engines / os / cpu)。合わないものがあると失敗する。
+# CI(pull_request-to-main-branch.yml の Check Engines)でも同じものを、本番と同じ Node の版で走らせている。
+# 手元の Node が Dockerfile の版(FROM node:<版>-… AS base)と違うと、本番とは違う答えになる。
+#
+.PHONY: engines
+engines:
+	pnpm audit engines
+
+#
+# registry が非推奨にした依存を一覧する。表示だけで、出ても失敗にしない。
+# firebase・firebase-admin の中の依存(OpenTelemetry・node-domexception)は常に出るが、こちらでは直せない。
+# 直接の依存(package.json に書いたもの)が出たら、置き換え先を見て直す。
+#
+.PHONY: deprecations
+deprecations:
+	pnpm audit deprecations || true
+
 .PHONY: image
 image:
 	docker build . -t vsrecorder/webapp:local \

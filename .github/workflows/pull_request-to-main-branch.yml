@@ -34,7 +34,7 @@ permissions:
 # 値は env: に渡し、シェルの変数として引く。
 #
 jobs:
-  # lint(pnpm run lint)と vitest(pnpm test)。secrets は使わないので、Dependabot・fork の PR でもそのまま走る。
+  # 依存の互換性(pnpm audit engines)・lint(pnpm run lint)・vitest(pnpm test)。secrets は使わないので、Dependabot・fork の PR でもそのまま走る。
   # ビルドとは並行に走らせ、互いの結果を待たない(lint・テストが落ちても develop の push は止めない)。
   # 結果は notify-slack と PR のチェック欄に出る。
   lint-and-test:
@@ -75,7 +75,16 @@ jobs:
       - name: Install Dependencies
         id: install
         run: pnpm install --frozen-lockfile
+      # 入っている依存が、この Node(= 本番と同じ Dockerfile の版)と Linux で動くかを確かめる。
+      # 依存の engines / os / cpu に合わないものがあると 1 で終わる。pnpm install は警告を 1 行出すだけで
+      # 止まらないので、Node より新しい版を求める依存が Dependabot の PR で入っても気付けなかった。
+      # 非推奨(pnpm audit deprecations)はここに入れない。firebase・firebase-admin の中の依存が
+      # 常に出て、こちらでは直せないため(手元で make deprecations を見る)
+      - name: Check Engines
+        run: pnpm audit engines
+      # 互換性の確認が落ちても lint・テストは走らせ、結果を一度に見られるようにする
       - name: Run Lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm run lint
       # lint が落ちてもテストは走らせ、両方の結果を一度に見られるようにする
       - name: Run Tests

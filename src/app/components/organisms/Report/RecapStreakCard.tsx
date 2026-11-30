@@ -12,9 +12,9 @@ type Props = {
 };
 
 /*
- * 4枚目。連続記録の週数。
+ * 締めの直前。連続記録の週数(週・月のレポートだけ)。
  *
- * 面の色は画面のストリーク表示と同じ warning(#f5a524)。5枚のうちここだけ明るい面に
+ * 面の色は画面のストリーク表示と同じ warning(#f5a524)。色面のカードのうちここだけ明るい面に
  * 反転させ、めくったときに落差が出るようにしている。
  */
 export default function RecapStreakCard({ period, streak }: Props) {

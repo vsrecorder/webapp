@@ -11,7 +11,7 @@ type Props = {
   totalMatches: number;
 };
 
-// 5枚目。締め。4枚の色面のあと、ここだけアプリの地色に戻して終える。
+// 最後の1枚。締め。色面のカードが続いたあと、ここだけアプリの地色に戻して終える。
 export default function RecapOutroCard({ period, totalMatches }: Props) {
   const t = TONE.light;
   /*

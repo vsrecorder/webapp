@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { EnvironmentType } from "@app/types/environment";
-import { isPeriodEnded, periodDateRange } from "@app/utils/recapPeriod";
+import { isPeriodEnded, periodDateRange, periodParticle } from "@app/utils/recapPeriod";
 
 // バックエンドは環境の期間を JST 0:00 として "+09:00" 付きで返す
 // (実測: /api/environments → "2026-09-16T00:00:00+09:00")。
@@ -54,7 +54,19 @@ describe("isPeriodEnded", () => {
   it("週と月も最終日の翌日から", () => {
     expect(isPeriodEnded({ kind: "week", week: "2026-08-31" }, "2026-09-06")).toBe(false);
     expect(isPeriodEnded({ kind: "week", week: "2026-08-31" }, "2026-09-07")).toBe(true);
-    expect(isPeriodEnded({ kind: "month", yearMonth: "2026-09" }, "2026-09-30")).toBe(false);
-    expect(isPeriodEnded({ kind: "month", yearMonth: "2026-09" }, "2026-10-01")).toBe(true);
+    expect(isPeriodEnded({ kind: "month", yearMonth: "2026-09" }, "2026-09-30")).toBe(
+      false,
+    );
+    expect(isPeriodEnded({ kind: "month", yearMonth: "2026-09" }, "2026-10-01")).toBe(
+      true,
+    );
+  });
+});
+
+describe("periodParticle", () => {
+  it("環境は場所として「で」、月・週は時として「に」", () => {
+    expect(periodParticle({ kind: "environment", environment })).toBe("で");
+    expect(periodParticle({ kind: "month", yearMonth: "2026-08" })).toBe("に");
+    expect(periodParticle({ kind: "week", week: "2026-08-17" })).toBe("に");
   });
 });

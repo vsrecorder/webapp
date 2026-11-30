@@ -26,7 +26,7 @@ import {
 export const CARD_WIDTH = 1080;
 export const CARD_HEIGHT = 1350;
 
-export type RecapTone = "primary" | "secondary" | "dark" | "amber" | "light";
+export type RecapTone = "primary" | "secondary" | "dark" | "amber" | "teal" | "light";
 
 type ToneStyle = {
   bg: string;
@@ -80,6 +80,15 @@ export const TONE: Record<RecapTone, ToneStyle> = {
     sub: "rgba(15, 23, 42, 0.55)",
     accent: "#0f172a",
     rule: "rgba(15, 23, 42, 0.2)",
+  },
+  // 大会スタンプ(RecapEventStampCard)。他のカードと続けて並べても面が切り替わって見えるよう、
+  // 既存のどの面とも違う色相にする(teal-700。白文字とのコントラストは 5.5:1)
+  teal: {
+    bg: "#0f766e",
+    fg: "#ffffff",
+    sub: "rgba(255, 255, 255, 0.65)",
+    accent: "#fbbf24",
+    rule: "rgba(255, 255, 255, 0.22)",
   },
   // 最後の1枚だけアプリの地色(globals.css の app-dot-bg と同じ #fafcff)に戻す
   light: {

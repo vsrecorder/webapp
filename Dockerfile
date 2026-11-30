@@ -34,18 +34,30 @@ FROM node:26.13.1-trixie-slim AS base
 # 版を固定するのは、ビルドのたびに入るものが変わらないようにするため(use-up の apps/web と同じ)。
 # 上げるときは手元の corepack と揃える(corepack --version)。
 #
-# pnpm 12 は Node のスクリプトではなく単体の実行ファイルで、corepack は最初に pnpm を使う段(deps・builder)で
+# pnpm 12 は Node のスクリプトではなく単体の実行ファイル(約 60MB)で、corepack は最初に pnpm を使ったときに
 # その実行ファイルを registry から取ってくる(pnpm が署名を確かめる)。版と整合性は pnpm-lock.yaml の先頭の文書にも記録される。
+# 取ってくるのは下の pnpm 段の 1 回だけにする。置き場所(COREPACK_HOME)はここで決めておく。
 #
-ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
+    COREPACK_HOME=/opt/corepack
 RUN npm install -g corepack@0.36.0 && corepack enable pnpm
 
 FROM gcr.io/distroless/nodejs26-debian13:latest@sha256:b462e87a3db156aea160dd8a5306b85d02c3061ca0e3194fe0af81282a830ab0 AS runtime
 
-# Install dependencies only when needed
-FROM base AS deps
-
+#
+# pnpm の実行ファイルを 1 回だけ取ってくる段。deps と builder はここから始める。
+#
+# 以前は deps と builder が別々に取っていた(1 回のビルドで 2 回、計 120MB)。builder はソースを 1 行変えても
+# 作り直されるので、レイヤキャッシュが効く手元でも毎回取りに行っていた。ここは package.json(packageManager)が
+# 変わったときだけ作り直される。base に入れないのは、package.json の変更で prep 段(pm2 の導入)まで作り直さないため。
+#
+FROM base AS pnpm
 WORKDIR /app
+COPY package.json ./
+RUN pnpm --version
+
+# Install dependencies only when needed
+FROM pnpm AS deps
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 # package.json の "deepmerge": "file:vendor/deepmerge" が指す先。pnpm install の前に要る
@@ -56,9 +68,7 @@ COPY vendor ./vendor
 RUN pnpm install --frozen-lockfile
 
 # Rebuild the source code only when needed
-FROM base AS builder
-
-WORKDIR /app
+FROM pnpm AS builder
 
 ARG NEXT_PUBLIC_FIREBASE_API_KEY
 ARG NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN

@@ -183,6 +183,11 @@ const logScale = (value: number, saturation: number) =>
 // 「出会ったばかり」を抜け出すのに必要な最低対戦数。これ未満のデッキは、
 // 対戦数に依らない指標（同行日数・手入れ度など）だけで高く出ても出会ったばかりに留める。
 const KIZUNA_MIN_MATCHES_TO_ESCAPE = 9;
+// 「出会ったばかり」を抜け出す2つ目の道：記録のある日が2日以上、かつ対戦が3戦以上。
+// 1日だけ持って行ったデッキ（大会1回ぶん）は9戦まで留め、2日以上連れて行ったデッキだけを
+// 早く抜け出させる。core-apiserver の kizunaEscapeMinDays / kizunaEscapeMinMatchesWithDays と同じ値。
+const KIZUNA_ESCAPE_MIN_DAYS = 2;
+const KIZUNA_ESCAPE_MIN_MATCHES_WITH_DAYS = 3;
 // 「出会ったばかり」の上限（KIZUNA_TIERS の 50 から次段に対応）。
 const KIZUNA_MEETING_LEVEL_MAX = 49;
 
@@ -485,10 +490,13 @@ export function estimateKizuna({
 
   let score = metrics.reduce((sum, m) => sum + m.points, 0);
 
-  // 9戦に満たないデッキは「出会ったばかり」に留める。
+  // 9戦に満たず、2日以上かつ3戦以上でもないデッキは「出会ったばかり」に留める。
   // 内訳の「合計＝きずなLv.」を保つため、各指標の点も 49 に按分し直す。
-  // matchCount は語り度で定義済み（usage?.count）。
-  if (matchCount < KIZUNA_MIN_MATCHES_TO_ESCAPE && score > KIZUNA_MEETING_LEVEL_MAX) {
+  // matchCount は語り度で、eventDays は同行日数で定義済み。
+  const escapesMeeting =
+    matchCount >= KIZUNA_MIN_MATCHES_TO_ESCAPE ||
+    (eventDays.size >= KIZUNA_ESCAPE_MIN_DAYS && matchCount >= KIZUNA_ESCAPE_MIN_MATCHES_WITH_DAYS);
+  if (!escapesMeeting && score > KIZUNA_MEETING_LEVEL_MAX) {
     score = apportionKizunaPoints(metrics, KIZUNA_MEETING_LEVEL_MAX);
   }
 

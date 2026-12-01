@@ -46,6 +46,11 @@ export type DevKizunaExport = {
   // 読んだファイルのパス
   path: string;
   exportedAt: string;
+  // 書き出し日時の表示（サーバ側で整形する。クライアントで Intl を使うと、
+  // サーバとブラウザの書式の違いでハイドレーションが食い違うことがある）
+  exportedAtLabel: string;
+  // より新しいのに読めなかったファイル（転送の途中など）。読めたファイルの代わりに表示している
+  skipped: { path: string; reason: string }[];
   revision: string;
   failedUsers: number;
   userCount: number;

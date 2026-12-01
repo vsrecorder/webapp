@@ -65,6 +65,12 @@ describe("sortDecks", () => {
     expect(ids(sortDecks(decks, "created", false))).toEqual(["d_1", "d_2", "d_3", "d_4"]);
   });
 
+  it("登録日の分からないデッキは向きに関係なく末尾", () => {
+    const withUnknown = [...decks, deck({ deckId: "d_0", userId: "u_0", createdAt: "" })];
+    expect(ids(sortDecks(withUnknown, "created", true)).at(-1)).toBe("d_0");
+    expect(ids(sortDecks(withUnknown, "created", false)).at(-1)).toBe("d_0");
+  });
+
   it("元の配列は並べ替えない", () => {
     const copy = [...decks];
     sortDecks(decks, "level", true);

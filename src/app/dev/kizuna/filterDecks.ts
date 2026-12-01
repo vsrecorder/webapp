@@ -78,9 +78,14 @@ export function filterDecks(decks: DevKizunaDeck[], filter: DeckFilter): DevKizu
   );
 }
 
-// 並べ替える。同じ値どうしはユーザー・デッキのID順にして、表示が揺れないようにする
+// 並べ替える。同じ値どうしはユーザー・デッキのID順にして、表示が揺れないようにする。
+// 登録日の分からないデッキ（書き出し中に作られた）は、向きに関係なく末尾に回す
+// （空文字のまま比べると、いちばん古いデッキとして先頭に並んでしまう）
 export function sortDecks(decks: DevKizunaDeck[], key: SortKey, ascending: boolean): DevKizunaDeck[] {
   return [...decks].sort((a, b) => {
+    if (key === "created" && (a.createdAt === "") !== (b.createdAt === "")) {
+      return a.createdAt === "" ? 1 : -1;
+    }
     const va = sortValue(a, key);
     const vb = sortValue(b, key);
     if (va !== vb) {

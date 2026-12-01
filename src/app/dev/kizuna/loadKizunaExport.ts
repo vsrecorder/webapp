@@ -70,33 +70,41 @@ export type LoadResult =
   | { ok: false; reason: string };
 
 /*
- * 読むファイルを決める。env に指定があればそれ、無ければ dir の kizuna-*.json(.gz) のうち
- * 更新日時がいちばん新しいもの。見つからなければ null。
+ * 読む候補のファイルを、読む順に返す。env に指定があればそれだけ。無ければ dir の
+ * kizuna-*.json(.gz) を更新日時の新しい順に返す（いちばん新しいものが転送の途中などで
+ * 読めなければ、次に新しいものを読むため）。
+ *
+ * 調べられないファイル（リンク先の無いシンボリックリンク・権限で読めない・一覧を取った直後に
+ * 消えた）は飛ばす。ここで例外を投げると、ページが案内文ではなくエラー画面になる。
  */
-export async function resolveExportPath(
+export async function resolveExportCandidates(
   env: string | undefined,
   dir: string = homedir(),
-): Promise<string | null> {
-  if (env) return env;
+): Promise<string[]> {
+  if (env) return [env];
 
   let names: string[];
   try {
     names = await readdir(dir);
   } catch {
-    return null;
+    return [];
   }
 
-  let newest: { path: string; mtime: number } | null = null;
+  const files: { path: string; mtime: number }[] = [];
   for (const name of names) {
     if (!EXPORT_FILE_PATTERN.test(name)) continue;
     const path = join(dir, name);
-    const info = await stat(path);
-    if (!info.isFile()) continue;
-    if (!newest || info.mtimeMs > newest.mtime) {
-      newest = { path, mtime: info.mtimeMs };
+    try {
+      const info = await stat(path);
+      if (info.isFile()) files.push({ path, mtime: info.mtimeMs });
+    } catch {
+      continue;
     }
   }
-  return newest?.path ?? null;
+
+  // 同じ更新日時は名前の新しい順（kizuna-YYYYMMDD の日付が新しいほうを先に）
+  files.sort((a, b) => b.mtime - a.mtime || (a.path < b.path ? 1 : a.path > b.path ? -1 : 0));
+  return files.map((f) => f.path);
 }
 
 // いちばん格の高い舞台の分類。同じ格どうしは名前順で先のもの（表示が揺れないように）
@@ -116,16 +124,47 @@ export function topStageOf(
   return best ? best.kind : null;
 }
 
+// 書き出し日時の表示。サーバ側で決まった書式（YYYY/MM/DD HH:mm、日本時間）にする
+export function formatExportedAt(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const jst = new Date(d.getTime() + 9 * 60 * 60 * 1000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${jst.getUTCFullYear()}/${pad(jst.getUTCMonth() + 1)}/${pad(jst.getUTCDate())} ${pad(jst.getUTCHours())}:${pad(jst.getUTCMinutes())}`;
+}
+
+function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+// 詰め替えの前に、必要な項目がそろっているかを確かめる。足りなければ理由を返す
+function shapeError(raw: unknown): string | null {
+  if (!isObject(raw)) return "中身が書き出しファイルの形ではありません";
+  if (!Array.isArray(raw.users)) return "users がありません";
+  for (const user of raw.users) {
+    if (!isObject(user) || typeof user.id !== "string" || !Array.isArray(user.decks)) {
+      return "users の形が違います";
+    }
+    for (const deck of user.decks) {
+      if (!isObject(deck) || typeof deck.id !== "string" || !isObject(deck.aggregate) || typeof deck.level !== "number") {
+        return `デッキの形が違います（ユーザー ${user.id}）`;
+      }
+    }
+  }
+  return null;
+}
+
 // 書き出しファイルの中身を画面用に詰め替える
 export function toDevKizunaExport(raw: RawExport, path: string): DevKizunaExport {
-  const stageScores = raw.params?.stage_scores ?? {};
+  // 舞台の格が無いファイルでは、最高の舞台を決めない（格が全部0だと名前順で決まってしまう）
+  const stageScores = raw.params?.stage_scores;
 
   const decks: DevKizunaDeck[] = [];
   for (const user of raw.users ?? []) {
     for (const deck of user.decks ?? []) {
       const a = deck.aggregate;
       const stageCounts = a.stage_counts ?? {};
-      const topStage = topStageOf(stageCounts, stageScores);
+      const topStage = stageScores ? topStageOf(stageCounts, stageScores) : null;
 
       const metrics: DevKizunaMetric[] = METRIC_ORDER.map((key) => {
         const m = deck.metrics?.[key];
@@ -146,13 +185,13 @@ export function toDevKizunaExport(raw: RawExport, path: string): DevKizunaExport
         sprites: deck.sprites ?? [],
         level: deck.level,
         metrics,
-        matchCount: a.match_count,
-        wins: a.wins,
-        eventDayCount: a.event_day_count,
-        deckCodeCount: a.deck_code_count,
-        eveCodeCount: a.eve_code_count,
-        matchMemoCount: a.match_memo_count,
-        matchMemoLength: a.match_memo_length,
+        matchCount: a.match_count ?? 0,
+        wins: a.wins ?? 0,
+        eventDayCount: a.event_day_count ?? 0,
+        deckCodeCount: a.deck_code_count ?? 0,
+        eveCodeCount: a.eve_code_count ?? 0,
+        matchMemoCount: a.match_memo_count ?? 0,
+        matchMemoLength: a.match_memo_length ?? 0,
         stageCounts,
         topStage: topStage ? (STAGE_LABELS[topStage] ?? topStage) : null,
       });
@@ -162,6 +201,8 @@ export function toDevKizunaExport(raw: RawExport, path: string): DevKizunaExport
   return {
     path,
     exportedAt: raw.exported_at,
+    exportedAtLabel: formatExportedAt(raw.exported_at),
+    skipped: [],
     revision: raw.revision ?? "",
     failedUsers: raw.failed_users ?? 0,
     userCount: raw.users?.length ?? 0,
@@ -169,28 +210,42 @@ export function toDevKizunaExport(raw: RawExport, path: string): DevKizunaExport
   };
 }
 
+/*
+ * ファイルの中身を読む。壊れたファイル・形の違うファイルは例外にせず理由を返す
+ * （例外にするとページが案内文ではなくエラー画面になる）。
+ */
 export function parseExport(buffer: Buffer, path: string): LoadResult {
-  let raw: RawExport;
+  const fail = (detail: string): LoadResult => ({ ok: false, reason: `${path} を読めませんでした（${detail}）` });
+
   try {
     const text = path.endsWith(".gz") ? gunzipSync(buffer).toString("utf8") : buffer.toString("utf8");
-    raw = JSON.parse(text) as RawExport;
+    const raw: unknown = JSON.parse(text);
+
+    if (isObject(raw) && raw.format_version !== SUPPORTED_FORMAT_VERSION) {
+      return {
+        ok: false,
+        reason: `${path} の形式の版(${String(raw.format_version)})に対応していません（対応: ${SUPPORTED_FORMAT_VERSION}）`,
+      };
+    }
+    const error = shapeError(raw);
+    if (error) return fail(error);
+
+    return { ok: true, data: toDevKizunaExport(raw as RawExport, path) };
   } catch (e) {
-    return { ok: false, reason: `${path} を読めませんでした（${e instanceof Error ? e.message : String(e)}）` };
+    return fail(e instanceof Error ? e.message : String(e));
   }
-
-  if (raw.format_version !== SUPPORTED_FORMAT_VERSION) {
-    return {
-      ok: false,
-      reason: `${path} の形式の版(${raw.format_version})に対応していません（対応: ${SUPPORTED_FORMAT_VERSION}）`,
-    };
-  }
-
-  return { ok: true, data: toDevKizunaExport(raw, path) };
 }
 
-export async function loadKizunaExport(): Promise<LoadResult> {
-  const path = await resolveExportPath(process.env.KIZUNA_EXPORT_PATH);
-  if (!path) {
+/*
+ * 候補を新しい順に読み、最初に読めたものを返す。より新しいのに読めなかったファイルは
+ * skipped に入れて画面に出す（転送の途中のファイルで、前の正しいファイルまで見えなくならないように）。
+ */
+export async function loadKizunaExport(
+  env: string | undefined = process.env.KIZUNA_EXPORT_PATH,
+  dir?: string,
+): Promise<LoadResult> {
+  const candidates = await resolveExportCandidates(env, dir);
+  if (candidates.length === 0) {
     return {
       ok: false,
       reason:
@@ -198,12 +253,22 @@ export async function loadKizunaExport(): Promise<LoadResult> {
     };
   }
 
-  let buffer: Buffer;
-  try {
-    buffer = await readFile(path);
-  } catch (e) {
-    return { ok: false, reason: `${path} を開けませんでした（${e instanceof Error ? e.message : String(e)}）` };
+  const skipped: { path: string; reason: string }[] = [];
+  for (const path of candidates) {
+    let result: LoadResult;
+    try {
+      result = parseExport(await readFile(path), path);
+    } catch (e) {
+      result = { ok: false, reason: `${path} を開けませんでした（${e instanceof Error ? e.message : String(e)}）` };
+    }
+
+    if (result.ok) {
+      return { ok: true, data: { ...result.data, skipped } };
+    }
+    skipped.push({ path, reason: result.reason });
   }
 
-  return parseExport(buffer, path);
+  // どれも読めなかった。いちばん新しいファイルの理由を出し、他は件数だけ添える
+  const rest = skipped.length > 1 ? `（ほかに読めなかったファイルが ${skipped.length - 1} 件）` : "";
+  return { ok: false, reason: skipped[0].reason + rest };
 }

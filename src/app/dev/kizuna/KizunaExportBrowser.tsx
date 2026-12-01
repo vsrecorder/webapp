@@ -56,6 +56,8 @@ export default function KizunaExportBrowser({ data }: Props) {
   const [sortKey, setSortKey] = useState<SortKey>("level");
   const [ascending, setAscending] = useState(false);
   const [visible, setVisible] = useState(PAGE_SIZE);
+  // 対戦数の入力欄の文字列。数値だけで持つと、欄を空にした瞬間に 0 が入り「010」のようになる
+  const [minMatchesText, setMinMatchesText] = useState("0");
 
   // 段階の件数は段階以外の条件で絞った結果で数える（段階を選んでも他の段階の件数が見える）
   const withoutTier = useMemo(() => filterDecks(data.decks, { ...filter, tier: null }), [data.decks, filter]);
@@ -79,9 +81,14 @@ export default function KizunaExportBrowser({ data }: Props) {
           このページは開発サーバ（pnpm dev）でだけ表示され、本番のビルドには含まれません。
         </p>
         <p className="text-tiny text-default-400 break-all">
-          {data.path} ／ 書き出し {formatDateTime(data.exportedAt)} ／ 版 {data.revision.slice(0, 7) || "-"} ／{" "}
+          {data.path} ／ 書き出し {data.exportedAtLabel} ／ 版 {data.revision.slice(0, 7) || "-"} ／{" "}
           {data.userCount}人・{data.decks.length}デッキ
         </p>
+        {data.skipped.map((s) => (
+          <p key={s.path} className="text-tiny text-warning-600">
+            より新しい {s.path} は読めなかったため、上のファイルを表示しています（{s.reason}）
+          </p>
+        ))}
         {data.failedUsers > 0 && (
           <p className="text-tiny text-danger">
             書き出し時に {data.failedUsers} 人の集計に失敗しています（その人のデッキは入っていません）
@@ -130,7 +137,15 @@ export default function KizunaExportBrowser({ data }: Props) {
             ))}
           </select>
         </label>
-        <Button size="sm" variant="flat" onPress={() => setAscending((v) => !v)}>
+        <Button
+          size="sm"
+          variant="flat"
+          onPress={() => {
+            setAscending((v) => !v);
+            // 並びが変わるので、描くカードを最初の60件に戻す（数百枚の図を一度に描き直さない）
+            setVisible(PAGE_SIZE);
+          }}
+        >
           {ascending ? "小さい順" : "大きい順"}
         </Button>
         <label className="flex items-center gap-1">
@@ -139,8 +154,12 @@ export default function KizunaExportBrowser({ data }: Props) {
             type="number"
             min={0}
             className="w-16 rounded-medium border border-default-300 bg-content1 px-2 py-1"
-            value={filter.minMatches}
-            onChange={(e) => updateFilter({ minMatches: Math.max(0, Number(e.target.value) || 0) })}
+            value={minMatchesText}
+            onChange={(e) => {
+              setMinMatchesText(e.target.value);
+              // 空や数字でない間は 0 として絞り込む（欄の文字はそのまま残す）
+              updateFilter({ minMatches: Math.max(0, Math.floor(Number(e.target.value)) || 0) });
+            }}
           />
           戦以上
         </label>
@@ -285,10 +304,4 @@ function Stat({ label, children }: { label: string; children: React.ReactNode })
       <dd className="truncate">{children}</dd>
     </div>
   );
-}
-
-function formatDateTime(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" });
 }

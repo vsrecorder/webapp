@@ -1,11 +1,17 @@
-import { mkdtemp, utimes, writeFile } from "node:fs/promises";
+import { mkdtemp, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 
 import { describe, expect, it } from "vitest";
 
-import { parseExport, resolveExportPath, topStageOf } from "@app/dev/kizuna/loadKizunaExport";
+import {
+  formatExportedAt,
+  loadKizunaExport,
+  parseExport,
+  resolveExportCandidates,
+  topStageOf,
+} from "@app/dev/kizuna/loadKizunaExport";
 
 // core-apiserver の export-kizuna が書き出す形（抜粋）
 function rawExport(overrides: Record<string, unknown> = {}) {
@@ -124,6 +130,26 @@ describe("parseExport", () => {
     expect(result.ok).toBe(false);
   });
 
+  it.each([
+    ["中身が null", "null"],
+    ["中身が配列", "[]"],
+    ["users が無い", JSON.stringify({ format_version: 1 })],
+    [
+      "aggregate の無いデッキ",
+      JSON.stringify({ format_version: 1, users: [{ id: "u_a", decks: [{ id: "d_1", level: 0 }] }] }),
+    ],
+  ])("形の違うファイル（%s）は例外にせず理由を返す", (_, text) => {
+    const result = parseExport(Buffer.from(text), "/tmp/kizuna.json");
+    expect(result.ok).toBe(false);
+  });
+
+  it("舞台の格が無いファイルでは最高の舞台を決めない", () => {
+    const raw = rawExport();
+    delete (raw as { params?: unknown }).params;
+    const result = parseExport(Buffer.from(JSON.stringify(raw)), "/tmp/kizuna.json");
+    expect(result.ok && result.data.decks[0].topStage).toBeNull();
+  });
+
   it("壊れたファイルは理由を返す", () => {
     const result = parseExport(Buffer.from("not json"), "/tmp/kizuna.json.gz");
     expect(result.ok).toBe(false);
@@ -148,30 +174,92 @@ describe("topStageOf", () => {
   });
 });
 
-describe("resolveExportPath", () => {
-  it("環境変数があればそれを使う", async () => {
-    expect(await resolveExportPath("/data/k.json.gz", "/nonexistent")).toBe("/data/k.json.gz");
+describe("resolveExportCandidates", () => {
+  it("環境変数があればそれだけ", async () => {
+    expect(await resolveExportCandidates("/data/k.json.gz", "/nonexistent")).toEqual(["/data/k.json.gz"]);
   });
 
-  it("無ければ kizuna-*.json(.gz) のうち更新日時の新しいもの", async () => {
+  it("無ければ kizuna-*.json(.gz) を更新日時の新しい順に", async () => {
     const dir = await mkdtemp(join(tmpdir(), "kizuna-"));
     for (const [name, time] of [
       ["kizuna-20261101.json.gz", 1_000],
       ["kizuna-20261201.json.gz", 3_000],
       ["kizuna-old.json", 2_000],
-      // 名前が合わないものは見ない
+      // 名前が合わないもの・書き出し中の一時ファイルは見ない
       ["other-20261231.json.gz", 9_000],
+      [".kizuna-20261202.json.gz.tmp-123", 9_000],
     ] as const) {
       await writeFile(join(dir, name), "");
       await utimes(join(dir, name), time, time);
     }
 
-    expect(await resolveExportPath(undefined, dir)).toBe(join(dir, "kizuna-20261201.json.gz"));
+    expect(await resolveExportCandidates(undefined, dir)).toEqual([
+      join(dir, "kizuna-20261201.json.gz"),
+      join(dir, "kizuna-old.json"),
+      join(dir, "kizuna-20261101.json.gz"),
+    ]);
   });
 
-  it("見つからなければ null", async () => {
+  it("調べられないファイル（リンク先の無いシンボリックリンク）は飛ばす", async () => {
     const dir = await mkdtemp(join(tmpdir(), "kizuna-"));
-    expect(await resolveExportPath(undefined, dir)).toBeNull();
-    expect(await resolveExportPath(undefined, join(dir, "missing"))).toBeNull();
+    await writeFile(join(dir, "kizuna-20261101.json.gz"), "");
+    await symlink(join(dir, "missing.json.gz"), join(dir, "kizuna-20261201.json.gz"));
+
+    expect(await resolveExportCandidates(undefined, dir)).toEqual([join(dir, "kizuna-20261101.json.gz")]);
+  });
+
+  it("見つからなければ空", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "kizuna-"));
+    expect(await resolveExportCandidates(undefined, dir)).toEqual([]);
+    expect(await resolveExportCandidates(undefined, join(dir, "missing"))).toEqual([]);
+  });
+});
+
+describe("loadKizunaExport", () => {
+  it("いちばん新しいファイルが読めなければ次に新しいものを読み、読めなかったことを添える", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "kizuna-"));
+    const good = join(dir, "kizuna-20261201.json.gz");
+    const partial = join(dir, "kizuna-20261202.json.gz");
+    await writeFile(good, gzipSync(Buffer.from(JSON.stringify(rawExport()))));
+    // 転送の途中で切れた gz
+    await writeFile(partial, gzipSync(Buffer.from(JSON.stringify(rawExport()))).subarray(0, 40));
+    await utimes(good, 1_000, 1_000);
+    await utimes(partial, 2_000, 2_000);
+
+    const result = await loadKizunaExport(undefined, dir);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.path).toBe(good);
+    expect(result.data.skipped).toHaveLength(1);
+    expect(result.data.skipped[0].path).toBe(partial);
+  });
+
+  it("どれも読めなければ理由を返す（例外にしない）", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "kizuna-"));
+    await writeFile(join(dir, "kizuna-a.json"), "null");
+    await writeFile(join(dir, "kizuna-b.json"), "[]");
+
+    const result = await loadKizunaExport(undefined, dir);
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.reason).toContain("ほかに読めなかったファイルが 1 件");
+  });
+
+  it("見つからなければ案内を返す", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "kizuna-"));
+    const result = await loadKizunaExport(undefined, dir);
+    expect(!result.ok && result.reason).toContain("KIZUNA_EXPORT_PATH");
+  });
+
+  it("環境変数のファイルが無ければ理由を返す", async () => {
+    const result = await loadKizunaExport("/nonexistent/kizuna.json.gz");
+    expect(!result.ok && result.reason).toContain("開けませんでした");
+  });
+});
+
+describe("formatExportedAt", () => {
+  it("日本時間の決まった書式にする", () => {
+    expect(formatExportedAt("2026-12-01T12:14:46.616255807+09:00")).toBe("2026/12/01 12:14");
+    expect(formatExportedAt("2026-11-30T15:30:00Z")).toBe("2026/12/01 00:30");
+    expect(formatExportedAt("not a date")).toBe("not a date");
   });
 });

@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { hasRemoteMatch } from "next/dist/shared/lib/match-remote-pattern";
 
-import nextConfig from "../../../next.config";
+import { PHASE_PRODUCTION_BUILD } from "next/constants";
+
+import config from "../../../next.config";
+
+// 本番のビルドで使う設定（next.config.ts はフェーズを受け取る関数）
+const nextConfig = config(PHASE_PRODUCTION_BUILD);
 
 /*
  * 最適化API(/_next/image)の許可先。利用者がアップロードした画像をサーバの sharp に渡さないよう、

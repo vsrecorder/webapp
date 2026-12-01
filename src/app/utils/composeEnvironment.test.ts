@@ -23,6 +23,9 @@ const NOT_FROM_COMPOSE = new Set([
   "NEXT_RUNTIME",
   // next.config の env でビルド時に埋め込む(実行時の環境変数ではない)
   "VSRECORDER_BUILD_VERSION",
+  // 作業機専用のページ(src/app/dev/ の page.dev.tsx)だけが読む。本番のビルドには
+  // そのページ自体が含まれない(next.config.ts の pageExtensions)ので、コンテナへは渡さない
+  "KIZUNA_EXPORT_PATH",
 ]);
 
 /** src 配下(テストを除く)で process.env.<名前> として読まれている名前 */

@@ -180,9 +180,15 @@ const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const logScale = (value: number, saturation: number) =>
   clamp01(Math.log(1 + Math.max(0, value)) / Math.log(1 + saturation));
 
-// 「出会ったばかり」を抜け出すのに必要な最低対戦数。これ未満のデッキは、
-// 対戦数に依らない指標（同行日数・手入れ度など）だけで高く出ても出会ったばかりに留める。
+// 「出会ったばかり」を抜け出す道は2つある。対戦数に依らない指標（同行日数・手入れ度など）だけで
+// 高く出ても、どちらも満たさないデッキは出会ったばかりに留める。
+// 1つ目の道（対戦数）：9戦以上。
 const KIZUNA_MIN_MATCHES_TO_ESCAPE = 9;
+// 2つ目の道（日数）：対戦のある日が2日以上、かつ対戦が3戦以上。
+// 1日だけ持って行ったデッキ（大会1回ぶん）は9戦まで留め、2日以上連れて行ったデッキだけを
+// 早く抜け出させる。core-apiserver の kizunaEscapeMinDays / kizunaEscapeMinMatchesWithDays と同じ値。
+const KIZUNA_ESCAPE_MIN_DAYS = 2;
+const KIZUNA_ESCAPE_MIN_MATCHES_WITH_DAYS = 3;
 // 「出会ったばかり」の上限（KIZUNA_TIERS の 50 から次段に対応）。
 const KIZUNA_MEETING_LEVEL_MAX = 49;
 
@@ -289,6 +295,10 @@ export type KizunaEstimateInput = {
   // 語り度で使う、このデッキの対戦（matches）メモ（空でないものだけ）。
   // 記録（records）のメモは準備段階のメモなので使わない。記入率の分母は usage.count（対戦数）。
   matchMemos: string[];
+  // 記録ID → その記録の対戦数（集計対象外の記録も含む）。「出会ったばかり」の上限の判定に使う。
+  // core-apiserver は対戦のある日と対戦数を、集計対象外の記録も含めて数える。usage.count は
+  // 集計対象外の記録の対戦を数えないため、判定にはこちらを使って API の値とそろえる。
+  matchCountsByRecord: Map<string, number>;
 };
 
 export function estimateKizuna({
@@ -298,6 +308,7 @@ export function estimateKizuna({
   usage,
   allUsages,
   matchMemos,
+  matchCountsByRecord,
 }: KizunaEstimateInput): KizunaEstimate {
   const recordCount = records.length;
 
@@ -485,10 +496,25 @@ export function estimateKizuna({
 
   let score = metrics.reduce((sum, m) => sum + m.points, 0);
 
-  // 9戦に満たないデッキは「出会ったばかり」に留める。
+  // 9戦に満たず、対戦のある日が2日以上かつ3戦以上でもないデッキは「出会ったばかり」に留める。
   // 内訳の「合計＝きずなLv.」を保つため、各指標の点も 49 に按分し直す。
-  // matchCount は語り度で定義済み（usage?.count）。
-  if (matchCount < KIZUNA_MIN_MATCHES_TO_ESCAPE && score > KIZUNA_MEETING_LEVEL_MAX) {
+  //
+  // 対戦数と日数は core-apiserver（MatchCount・MatchDayCount）と同じく、集計対象外の記録も
+  // 含めて数える。記録だけで対戦の無い日は「対戦のある日」に入れない。
+  // 対戦の取得が上限で打ち切られた場合に少なく数えないよう、usage.count とも比べて大きいほうを使う。
+  const matchDays = new Set(
+    records
+      .filter((r) => (matchCountsByRecord.get(r.data.id) ?? 0) > 0)
+      .map((r) => r.data.event_date.slice(0, 10)),
+  );
+  let fetchedMatchCount = 0;
+  for (const count of matchCountsByRecord.values()) fetchedMatchCount += count;
+  const gateMatchCount = Math.max(matchCount, fetchedMatchCount);
+
+  const escapesMeeting =
+    gateMatchCount >= KIZUNA_MIN_MATCHES_TO_ESCAPE ||
+    (matchDays.size >= KIZUNA_ESCAPE_MIN_DAYS && gateMatchCount >= KIZUNA_ESCAPE_MIN_MATCHES_WITH_DAYS);
+  if (!escapesMeeting && score > KIZUNA_MEETING_LEVEL_MAX) {
     score = apportionKizunaPoints(metrics, KIZUNA_MEETING_LEVEL_MAX);
   }
 

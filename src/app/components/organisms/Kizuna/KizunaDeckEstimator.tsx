@@ -128,11 +128,18 @@ async function fetchOfficialEventTypes(
 }
 
 // 語り度用に、このデッキの対戦（matches）のメモ（空でないものだけ）を集める。
-// 記録ごとに /api/records/{id}/matches を引く。件数は上限で打ち切る（試算の精度に
-// 大きくは影響しないため）。取得に失敗した記録は黙って飛ばす。
-async function fetchMatchMemos(records: RecordType[]): Promise<string[]> {
+// 記録ごとに /api/records/{id}/matches を引き、対戦メモと記録ごとの対戦数を集める。
+// 件数は上限で打ち切る（試算の精度に大きくは影響しないため）。取得に失敗した記録は黙って飛ばす。
+//
+// 記録ごとの対戦数は「出会ったばかり」の上限の判定（対戦のある日・集計対象外を含む対戦数）に使う。
+// 判定が効くのは9戦未満のデッキだけで、記録が上限（60件）を超えることはまず無いため、
+// 打ち切りが判定に響くことは無い。
+async function fetchMatchStats(
+  records: RecordType[],
+): Promise<{ memos: string[]; matchCountsByRecord: Map<string, number> }> {
   const recordIds = records.map((r) => r.data.id).slice(0, MAX_MATCH_FETCHES);
   const memos: string[] = [];
+  const matchCountsByRecord = new Map<string, number>();
 
   for (let i = 0; i < recordIds.length; i += MATCH_CONCURRENCY) {
     const chunk = recordIds.slice(i, i + MATCH_CONCURRENCY);
@@ -142,15 +149,16 @@ async function fetchMatchMemos(records: RecordType[]): Promise<string[]> {
       ),
     );
 
-    for (const matches of results) {
+    results.forEach((matches, j) => {
+      matchCountsByRecord.set(chunk[j], matches.length);
       for (const match of matches) {
         const memo = match.memo?.trim() ?? "";
         if (memo.length > 0) memos.push(memo);
       }
-    }
+    });
   }
 
-  return memos;
+  return { memos, matchCountsByRecord };
 }
 
 type Props = {
@@ -271,9 +279,9 @@ export default function KizunaDeckEstimator({ userId, onNoDecks }: Props) {
       ]);
 
       // 舞台の格（公式イベントの種別）と、語り度に使う対戦メモを並行して集める
-      const [officialEventTypes, matchMemos] = await Promise.all([
+      const [officialEventTypes, matchStats] = await Promise.all([
         fetchOfficialEventTypes(records, officialEventTypesRef.current),
-        fetchMatchMemos(records),
+        fetchMatchStats(records),
       ]);
 
       setEstimate(
@@ -283,7 +291,8 @@ export default function KizunaDeckEstimator({ userId, onNoDecks }: Props) {
           officialEventTypes,
           usage: usages.find((u) => u.deck_id === deckId),
           allUsages: usages,
-          matchMemos,
+          matchMemos: matchStats.memos,
+          matchCountsByRecord: matchStats.matchCountsByRecord,
         }),
       );
     } catch {

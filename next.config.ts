@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 
 import { staticCsp } from "./src/app/utils/csp";
 
@@ -265,4 +266,19 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+/*
+ * 作業機専用のページ（src/app/dev/ の page.dev.tsx）を、開発サーバでだけページとして扱う。
+ *
+ * 本番に管理者用・調査用のページを設けない方針のため、本番のビルドではページ自体を作らない
+ * （page.dev.tsx は既定の拡張子 tsx から見ると「page.dev」という名前のファイルで、ページにならない）。
+ * 実行時に 404 を返すだけだとコードは本番に載ってしまうので、ビルドの段階で外している。
+ */
+const DEFAULT_PAGE_EXTENSIONS = ["tsx", "ts", "jsx", "js"];
+
+export default function config(phase: string): NextConfig {
+  return {
+    ...nextConfig,
+    pageExtensions:
+      phase === PHASE_DEVELOPMENT_SERVER ? ["dev.tsx", ...DEFAULT_PAGE_EXTENSIONS] : DEFAULT_PAGE_EXTENSIONS,
+  };
+}

@@ -32,6 +32,22 @@ function deckNameFontSize(name: string): number {
   return 52;
 }
 
+/*
+ * 戦績（13勝8敗）の数字の大きさ。漢字は RecapStatUnit でこの半分にする。
+ *
+ * 列の中身の幅は (1080 - 88×2) / 3 - 40(左の余白) ≈ 261px。端末のフォント
+ * (Android の Roboto など)で数字は 0.6em 前後、半分の大きさの漢字2字で 1em になる。
+ * 以前は「数字4桁まで 88px」としていたが、34勝23敗が 88px で約270pxになり「敗」だけ
+ * 次の行へ落ちていた。フォントの差を見込んで 250px に収まる大きさを数字の桁数から出す。
+ */
+const RECORD_WIDTH_BUDGET = 250;
+const RECORD_MAX_FONT_SIZE = 88;
+export function recapRecordFontSize(wins: number, losses: number): number {
+  const digits = String(wins).length + String(losses).length;
+  const widthInEm = digits * 0.6 + 1;
+  return Math.min(RECORD_MAX_FONT_SIZE, Math.floor(RECORD_WIDTH_BUDGET / widthInEm));
+}
+
 // 2枚目。その期間の相棒（最も多く使ったデッキ）を主役に据え、2位・3位を下に添える。
 export default function RecapDeckCard({ period, decks, totalMatches }: Props) {
   const t = TONE.secondary;
@@ -47,13 +63,7 @@ export default function RecapDeckCard({ period, decks, totalMatches }: Props) {
   // デッキ名が未設定の記録もあるため、空文字のまま大きく出さない
   const name = deck.name.trim() || "名前のないデッキ";
 
-  /*
-   * 戦績（13勝8敗）は桁数によって幅が大きく変わる。列幅はおよそ275pxなので、
-   * 3桁同士（108勝92敗）まで来ると既定の88pxでは収まらず2行に折り返す。
-   * 数字の合計桁数で段階的に落とし、単位もそれに合わせる。
-   */
-  const recordDigits = String(deck.wins).length + String(deck.losses).length;
-  const recordSize = recordDigits <= 4 ? 88 : recordDigits <= 5 ? 66 : 56;
+  const recordSize = recapRecordFontSize(deck.wins, deck.losses);
 
   const items: RecapStatItem[] = [
     { label: "試合数", value: String(deck.count) },
@@ -61,7 +71,7 @@ export default function RecapDeckCard({ period, decks, totalMatches }: Props) {
       label: "戦績",
       // 引き分けはここには出さない（3列に収まらない）。上の一文には含めてある
       value: (
-        <span style={{ fontSize: recordSize }}>
+        <span style={{ fontSize: recordSize, whiteSpace: "nowrap" }}>
           {deck.wins}
           <RecapStatUnit size={Math.round(recordSize / 2)}>勝</RecapStatUnit>
           {deck.losses}

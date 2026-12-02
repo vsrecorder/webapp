@@ -130,6 +130,10 @@ export default function NotificationBell({ userId }: Props) {
   const showMarkAllButton = unreadCount > 0 || (openSnapshot?.unreadIds.size ?? 0) > 0;
 
   // 環境バッジ通知(body内の対戦環境名)に対応する画像を引くためのタイトル→environment_idマップ
+  // 画像の読み込みに失敗した環境 ID。該当する通知はアイコン表示に切り替える
+  const [failedBadgeImageIds, setFailedBadgeImageIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const environmentIdByTitle = useMemo(
     () => new Map(environmentBadges.map((b) => [b.title, b.environment_id])),
     [environmentBadges],
@@ -344,9 +348,13 @@ export default function NotificationBell({ userId }: Props) {
                 notification.category === "badge"
                   ? extractEnvironmentBadgeTitle(notification.body)
                   : null;
-              const environmentBadgeId = environmentBadgeTitle
+              const matchedEnvironmentId = environmentBadgeTitle
                 ? environmentIdByTitle.get(environmentBadgeTitle)
                 : undefined;
+              const environmentBadgeId =
+                matchedEnvironmentId && !failedBadgeImageIds.has(matchedEnvironmentId)
+                  ? matchedEnvironmentId
+                  : undefined;
               // 称号喪失・ランクダウンは、獲得系と同じ絵文字/ランク画像を使いつつ
               // グレースケールで表示して区別する
               const demotionClass = isDemotionNotification(notification)
@@ -359,20 +367,26 @@ export default function NotificationBell({ userId }: Props) {
                   textValue={notification.title}
                   startContent={
                     environmentBadgeId ? (
-                      // 他のバッジ通知(w-4のアイコン)とテキストの開始位置が揃うよう、
-                      // 占有幅はアイコンと同じ w-4 に固定し、画像自体は絶対配置で
-                      // はみ出させて大きく見せる。max-w-none は preflight の
-                      // img{max-width:100%} が幅を親(16px)に潰すのを防ぐため必須。
-                      <div className="relative w-4 h-4 shrink-0">
-                        <Image
-                          src={environmentBadgeImageUrl(environmentBadgeId)}
-                          alt=""
-                          width={36}
-                          height={36}
-                          unoptimized
-                          className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-9 h-9 max-w-none object-contain"
-                        />
-                      </div>
+                      // 画像の縦横比は環境ごとに違う(1パックは約1:2の縦長、同時発売の2パックは
+                      // ほぼ正方形、スタートデッキ100は3:4)。正方形の枠だと1パックだけ面積が半分に
+                      // なって小さく見えるので、縦長の枠(28×40)に object-contain で収める。
+                      // 縦長は高さいっぱい(約19×40)、正方形は幅いっぱい(28×28)になり、
+                      // 見た目の面積がほぼ揃う。占有幅はランク画像と同じ(負の margin 込みで 22px)にして
+                      // 本文の書き出し位置を揃える(以前は 16px の枠から 36px の画像を
+                      // はみ出させていたため、本文に重なって読みづらかった)
+                      <Image
+                        src={environmentBadgeImageUrl(environmentBadgeId)}
+                        alt=""
+                        width={28}
+                        height={40}
+                        unoptimized
+                        className="w-7 h-10 shrink-0 object-contain -ml-1.5"
+                        // 画像が CDN に無い環境(2026-12 時点で sv4a)は、壊れた画像の代わりに
+                        // 通常のバッジアイコンを出す
+                        onError={() =>
+                          setFailedBadgeImageIds((prev) => new Set(prev).add(environmentBadgeId))
+                        }
+                      />
                     ) : rankImage ? (
                       <Image
                         src={rankImage}

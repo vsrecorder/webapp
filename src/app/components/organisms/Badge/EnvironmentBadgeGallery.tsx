@@ -5,15 +5,15 @@ import {
   Button,
   Card,
   CardBody,
-  Image,
   ModalContent,
   ModalHeader,
   ModalBody,
   useDisclosure,
 } from "@heroui/react";
-import { LuLock, LuChevronDown, LuChevronUp } from "react-icons/lu";
+import { LuAward, LuLock, LuChevronDown, LuChevronUp } from "react-icons/lu";
 
 import { Modal } from "@app/components/atoms/AppModal";
+import EnvironmentBadgeImage from "@app/components/atoms/EnvironmentBadgeImage";
 import FetchErrorBox from "@app/components/molecules/FetchErrorBox";
 
 import EnvironmentBadgeGallerySkeleton, {
@@ -40,7 +40,6 @@ async function fetchEnvironmentBadges(
 
   return (await res.json()) as UserEnvironmentBadgesResponseType;
 }
-import { environmentBadgeImageUrl } from "@app/utils/badgeImage";
 import { formatAchievedAt } from "@app/components/organisms/Badge/badgeUi";
 
 type Props = {
@@ -53,6 +52,24 @@ type Props = {
 // badge_definitions/user_badges とは別の独立した仕組み(user_environment_badges)で、
 // 閾値ではなく画像で実績を表現するため、BadgeGallery/OnboardingBadgePanelとは別コンポーネントとして
 // 独立させている。
+
+// 獲得済みなのに画像が無い(CDN に上がっていない)環境の代わりの表示。
+// 未獲得の鍵(灰色の面)と見分けられるよう、獲得済みのタイルと同じ warning 系の色で出す
+function BadgeImageFallback({
+  className,
+  iconClassName,
+}: {
+  className: string;
+  iconClassName: string;
+}) {
+  return (
+    <div
+      className={`flex items-center justify-center rounded-lg bg-warning/20 text-warning-600 ${className}`}
+    >
+      <LuAward className={iconClassName} />
+    </div>
+  );
+}
 
 function EnvironmentBadgeTile({
   badge,
@@ -76,11 +93,12 @@ function EnvironmentBadgeTile({
         }`}
       >
         {badge.achieved ? (
-          <Image
+          <EnvironmentBadgeImage
             alt={badge.title}
-            src={environmentBadgeImageUrl(badge.environment_id)}
+            environmentId={badge.environment_id}
             radius="none"
             className="w-11 h-11 object-contain"
+            fallback={<BadgeImageFallback className="w-11 h-11" iconClassName="w-6 h-6" />}
           />
         ) : (
           <LuLock className="w-5 h-5" />
@@ -180,11 +198,14 @@ export default function EnvironmentBadgeGallery({ userId, initialBadges }: Props
                   }`}
                 >
                   {selectedBadge.achieved ? (
-                    <Image
+                    <EnvironmentBadgeImage
                       alt={selectedBadge.title}
-                      src={environmentBadgeImageUrl(selectedBadge.environment_id)}
+                      environmentId={selectedBadge.environment_id}
                       radius="none"
                       className="w-28 h-28 object-contain"
+                      fallback={
+                        <BadgeImageFallback className="w-28 h-28" iconClassName="w-12 h-12" />
+                      }
                     />
                   ) : (
                     <LuLock className="w-12 h-12" />

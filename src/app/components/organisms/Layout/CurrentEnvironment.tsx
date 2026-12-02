@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Image, PopoverContent, PopoverTrigger, Skeleton } from "@heroui/react";
+import { PopoverContent, PopoverTrigger, Skeleton } from "@heroui/react";
+import { LuAward } from "react-icons/lu";
 
 import { Popover } from "@app/components/atoms/AppPopover";
+import EnvironmentBadgeImage from "@app/components/atoms/EnvironmentBadgeImage";
 import ScrollingText from "@app/components/molecules/ScrollingText";
 import { EnvironmentType } from "@app/types/environment";
-import { environmentBadgeImageUrl } from "@app/utils/badgeImage";
 import { getEnvDotColor } from "@app/utils/environment";
 
 type Props = {
@@ -96,14 +97,20 @@ export default function CurrentEnvironment({ environment }: Props) {
           */}
           <div className="relative flex w-20 h-28 shrink-0 items-center justify-center">
             {!logoLoaded && <Skeleton className="absolute inset-0 rounded-lg" />}
-            <Image
+            <EnvironmentBadgeImage
               alt={environment.title}
-              src={environmentBadgeImageUrl(environment.id)}
+              environmentId={environment.id}
               radius="sm"
               className="max-h-28 max-w-20 object-contain"
               // 読み込みに失敗した場合もスケルトンが残り続けないよう解除する
               onLoad={() => setLogoLoaded(true)}
               onError={() => setLogoLoaded(true)}
+              // 画像が無い環境は、通知ベルと同じバッジのアイコンを枠いっぱいの面に載せて出す
+              fallback={
+                <div className="flex w-20 h-28 items-center justify-center rounded-lg bg-default-100 text-default-400">
+                  <LuAward className="w-8 h-8" />
+                </div>
+              }
             />
           </div>
 

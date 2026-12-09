@@ -315,7 +315,9 @@ export default function NotificationBell({ userId }: Props) {
 
         <DropdownSection
           aria-label="通知リスト"
-          classNames={{ group: "max-h-[430px] overflow-y-auto" }}
+          // 縦スクロールだけにする。overflow-y だけ auto にすると overflow-x も auto 扱いになり、
+          // 中身が 1px でもはみ出すと吹き出しの中で横にスクロールできてしまう
+          classNames={{ group: "max-h-[430px] overflow-y-auto overflow-x-hidden" }}
         >
           {notifications.length === 0 ? (
             <DropdownItem
@@ -365,6 +367,10 @@ export default function NotificationBell({ userId }: Props) {
                 <DropdownItem
                   key={notification.id}
                   textValue={notification.title}
+                  // HeroUI のタイトル枠は flex-1 w-full で min-w-0 が無く、長い本文やタイトルの
+                  // 内容幅より縮めない。左のアイコンと間隔のぶん行からはみ出して横スクロールの
+                  // 原因になっていたので、行の残り幅に収める(タイトルの truncate もこれで効く)
+                  classNames={{ title: "min-w-0" }}
                   startContent={
                     environmentBadgeId ? (
                       // 画像の縦横比は環境ごとに違う(1パックは約1:2の縦長、同時発売の2パックは
@@ -443,7 +449,8 @@ export default function NotificationBell({ userId }: Props) {
                         {notification.title}
                       </span>
                     </div>
-                    <span className="text-tiny text-default-400 line-clamp-2">
+                    {/* URL のような区切りの無い文字列も右端で切らずに折り返す */}
+                    <span className="text-tiny text-default-400 line-clamp-2 wrap-anywhere">
                       {notification.body}
                     </span>
                     <span className="text-tiny text-default-300">

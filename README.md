@@ -55,7 +55,7 @@ src/
 
 ### 必要環境
 
-- Node.js 26 系（Dockerfile ではビルドが `node:26.14.0-trixie-slim`、実行がディストロレスの `gcr.io/distroless/nodejs26-debian13`）
+- Node.js 26 系（Dockerfile ではビルドが `node:26.15.0-trixie-slim`、実行がディストロレスの `gcr.io/distroless/nodejs26-debian13`）
 - pnpm（版は `package.json` の `packageManager` で固定。`corepack enable pnpm` で入れると、その版が使われる）
 
 ### 環境変数

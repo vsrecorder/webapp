@@ -187,6 +187,16 @@ describe("CityleagueEvent の入賞デッキの種類", () => {
     expect(decodeURIComponent(url)).toBe("/api/cityleague_results/deck_archetypes?codes=a-1,b-1");
   });
 
+  /*
+   * 描画のあとに積まれた useEffect を流し切る。確かめ直しのタイマーは結果を描いたあとの effect で
+   * 登録され(止めるのも effect の後片付け)、React はそれを scheduler(Node では setImmediate)に積む。
+   * 負荷で scheduler が途中で手を止めると、waitFor が描画を見つけて戻った時点でまだ流れておらず、
+   * そのまま偽の時計を進めるとタイマーが無い(または残っている)状態で進んでしまう(CI でたまに落ちた)。
+   * setImmediate を1つ待てば、先に積まれた scheduler の続きが順番どおり先に流れる。
+   * act(async () => {}) だけでは scheduler に積まれた分は流れない。
+   */
+  const flushEffects = () => act(() => new Promise<void>((resolve) => setImmediate(resolve)));
+
   // 結果はバトラボの索引より 15〜35 分早く入る。分類が揃うまでは、結果がまだ無い会場と同じに見せる
   function stubAwaitingDay(isIndexed: () => boolean) {
     const event = (id: number, shop: string) => ({
@@ -257,19 +267,25 @@ describe("CityleagueEvent の入賞デッキの種類", () => {
 
     render(<CityleagueEvent league_type={1} setLeagueTypeCount={() => {}} date="2026-10-17" />);
     await waitFor(() => expect(screen.getAllByText("大会終了")).toHaveLength(1));
+    await flushEffects();
 
     // 日付が 10/19 に変わってから最初の確かめ直し
     await act(async () => {
       vi.advanceTimersByTime(60 * 1000);
     });
     await waitFor(() => expect(screen.getAllByText("大会終了")).toHaveLength(2));
+    // タイマーを止めるのは effect の後片付けなので、それを流してから時計を進める
+    await flushEffects();
 
-    const archetypeRequests = () => requests.filter((url) => url.includes("/deck_archetypes")).length;
-    const settled = archetypeRequests();
+    // 確かめ直しはサーバの判定(recent_deck_archetypes)を取る。種類の照会(/deck_archetypes)では数えられない
+    const pollRequests = () => requests.filter((url) => url.includes("/recent_deck_archetypes")).length;
+    const settled = pollRequests();
+    // ここまでに確かめ直しを数えられていること(数える対象を取り違えると、下の検査は必ず通ってしまう)
+    expect(settled).toBeGreaterThan(0);
     await act(async () => {
       vi.advanceTimersByTime(5 * 60 * 1000);
     });
-    expect(archetypeRequests()).toBe(settled);
+    expect(pollRequests()).toBe(settled);
   });
 
   it("分類待ちの間は確かめ直し、揃ったら結果を出す", async () => {
@@ -282,6 +298,7 @@ describe("CityleagueEvent の入賞デッキの種類", () => {
 
     render(<CityleagueEvent league_type={1} setLeagueTypeCount={() => {}} />);
     await waitFor(() => expect(screen.getAllByText("大会終了")).toHaveLength(1));
+    await flushEffects();
 
     indexed = true;
     await act(async () => {

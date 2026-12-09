@@ -19,14 +19,14 @@
 #
 # ビルド側(base)の Node を上げるときは、下の runtime のダイジェストも
 # その版以上の Node が入ったものへ上げること。ずれていると prep 段の検査でビルドが落ちる。
-# いまのダイジェストの中身: Node 26.14.0(2026-12-03 に確認)。
+# いまのダイジェストの中身: Node 26.15.0(2026-12-10 に確認)。
 # 最新のダイジェストは次で分かる(先頭の Digest。プラットフォーム別ではなく index のもの):
 #   docker buildx imagetools inspect gcr.io/distroless/nodejs26-debian13:latest
 #
 # CI の lint・テスト(.github/workflows/pull_request-to-main-branch.yml)は、下の行から Node の版を
 # 読んで同じ版で走る。`FROM node:<x.y.z>-… AS base` の形を変えると、読み取れずに CI が落ちる。
 #
-FROM node:26.14.0-trixie-slim AS base
+FROM node:26.15.0-trixie-slim AS base
 
 #
 # pnpm は corepack 経由で、package.json の packageManager に書いた版を使う。
@@ -42,7 +42,7 @@ ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
     COREPACK_HOME=/opt/corepack
 RUN npm install -g corepack@0.36.0 && corepack enable pnpm
 
-FROM gcr.io/distroless/nodejs26-debian13:latest@sha256:f85ef9442fcc1358b379e2dd37e1514e08f02cf3df92bb3f87be946c05507b0b AS runtime
+FROM gcr.io/distroless/nodejs26-debian13:latest@sha256:ffe2e25a467625133295ca1f6d93758faaf2743aa84b92cc773a2401017d3c36 AS runtime
 
 #
 # pnpm の実行ファイルを 1 回だけ取ってくる段。deps と builder はここから始める。

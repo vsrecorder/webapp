@@ -20,11 +20,11 @@ vi.mock("@heroui/react", async (importOriginal) => ({
   closeToast: vi.fn(),
 }));
 
-// 環境リターンの準備だけを差し替える(対象日の判定などは本物)
-const fetchOpponentEnv = vi.hoisted(() => vi.fn());
-vi.mock("@app/utils/deckEnv", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/utils/deckEnv")>()),
-  fetchOpponentEnv,
+// 環境リターンの準備(使用デッキ対相手の勝率の取得)だけを差し替える
+const fetchOpponentMatchup = vi.hoisted(() => vi.fn());
+vi.mock("@app/utils/deckMatchup", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/utils/deckMatchup")>()),
+  fetchOpponentMatchup,
 }));
 
 // jsdom は ResizeObserver / IntersectionObserver を持たない
@@ -47,7 +47,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   addToast.mockClear();
-  fetchOpponentEnv.mockReset();
+  fetchOpponentMatchup.mockReset();
 });
 
 const json = { "content-type": "application/json" };
@@ -55,7 +55,7 @@ const json = { "content-type": "application/json" };
 const RECORD_ID = "01KZNTTDTF88D814T7GQHGYNR1";
 const MATCHES = "/api/matches";
 
-// 今週の記録(環境リターンの対象になる)
+// 集計対象の記録(環境リターンの対象になる)
 const record = {
   id: RECORD_ID,
   created_at: new Date().toISOString(),
@@ -64,7 +64,7 @@ const record = {
   friend_id: "",
   unofficial_event_id: "",
   user_id: "u1",
-  deck_id: "",
+  deck_id: "deck-1",
   deck_code_id: "",
   event_date: new Date().toISOString(),
   private_flg: true,
@@ -128,7 +128,7 @@ describe("CreateMatchModal", () => {
    */
   it("保存のあと環境リターンの準備で例外が出ても、失敗とは出さず完了として閉じる", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    fetchOpponentEnv.mockRejectedValue(new TypeError("stat.decks is not iterable"));
+    fetchOpponentMatchup.mockRejectedValue(new TypeError("stat.decks is not iterable"));
     const { posts } = stubFetch(
       () => new Response(JSON.stringify(createdMatch), { status: 201, headers: json }),
     );
@@ -139,7 +139,7 @@ describe("CreateMatchModal", () => {
     await submitDefaultVictory();
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(fetchOpponentEnv).toHaveBeenCalledTimes(1);
+    expect(fetchOpponentMatchup).toHaveBeenCalledTimes(1);
     expect(posts()).toBe(1);
     expect(setMatches).toHaveBeenCalledTimes(1);
     expect(toastTitles()).toContain("対戦結果の追加が完了");
@@ -173,7 +173,7 @@ describe("CreateMatchModal", () => {
           new Response(JSON.stringify({ error: "unauthorized" }), { status: 401, headers: json })
         : new Response(JSON.stringify(createdMatch), { status: 201, headers: json }),
     );
-    fetchOpponentEnv.mockResolvedValue(null);
+    fetchOpponentMatchup.mockResolvedValue(null);
     const onClose = vi.fn();
     const setMatches = vi.fn();
     const { container } = renderModal({ onClose, setMatches });
@@ -200,5 +200,54 @@ describe("CreateMatchModal", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(posts()).toBe(2);
     expect(setMatches).toHaveBeenCalledTimes(1);
+  });
+
+  it("使用デッキ対相手の勝率が取れたら、完了トーストの代わりにシートを重ね、フォームは閉じない", async () => {
+    fetchOpponentMatchup.mockResolvedValue({
+      count: 3,
+      wins: 2,
+      losses: 1,
+      draws: 0,
+      winRate: 2 / 3,
+      winStreak: 1,
+      environmentTitle: "現環境",
+    });
+    stubFetch(() => new Response(JSON.stringify(createdMatch), { status: 201, headers: json }));
+    const onClose = vi.fn();
+    const setMatches = vi.fn();
+    renderModal({ onClose, setMatches });
+
+    await submitDefaultVictory();
+
+    await screen.findByText("使用デッキとこの相手の相性");
+    expect(document.body.textContent).toContain("2勝1敗");
+    // 記録の使用デッキ・環境の判定に要る値を渡している
+    expect(fetchOpponentMatchup).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: "u1", deckId: "deck-1", regulationId: 1 }),
+    );
+    expect(onClose).not.toHaveBeenCalled();
+    expect(toastTitles()).not.toContain("対戦結果の追加が完了");
+  });
+
+  it("記録が集計対象外なら、勝率を取りに行かず完了トーストで閉じる", async () => {
+    stubFetch(() => new Response(JSON.stringify(createdMatch), { status: 201, headers: json }));
+    const onClose = vi.fn();
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <CreateMatchModal
+          record={{ ...record, ignore_stats_flg: true }}
+          setMatches={vi.fn()}
+          isOpen
+          onOpenChange={onClose}
+          onClose={onClose}
+        />
+      </SWRConfig>,
+    );
+
+    await submitDefaultVictory();
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(fetchOpponentMatchup).not.toHaveBeenCalled();
+    expect(toastTitles()).toContain("対戦結果の追加が完了");
   });
 });

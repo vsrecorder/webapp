@@ -65,12 +65,7 @@ import {
   exceedsTextLength,
 } from "@app/utils/textLength";
 import { useOfficialEventGuide } from "@app/hooks/useOfficialEventGuide";
-import {
-  fetchOpponentEnv,
-  isEnvReturnTargetDate,
-  DeckEnvPosition,
-  FirstSpriteEnvPosition,
-} from "@app/utils/deckEnv";
+import { fetchOpponentMatchup, OpponentMatchup } from "@app/utils/deckMatchup";
 import { JST_TIME_ZONE } from "@app/utils/date";
 import { ACCORDION_MOTION_PROPS } from "@app/utils/accordionMotion";
 import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
@@ -128,14 +123,13 @@ export default function TemplateQuickRecordCreate({
   const { data: session } = useSession();
   const userId = session?.user?.id ?? "";
 
-  // 施策E-1: 記録直後の環境ベンチマーク・リターン(相手が先週ランキングに載っていれば開く)。
+  // 施策E-1: 記録直後の環境リターン(現在の対戦環境での使用デッキ対この相手の勝率)。
   const [returnOpen, setReturnOpen] = useState(false);
   const [returnData, setReturnData] = useState<{
     recordId: string;
     opponentName: string;
     opponentSprites: MatchPokemonSpriteType[];
-    position: DeckEnvPosition | null; // null = 先週の環境ランキング外
-    firstSprite: FirstSpriteEnvPosition | null; // 1体目でまとめたときの立ち位置
+    matchup: OpponentMatchup; // 今の1戦を含む通算
     victory: boolean;
   } | null>(null);
   // リターンから記録詳細ページへ遷移する間、全画面オーバーレイで操作をブロックする。
@@ -508,13 +502,18 @@ export default function TemplateQuickRecordCreate({
       // 価値を体験した直後に通知の許諾を求める(遷移先で PushPermissionPrompt が出す)
       markRecordCreatedForPushPrompt();
 
-      // 施策E-1: 相手が先週ランキングに載っていれば、記録直後に環境ベンチマークを返す。
-      // 載っていない/スプライト無し/無効時は従来どおり成功トースト＋記録詳細へ即遷移する。
-      // 「詳細」で開催日を今週より前にした遡り記録でも出さない(根拠が「先週の環境」のため)。
-      const env =
-        envReturnEnabled && isEnvReturnTargetDate(eventDateISO)
-          ? await fetchOpponentEnv(pokemonSprites)
-          : null;
+      // 施策E-1: 現在の対戦環境で、使用デッキがこの相手デッキに何勝何敗かを記録直後に返す。
+      // 使用デッキ未選択・相手のスプライト無し・無効時は従来どおり成功トースト＋記録詳細へ即遷移する。
+      // 「詳細」で開催日を現在の対戦環境より前にした遡り記録でも出さない(今の環境の数字に入らないため)。
+      const matchup = envReturnEnabled
+        ? await fetchOpponentMatchup({
+            userId: record.user_id || userId,
+            deckId: record.deck_id,
+            regulationId: record.regulation_id,
+            eventDate: eventDateISO,
+            sprites: pokemonSprites,
+          })
+        : null;
 
       // 保存も環境判定も完了。全画面ローディングオーバーレイ(z-9999)をここで畳んでから
       // 分岐する。畳む前にリターンのシートを開くと、オーバーレイがシートに被ってしまうため
@@ -522,22 +521,19 @@ export default function TemplateQuickRecordCreate({
       submittingRef.current = false;
       setIsSubmitting(false);
 
-      // 相手にスプライトがあり、先週の対戦環境データがあれば、ランキング外(position=null)でもリターンを出す。
-      if (env && env.hasEnvData) {
+      if (matchup) {
         // リターンのシート自身が「記録できました」を伝えるため、成功トーストは出さない。
         setReturnData({
           recordId: record.id,
           opponentName: opponentsDeckInfo.trim(),
           opponentSprites: pokemonSprites,
-          position: env.position, // null = 先週の環境ランキング外
-          firstSprite: env.firstSprite,
+          matchup,
           victory,
         });
         setReturnOpen(true);
         sendGAEvent("event", "env_return_impression", {
-          rank: env.position?.rank ?? -1,
-          ranked: env.position != null,
-          first_sprite_rank: env.firstSprite?.rank ?? -1,
+          matches: matchup.count,
+          win_rate: matchup.winRate ?? -1,
           victory,
         });
       } else {
@@ -603,7 +599,7 @@ export default function TemplateQuickRecordCreate({
     if (returnData) {
       sendGAEvent("event", "env_return_cta_click", {
         action: "view_record",
-        rank: returnData.position?.rank ?? -1,
+        matches: returnData.matchup.count,
       });
       const id = returnData.recordId;
       setReturnOpen(false);
@@ -618,7 +614,7 @@ export default function TemplateQuickRecordCreate({
     if (returnData) {
       sendGAEvent("event", "env_return_cta_click", {
         action: "add_match",
-        rank: returnData.position?.rank ?? -1,
+        matches: returnData.matchup.count,
       });
       const id = returnData.recordId;
       setReturnOpen(false);
@@ -1102,15 +1098,14 @@ export default function TemplateQuickRecordCreate({
         initialActiveSlot={activeSpriteSlot}
       />
 
-      {/* 施策E-1: 記録直後の環境ベンチマーク・リターン(相手がランキングに載っていれば開く) */}
+      {/* 施策E-1: 記録直後の環境リターン(現在の対戦環境での使用デッキ対この相手の勝率) */}
       {returnData && (
         <EnvironmentReturnModal
           isOpen={returnOpen}
           savedLabel="記録できました"
           opponentName={returnData.opponentName}
           opponentSprites={returnData.opponentSprites}
-          position={returnData.position}
-          firstSprite={returnData.firstSprite}
+          matchup={returnData.matchup}
           victory={returnData.victory}
           primaryCta={{ label: "記録を見る", onPress: handleReturnViewRecord }}
           secondaryCta={{

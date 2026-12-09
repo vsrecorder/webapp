@@ -1,16 +1,15 @@
 // プラットフォーム週次デッキ使用率(weekly_usage)に、あるデッキ(スプライト集合)を
 // 突き合わせて「環境の中での立ち位置」を求める共通ロジック。
-// 施策E-2(環境の窓カード)と施策E-1(記録直後のリターン)で共有する。
+// 施策E-2(環境の窓カード)・E-3(暫定値の環境補完)・対戦詳細で共有する。
 
 import { deckFingerprintKey, fingerprintKey } from "@app/utils/fingerprint";
-import { lastWeekValue, isInCurrentWeekJST } from "@app/utils/week";
+import { lastWeekValue } from "@app/utils/week";
 import {
   WeeklyDeckUsageGroupingType,
   WeeklyDeckUsageItemType,
   WeeklyDeckUsageStatType,
 } from "@app/types/weekly_deck_usage_stat";
 import { MatchPokemonSpriteType } from "@app/types/pokemon_sprite";
-import { isZeroDate } from "@app/utils/date";
 
 // 「ランキング対象」= 「その他」(空指紋)を除いたデッキ変種を、使用率(count)降順・
 // 同率は勝率降順に整列して返す。順位はこの並びの index+1。
@@ -71,23 +70,6 @@ export function findFirstSpritePosition(
   };
 }
 
-// 施策E-1: 環境リターンを出してよい記録かどうかを、記録の開催日から判定する。
-// リターンの根拠は常に「(操作日から見た)先週の対戦環境データ」なので、今週より前の対戦を
-// 遡って記録した場合は当時の環境と食い違う(当時はトップでも今は圏外、の逆もある)。
-// 開催日が今週から外れる記録では出さない。
-// 開催日は event_date、未設定(ゼロ値 0001-01-01)なら記録の作成日で見る。
-// このフォールバック順は戦績カード(RecordHero)の日付表示と揃えること。
-export function isEnvReturnTargetDate(
-  eventDate?: string,
-  createdAt?: string | Date,
-): boolean {
-  const isSet = (date?: string): date is string =>
-    !isZeroDate(date);
-  const dateStr = isSet(eventDate) ? eventDate : createdAt?.toString();
-  if (!dateStr) return false;
-  return isInCurrentWeekJST(dateStr);
-}
-
 // 先週の週次デッキ使用率を取得する。取得できなければ null。
 async function fetchLastWeekUsage(
   grouping: WeeklyDeckUsageGroupingType,
@@ -102,33 +84,6 @@ async function fetchLastWeekUsage(
   } catch {
     return null;
   }
-}
-
-// 施策E-1: 相手デッキのスプライトから、先週の環境での立ち位置を引く。
-// - position: ランキングに載っていれば順位情報、圏外なら null
-// - firstSprite: 1体目でまとめたときの立ち位置。圏外・取得失敗なら null
-// - hasEnvData: 先週のランキングにデータがあるか(空の週はリターンを出さない)
-// スプライト無し・取得失敗なら null(その場合はリターンを出さない)。
-// ランキング外の相手でもリターンを出すため、position の有無ではなく hasEnvData で判定する。
-// 1体目でまとめた集計は補足表示なので、そちらだけ取れなかったときは firstSprite=null で続ける。
-export async function fetchOpponentEnv(
-  sprites: Pick<MatchPokemonSpriteType, "id" | "position">[],
-): Promise<{
-  position: DeckEnvPosition | null;
-  firstSprite: FirstSpriteEnvPosition | null;
-  hasEnvData: boolean;
-} | null> {
-  if (sprites.length === 0) return null;
-  const [stat, firstStat] = await Promise.all([
-    fetchLastWeekUsage("exact"),
-    fetchLastWeekUsage("first_sprite"),
-  ]);
-  if (!stat) return null;
-  return {
-    position: findDeckPosition(stat, sprites.map((s) => s.id)),
-    firstSprite: firstStat ? findFirstSpritePosition(firstStat, sprites) : null,
-    hasEnvData: rankableDecks(stat).length > 0,
-  };
 }
 
 // 施策E-3: 自分のデッキのスプライトから、先週の環境での立ち位置(順位・環境平均勝率)を引く。

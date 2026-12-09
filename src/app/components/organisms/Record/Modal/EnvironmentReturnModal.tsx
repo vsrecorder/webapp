@@ -7,14 +7,13 @@ import { Modal } from "@app/components/atoms/AppModal";
 import PokemonSprite from "@app/components/atoms/PokemonSprite";
 import { getDeckSpriteBySlot } from "@app/utils/deckSprite";
 import { MatchPokemonSpriteType } from "@app/types/pokemon_sprite";
-import { DeckEnvPosition, FirstSpriteEnvPosition } from "@app/utils/deckEnv";
+import { OpponentMatchup, OpponentMatchupCounts } from "@app/utils/deckMatchup";
 
-// 施策E-1: クイック記録の保存直後に、下からせり上がるシート。相手デッキの環境的な位置
-// (順位・使用率・全体勝率)と勝敗の意味づけを返し、「統計的に無意味な1戦」を「意味のある1戦」に変える。
-// position が null のときは「先週は環境ランキング外」の相手として表示する(親は「先週の対戦環境データが
-// あり、かつ相手にスプライトあり」で開く)。集合データで価値を前倒しする狙い(blindspots §2)。
-// firstSprite があれば、1体目でまとめたときの順位・使用率・勝率と、その中での相手の組み合わせの
-// 割合を補足として1段追加する(組み合わせ単位では圏外でも、系統としては環境上位のことがあるため)。
+// 施策E-1: 対戦結果を保存した直後に、下からせり上がるシート。
+// 現在の対戦環境で、使用デッキがその相手デッキに何勝何敗・勝率何%かを返し、
+// 「1戦の記録」を「相手との相性が見えてくる記録」に変える。
+// 親は「使用デッキと相手のスプライトがあり、記録が現在の対戦環境に入っている」ときに開く
+// (数字の用意は utils/deckMatchup の fetchOpponentMatchup)。数字には今の1戦が含まれる。
 
 type CtaConfig = { label: string; onPress: () => void };
 
@@ -24,67 +23,80 @@ type Props = {
   savedLabel: string;
   opponentName: string;
   opponentSprites: MatchPokemonSpriteType[];
-  position: DeckEnvPosition | null; // null = 先週の環境ランキング外
-  firstSprite: FirstSpriteEnvPosition | null; // 1体目でまとめたときの立ち位置(圏外なら null)
+  // 現在の対戦環境での、使用デッキ対この相手デッキの通算(今の1戦を含む)
+  matchup: OpponentMatchup;
   victory: boolean;
+  // 今の1戦が引き分け(BO3のダブルドローなど)か
+  draw?: boolean;
   // CTA はフローごとに差し替える(クイック記録=記録を見る/続けて追加、通常追加=続けて追加/閉じる)。
   primaryCta: CtaConfig;
   secondaryCta?: CtaConfig;
 };
+
+// 「〇連勝中！」を出す連勝の下限。1勝は連勝と呼ばない
+export const MIN_WIN_STREAK = 2;
+
+// 今の1戦で連勝が続いているときの連勝数。勝っていない・数えられない・下限未満なら null
+export function activeWinStreak(
+  m: Pick<OpponentMatchupCounts, "winStreak">,
+  victory: boolean,
+  draw = false,
+): number | null {
+  if (!victory || draw) return null;
+  return m.winStreak != null && m.winStreak >= MIN_WIN_STREAK ? m.winStreak : null;
+}
+
+/*
+ * 今の1戦の勝敗と通算から、意味づけの一言を選ぶ。
+ * 負けは煽らず健闘を肯定する(きずなの逆境思想・KIZUNA_ALGORITHM.md)。
+ * 連勝中は「〇連勝中！」を1行目に置き、2行目で通算の様子を添える。
+ * 改行(\n)は whitespace-pre-line で表示する。
+ */
+export function matchupVerdict(
+  m: Pick<OpponentMatchupCounts, "count" | "wins" | "losses" | "winRate" | "winStreak">,
+  victory: boolean,
+  draw = false,
+): string {
+  const leading = m.winRate != null && m.winRate > 0.5;
+  const streak = activeWinStreak(m, victory, draw);
+  if (streak != null) {
+    const sub =
+      m.losses === 0 ? "まだ負けなし！" : leading ? "勝ち越しています。" : "負け越しから巻き返し中！";
+    return `この相手に${streak}連勝中！\n${sub}`;
+  }
+  if (draw) {
+    return m.count === 1 ? "初めての相手と引き分け。\nよく戦いました。" : "引き分け。よく戦いました。";
+  }
+  if (victory) {
+    if (m.count === 1) return "初めての相手に勝てました！";
+    if (m.wins === 1) return "この相手に初勝利！";
+    if (m.losses === 0) return "この相手にまだ負けなし！";
+    if (leading) return "この相手に勝ち越しています！";
+    return "手強い相手から1勝をもぎ取りました！";
+  }
+  if (m.count === 1) return "初めての相手。よく戦いました。";
+  if (m.wins === 0) return "まだ勝てていない相手。\n次の1勝を目指しましょう。";
+  if (leading) return "勝ち越している相手。\n次は取り返しましょう。";
+  return "手強い相手でした。よく戦いました。";
+}
 
 export default function EnvironmentReturnModal({
   isOpen,
   savedLabel,
   opponentName,
   opponentSprites,
-  position,
-  firstSprite,
+  matchup,
   victory,
+  draw = false,
   primaryCta,
   secondaryCta,
 }: Props) {
-  const ranked = position != null;
-  const rank = position?.rank ?? null;
-  const medal = rank === 1 ? "🥇" : rank === 2 ? "🥈" : rank === 3 ? "🥉" : null;
-  const topTier = rank != null && rank <= 3;
-  // 使用率は E-2 と同じ「その他」を含む全体の中の割合で表示する。
-  const usageRate = position?.row.usage_rate ?? null;
-
-  // 1体目でまとめた段。束ねた組み合わせが1通りだけだと上段と同じ数字になるため出さない。
-  const firstMemberCount = firstSprite?.row.members?.length ?? 0;
-  const showFirstSprite = firstSprite != null && firstMemberCount >= 2;
-  const firstRank = showFirstSprite ? firstSprite.rank : null;
-  const firstMedal =
-    firstRank === 1 ? "🥇" : firstRank === 2 ? "🥈" : firstRank === 3 ? "🥉" : null;
-  const firstUsageRate = firstSprite?.row.usage_rate ?? null;
-  // 1体目の内訳(件数の多い順)。相手の組み合わせの割合を帯で見せる。
-  const firstMembers = [...(firstSprite?.row.members ?? [])].sort((a, b) => b.count - a.count);
-  const memberShare =
-    firstSprite?.member && firstSprite.row.count > 0
-      ? firstSprite.member.count / firstSprite.row.count
-      : null;
-  // 組み合わせは圏外だが、1体目でまとめると環境3位以内=「珍しい型だが環境上位の系統」
-  const topTierLineage = !ranked && firstRank != null && firstRank <= 3;
-
-  // 勝敗の意味づけ。負けは煽らず健闘を肯定する(きずなの逆境思想・KIZUNA_ALGORITHM.md)。
-  // 組み合わせの順位で判定し、圏外のときだけ1体目でまとめた順位で「環境上位の系統」に格上げする。
-  // 改行(\n)は whitespace-pre-line で表示する。
-  const verdictIcon = victory ? "🎉" : "🛡️";
-  const verdictMsg = victory
-    ? topTier
-      ? "環境トップクラスの相手に勝てたのは大きい！"
-      : ranked
-        ? "環境で戦われている相手に勝てました！"
-        : topTierLineage
-          ? "環境上位の系統に勝てました！"
-          : "その相手に勝てました！"
-    : topTier
-      ? "環境トップクラスの難敵。\nよく戦いました。"
-      : ranked
-        ? "手強い相手でした。よく戦いました。"
-        : topTierLineage
-          ? "環境上位の系統の難敵。よく戦いました。"
-          : "よく戦いました。";
+  const { count, wins, losses, draws, winRate } = matchup;
+  const streaking = activeWinStreak(matchup, victory, draw) != null;
+  const verdictIcon = draw ? "🤝" : streaking ? "🔥" : victory ? "🎉" : "🛡️";
+  const verdictMsg = matchupVerdict(matchup, victory, draw);
+  // 意味づけの色。引き分けは負けと同じ控えめな色に寄せる
+  const good = victory && !draw;
 
   return (
     <Modal
@@ -98,17 +110,20 @@ export default function EnvironmentReturnModal({
       <ModalContent>
         <ModalBody className="gap-4 px-3 py-6">
           {/* 見出し + 保存できた合図(この演出自体が完了通知なので別途トーストは出さない) */}
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex flex-col gap-0.5 min-w-0">
-              <span className="text-sm font-bold tracking-tight">
-                対戦環境の中の重要な1戦
+          {/* 合図のチップは見出しの行にだけ置き、環境名の行には横幅いっぱいを使わせる
+              (チップの横に置くと、長い環境名が「…環境」で/の成績」のように半端な所で折れる) */}
+          <div className="flex flex-col gap-0.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-bold tracking-tight min-w-0">
+                使用デッキとこの相手の相性
               </span>
-              <span className="text-[0.625rem] text-default-400 leading-none">
-                先週の対戦環境データより
+              <span className="text-[0.65625rem] font-bold text-success-600 rounded-full bg-success/15 px-2.5 py-1 whitespace-nowrap shrink-0">
+                ✓ {savedLabel}
               </span>
             </div>
-            <span className="text-[0.65625rem] font-bold text-success-600 rounded-full bg-success/15 px-2.5 py-1 whitespace-nowrap shrink-0">
-              ✓ {savedLabel}
+            <span className="text-[0.625rem] text-default-400 leading-snug">
+              現在の対戦環境
+              <br />「{matchup.environmentTitle}」での成績
             </span>
           </div>
 
@@ -134,128 +149,57 @@ export default function EnvironmentReturnModal({
               </div>
             </div>
 
-            {position ? (
-              <div className="grid grid-cols-3">
-                <div className="flex flex-col gap-1 px-0.5 min-w-0">
-                  <span className="text-[0.625rem] font-bold text-default-400">環境順位</span>
-                  <span className="text-[1.0625rem] font-black tabular-nums leading-none whitespace-nowrap">
-                    {medal && <span className="mr-0.5">{medal}</span>}
-                    {rank}位
-                  </span>
-                </div>
-                <div className="flex flex-col gap-1 pl-3 border-l border-default-200 min-w-0">
-                  <span className="text-[0.625rem] font-bold text-default-400">使用率</span>
-                  <span className="text-[1.0625rem] font-black tabular-nums leading-none">
-                    {((usageRate ?? 0) * 100).toFixed(1)}%
-                  </span>
-                </div>
-                <div className="flex flex-col gap-1 pl-3 border-l border-default-200 min-w-0">
-                  <span className="text-[0.625rem] font-bold text-default-400">全体勝率</span>
-                  <span className="text-[1.0625rem] font-black tabular-nums leading-none">
-                    {(position.row.win_rate * 100).toFixed(1)}%
-                  </span>
-                </div>
-              </div>
-            ) : (
-              // 先週の環境ランキング外(出現数が少ない)。順位・勝率は出せないため、その旨を伝える。
-              <div className="flex flex-col gap-0.5">
-                <span className="text-sm font-black text-default-600">
-                  先週は環境ランキング外
+            <div className="flex items-end gap-4">
+              <div className="flex flex-col gap-1 shrink-0">
+                <span className="text-[0.625rem] font-bold text-default-400">
+                  使用デッキの勝率
                 </span>
-                <span className="text-[0.6875rem] text-default-400 leading-snug">
-                  先週の出現が少ない、珍しい相手です
+                <span className="text-[1.75rem] font-black tabular-nums leading-none">
+                  {winRate != null ? `${(winRate * 100).toFixed(1)}%` : "—"}
                 </span>
               </div>
-            )}
+              <div className="flex flex-col gap-1 pl-4 border-l border-default-200 min-w-0">
+                <span className="text-[0.625rem] font-bold text-default-400">戦績</span>
+                <span className="text-[1.0625rem] font-black tabular-nums leading-none whitespace-nowrap">
+                  {wins}勝{losses}敗{draws > 0 && `${draws}分`}
+                  <span className="ml-1 text-[0.6875rem] font-bold text-default-400">
+                    （{count}戦）
+                  </span>
+                </span>
+              </div>
+            </div>
 
-            {/* 1体目でまとめたときの立ち位置(補足) */}
-            {showFirstSprite && (
-              <div className="flex flex-col gap-2 border-t border-dashed border-default-300 pt-3">
-                <div className="flex items-center gap-2 min-w-0">
-                  <PokemonSprite
-                    id={firstSprite.row.pokemon_sprites[0]?.id}
-                    size={40}
-                    className="-my-1.5 -ml-1 shrink-0"
-                  />
-                  <span className="text-[0.625rem] font-bold text-default-500">
-                    1体目でまとめると（{firstMemberCount}通りの組み合わせ）
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1">
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-[0.625rem] font-bold text-default-400">順位</span>
-                    <span className="text-[0.9375rem] font-black tabular-nums whitespace-nowrap">
-                      {firstMedal && <span className="mr-0.5">{firstMedal}</span>}
-                      {firstRank}位
-                    </span>
-                  </div>
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-[0.625rem] font-bold text-default-400">使用率</span>
-                    <span className="text-[0.9375rem] font-black tabular-nums text-secondary">
-                      {((firstUsageRate ?? 0) * 100).toFixed(1)}%
-                    </span>
-                  </div>
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-[0.625rem] font-bold text-default-400">勝率</span>
-                    <span className="text-[0.9375rem] font-black tabular-nums">
-                      {(firstSprite.row.win_rate * 100).toFixed(1)}%
-                    </span>
-                  </div>
-                </div>
-                {memberShare != null && firstSprite.member && (
-                  <>
-                    {/* 内訳の帯: 相手の組み合わせを強調し、他の組み合わせはグレーで件数順に並べる */}
-                    <div
-                      className="flex h-[7px] gap-[1.5px] overflow-hidden rounded-full bg-default-100"
-                      aria-hidden
-                    >
-                      {firstMembers.map((m) => (
-                        <span
-                          key={m.fingerprint}
-                          className={
-                            m.fingerprint === firstSprite.member?.fingerprint
-                              ? "bg-secondary"
-                              : "bg-default-300"
-                          }
-                          style={{ flexGrow: m.count, flexBasis: 0 }}
-                        />
-                      ))}
-                    </div>
-                    <span className="text-[0.6875rem] leading-snug text-default-500">
-                      相手のデッキは1体目が同じデッキの
-                      <span className="font-bold text-foreground">
-                        {Math.round(memberShare * 100)}%
-                      </span>
-                      （{firstSprite.row.count}件中{firstSprite.member.count}件）。
-                      {topTierLineage && (
-                        <>
-                          <br />
-                          珍しい型ですが、系統としては環境上位です。
-                        </>
-                      )}
-                    </span>
-                  </>
-                )}
-              </div>
-            )}
+            {/* 勝ち・負け・引き分けの内訳の帯 */}
+            <div
+              className="flex h-[7px] gap-[1.5px] overflow-hidden rounded-full bg-default-100"
+              aria-hidden
+            >
+              {wins > 0 && <span className="bg-success" style={{ flexGrow: wins, flexBasis: 0 }} />}
+              {losses > 0 && (
+                <span className="bg-danger" style={{ flexGrow: losses, flexBasis: 0 }} />
+              )}
+              {draws > 0 && (
+                <span className="bg-default-300" style={{ flexGrow: draws, flexBasis: 0 }} />
+              )}
+            </div>
           </div>
 
           {/* 勝敗の意味づけ */}
           <div
             className={`flex items-center gap-3 rounded-2xl p-3.5 ${
-              victory ? "bg-success/12" : "bg-warning/12"
+              good ? "bg-success/12" : "bg-warning/12"
             }`}
           >
             <span
               className={`grid place-items-center w-9 h-9 rounded-xl text-xl shrink-0 ${
-                victory ? "bg-success/20" : "bg-warning/25"
+                good ? "bg-success/20" : "bg-warning/25"
               }`}
             >
               {verdictIcon}
             </span>
             <span
               className={`text-[0.84375rem] font-bold leading-snug whitespace-pre-line ${
-                victory ? "text-success-600" : "text-warning-700"
+                good ? "text-success-600" : "text-warning-700"
               }`}
             >
               {verdictMsg}
@@ -264,12 +208,10 @@ export default function EnvironmentReturnModal({
 
           {/* 次への一言 */}
           <p className="text-[0.71875rem] leading-relaxed text-default-500 text-center px-1">
-            記録を続けることで、対戦相手のデッキとの
+            記録を続けるほど、この相手との
             <br />
-            <span className="font-bold text-default-700">
-              「あなたのデッキとの間の勝率」
-            </span>
-            が見え始めます。
+            <span className="font-bold text-default-700">本当の相性</span>
+            がはっきり見えてきます。
           </p>
 
           {/* CTA */}

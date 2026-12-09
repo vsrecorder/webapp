@@ -13,7 +13,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   signInWithPopup: vi.fn(),
   getAdditionalUserInfo: vi.fn(),
-  deleteUser: vi.fn(),
   signIn: vi.fn(),
   sendGAEvent: vi.fn(),
   navigateFullPage: vi.fn(),
@@ -23,7 +22,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock("firebase/auth", () => ({
   signInWithPopup: mocks.signInWithPopup,
   getAdditionalUserInfo: mocks.getAdditionalUserInfo,
-  deleteUser: mocks.deleteUser,
 }));
 vi.mock("next-auth/react", () => ({ signIn: mocks.signIn }));
 vi.mock("@next/third-parties/google", () => ({ sendGAEvent: mocks.sendGAEvent }));

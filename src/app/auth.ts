@@ -14,6 +14,7 @@ import { MAX_USER_NAME_LENGTH, exceedsTextLength } from "@app/utils/textLength";
 import { upstreamOrigin } from "@app/utils/upstream";
 import { isProductionUpstreamFromNonProduction } from "@app/utils/productionWriteGuard";
 import { createUserCheckThrottle } from "@app/utils/userCheckThrottle";
+import { checkUserExistence } from "@app/utils/userExistence";
 import { signUpstreamToken } from "@app/utils/upstreamToken";
 
 // バックエンド(core-apiserver)に疎通できない場合に投げるエラー。
@@ -151,72 +152,6 @@ type UserType = {
   name: string;
   image_url: string;
 };
-
-// DBにユーザが存在するかの再確認結果。
-//   exists  … 存在する
-//   absent  … 存在しないことが確認できた
-//   unknown … 疎通できないなどで判断できなかった
-type UserExistence = "exists" | "absent" | "unknown";
-
-// Firebaseのユーザを削除してよいかを判断するため、DBの状態をもう一度確認する。
-//
-// 登録POSTが成功した直後に接続が切れた場合など、実際にはDBに登録できているのに
-// エラー経路へ到達することがある。それを確認せずに削除すると
-// 「DBには居るのにログインできない」という、より復旧が難しい状態を作ってしまう。
-//
-// 不可逆な削除の判断材料になるため、absent(不在の確定)は全ての確認が
-// core-apiserver由来のJSON形式の404だった場合に限る。
-// 疎通失敗や404以外の応答も1回で諦めず、途中で200が確認できればexistsとする。
-// バックエンドの再起動などの一時的な断で即unknownに倒すと、
-// 「実は登録に成功していた」ケースを救済(exists判定でサインイン継続)できないため、
-// できる限りexists/absentまで確定させてからunknownに落とす。
-async function checkUserExistence(uid: string): Promise<UserExistence> {
-  // 全attemptがJSON形式の404だったときだけtrueのまま残り、absentが確定する
-  let sawOnlyBackendNotFound = true;
-
-  for (let attempt = 1; attempt <= NOT_FOUND_RETRY_COUNT; attempt++) {
-    let ret: Response | undefined;
-
-    try {
-      ret = await fetch(upstreamOrigin() + `/api/v1beta/users/` + uid, {
-        method: "GET",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        signal: AbortSignal.timeout(USER_CHECK_TIMEOUT_MS),
-      });
-    } catch (error) {
-      console.error(
-        `Failed to re-check user existence (attempt ${attempt}/${NOT_FOUND_RETRY_COUNT}):`,
-        uid,
-        error,
-      );
-      sawOnlyBackendNotFound = false;
-    }
-
-    if (ret) {
-      if (ret.status === 200) {
-        return "exists";
-      }
-
-      // プロキシ層の障害時などにバックエンドを経由しない404(HTMLのエラーページ等)が
-      // 返ることがあるため、core-apiserverが返すJSON形式の404であることも確認する。
-      const isBackendNotFound =
-        ret.status === 404 &&
-        (ret.headers.get("content-type") ?? "").includes("application/json");
-
-      if (!isBackendNotFound) {
-        sawOnlyBackendNotFound = false;
-      }
-    }
-
-    if (attempt < NOT_FOUND_RETRY_COUNT) {
-      await sleep(NOT_FOUND_RETRY_INTERVAL_MS);
-    }
-  }
-
-  return sawOnlyBackendNotFound ? "absent" : "unknown";
-}
 
 // core-apiserverへの疎通確認用fetch。
 // 接続自体に失敗した場合（サーバー未起動など）はBackendUnavailableErrorに変換する。

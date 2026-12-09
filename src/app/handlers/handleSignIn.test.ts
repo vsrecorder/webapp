@@ -16,7 +16,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   signInWithPopup: vi.fn(),
   getAdditionalUserInfo: vi.fn(),
-  deleteUser: vi.fn(),
   signIn: vi.fn(),
   sendGAEvent: vi.fn(),
   watchPopupClosed: vi.fn(),
@@ -28,7 +27,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock("firebase/auth", () => ({
   signInWithPopup: mocks.signInWithPopup,
   getAdditionalUserInfo: mocks.getAdditionalUserInfo,
-  deleteUser: mocks.deleteUser,
 }));
 vi.mock("next-auth/react", () => ({ signIn: mocks.signIn }));
 vi.mock("@next/third-parties/google", () => ({ sendGAEvent: mocks.sendGAEvent }));
@@ -301,5 +299,141 @@ describe("handleSignIn: ポップアップの閉じ検知", () => {
     expect(mocks.signIn).not.toHaveBeenCalled();
     expect(mocks.navigateFullPage).not.toHaveBeenCalled();
     expect(mocks.reloadPage).not.toHaveBeenCalled();
+  });
+});
+
+describe("handleSignIn: ログインに失敗したときの取り消し", () => {
+  // 取り消しの要求(api/signin_rollback)を受け取る。応答は待たれないので、すぐには返さない
+  const rollbackFetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
+    () => new Promise<Response>(() => {}),
+  );
+  const realFetch = window.fetch;
+
+  beforeEach(() => {
+    window.fetch = rollbackFetch as unknown as typeof window.fetch;
+    mocks.getAdditionalUserInfo.mockReturnValue({ isNewUser: true, providerId: "google.com" });
+  });
+
+  afterEach(() => {
+    window.fetch = realFetch;
+  });
+
+  const rollbackRequests = () =>
+    rollbackFetch.mock.calls.filter(([url]) => url === "/api/signin_rollback");
+
+  it("NextAuth へ渡す前に失敗したら、keepalive で 1 回だけ取り消しを頼み、失敗の理由を載せる", async () => {
+    const credential = credentialOf("u1");
+    // 強制更新(getIdToken(true))の通信が失敗した。取り消しには手元のトークンを使う
+    vi.mocked(credential.user.getIdToken).mockImplementation(async (forceRefresh?: boolean) => {
+      if (forceRefresh) {
+        throw new FirebaseError("auth/network-request-failed", "network");
+      }
+      return "cached-token-u1";
+    });
+    mocks.signInWithPopup.mockResolvedValue(credential);
+    const setErrorStatus = vi.fn();
+
+    await handleSignIn(provider, "/records", vi.fn(), setErrorStatus);
+
+    expect(setErrorStatus).toHaveBeenLastCalledWith("failed");
+    expect(mocks.signIn).not.toHaveBeenCalled();
+
+    const requests = rollbackRequests();
+    expect(requests).toHaveLength(1);
+    const init = requests[0][1]!;
+    expect(init.method).toBe("POST");
+    // ページを開き直されても要求が途切れないように
+    expect(init.keepalive).toBe(true);
+    expect(JSON.parse(init.body as string)).toEqual({
+      idToken: "cached-token-u1",
+      reason: "exception:FirebaseError:auth/network-request-failed",
+    });
+  });
+
+  it("登録に失敗してエラー画面へ移るときは、取り消しを頼んでから遷移し、応答は待たない", async () => {
+    mocks.signInWithPopup.mockResolvedValue(credentialOf("u1"));
+    mocks.signIn.mockResolvedValue({
+      ok: false,
+      error: "CredentialsSignin",
+      code: "registration_failed",
+    });
+
+    // 応答が返らなくても終わる(待っていない)
+    await handleSignIn(provider, "/records", vi.fn(), vi.fn());
+
+    const requests = rollbackRequests();
+    expect(requests).toHaveLength(1);
+    expect(JSON.parse(requests[0][1]!.body as string).reason).toBe("signin:registration_failed");
+    expect(mocks.navigateFullPage).toHaveBeenCalledWith("/auth/error?code=registration_failed");
+    expect(rollbackFetch.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.navigateFullPage.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("その他の失敗では、code と error を理由に載せる", async () => {
+    mocks.signInWithPopup.mockResolvedValue(credentialOf("u1"));
+    mocks.signIn.mockResolvedValue({ ok: false, error: "Configuration", code: undefined });
+
+    await handleSignIn(provider, "/records", vi.fn(), vi.fn());
+
+    expect(JSON.parse(rollbackRequests()[0][1]!.body as string).reason).toBe(
+      "signin:none/Configuration",
+    );
+  });
+
+  it("既存ユーザのログイン失敗では取り消しを頼まない(退会済みアカウントを含む)", async () => {
+    mocks.getAdditionalUserInfo.mockReturnValue({ isNewUser: false, providerId: "google.com" });
+    mocks.signInWithPopup.mockResolvedValue(credentialOf("u1"));
+    mocks.signIn.mockResolvedValue({ ok: false, error: "CredentialsSignin", code: "withdrawn" });
+
+    await handleSignIn(provider, "/records", vi.fn(), vi.fn());
+
+    expect(rollbackRequests()).toHaveLength(0);
+    expect(mocks.navigateFullPage).toHaveBeenCalledWith("/?notice=withdrawn");
+  });
+
+  it("ログインに成功したら取り消しを頼まない", async () => {
+    mocks.signInWithPopup.mockResolvedValue(credentialOf("u1"));
+
+    await handleSignIn(provider, "/records", vi.fn(), vi.fn());
+
+    expect(rollbackRequests()).toHaveLength(0);
+  });
+
+  it("要求を送れなくても、ログインの失敗表示はそのまま(記録だけ残す)", async () => {
+    rollbackFetch.mockImplementationOnce(() => Promise.reject(new TypeError("Load failed")));
+    mocks.signInWithPopup.mockResolvedValue(credentialOf("u1"));
+    mocks.signIn.mockResolvedValue({ ok: false, error: "Configuration", code: undefined });
+    const setErrorStatus = vi.fn();
+
+    await handleSignIn(provider, "/records", vi.fn(), setErrorStatus);
+    await flush();
+
+    expect(setErrorStatus).toHaveBeenLastCalledWith("failed");
+    expect(console.error).toHaveBeenCalledWith(
+      "Failed to request firebase user rollback:",
+      expect.any(TypeError),
+    );
+  });
+
+  it("5 分の打ち切りのあとに届いた新規ユーザの結果は、理由をつけて取り消しを頼む", async () => {
+    vi.useFakeTimers();
+    const popupSignIn = deferred<UserCredential>();
+    mocks.signInWithPopup.mockReturnValue(popupSignIn.promise);
+
+    const done = handleSignIn(provider, "/records", vi.fn(), vi.fn());
+    await vi.advanceTimersByTimeAsync(300_000);
+    await done;
+
+    popupSignIn.resolve(credentialOf("u2"));
+    await vi.advanceTimersByTimeAsync(0);
+
+    const requests = rollbackRequests();
+    expect(requests).toHaveLength(1);
+    expect(JSON.parse(requests[0][1]!.body as string)).toEqual({
+      idToken: "token-u2",
+      reason: "late_after_timeout",
+    });
+    expect(mocks.signIn).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,6 @@
 import { signIn } from "next-auth/react";
 import { FirebaseError } from "firebase/app";
-import { deleteUser, getAdditionalUserInfo, signInWithPopup } from "firebase/auth";
+import { getAdditionalUserInfo, signInWithPopup } from "firebase/auth";
 import type { AuthProvider, UserCredential } from "firebase/auth";
 import { sendGAEvent } from "@next/third-parties/google";
 
@@ -51,84 +51,59 @@ class SignInAbandonedError extends Error {
   }
 }
 
-// ロールバック前のDB登録確認1回あたりのタイムアウト（ミリ秒）。
-// エラー画面へ遷移する経路ではこの確認の完了を待ってから遷移するため、
-// 応答が遅い場合は打ち切って「確認できなかった＝削除しない」側に倒す。
-const ROLLBACK_CHECK_TIMEOUT_MS = 5000;
-
-// ロールバック前にDBの登録状態を確認する回数と間隔。
-// クライアントのfetchが失敗しても、リクエストを受け取ったサーバ側では
-// 登録処理が続いていることがあり、1回の404だけで削除を確定すると
-// INSERTコミット前の一瞬を「不在」と誤認しうる。そのため1回では確定させず、
-// 間隔を空けて複数回確認する(サーバ側 auth.ts の checkUserExistence と同じ考え方)。
-const ROLLBACK_CHECK_COUNT = 3;
-const ROLLBACK_CHECK_INTERVAL_MS = 1000;
-
-const sleep = (ms: number): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, ms));
-
-// DBにユーザが登録されていないことを確認できたときだけtrueを返す。
-// 不在の確定は、全確認がcore-apiserver由来のJSON形式の404だった場合に限る。
-// content-typeまで確認するのは、プロキシ層の障害時などはバックエンドを経由しない
-// HTMLの404が返ることがあり、それを不在と誤認しないため
-// (BFF側でも502に区別しているが、BFF自体に届かない404にも備えて二重に確認する)。
-// 疎通できない場合や404以外の応答は、その時点でfalse(不在を確認できず)に倒す。
-const isConfirmedAbsentInDb = async (uid: string): Promise<boolean> => {
-  for (let attempt = 1; attempt <= ROLLBACK_CHECK_COUNT; attempt++) {
-    let res: Response;
-
-    try {
-      res = await fetch(`/api/users/${encodeURIComponent(uid)}`, {
-        cache: "no-store",
-        signal: AbortSignal.timeout(ROLLBACK_CHECK_TIMEOUT_MS),
-      });
-    } catch (error) {
-      console.error("Failed to check user existence before rollback:", error);
-      return false;
-    }
-
-    const isBackendNotFound =
-      res.status === 404 &&
-      (res.headers.get("content-type") ?? "").includes("application/json");
-
-    if (!isBackendNotFound) {
-      return false;
-    }
-
-    if (attempt < ROLLBACK_CHECK_COUNT) {
-      await sleep(ROLLBACK_CHECK_INTERVAL_MS);
-    }
+// ログインに失敗したときの理由を、取り消しの要求に載せてサーバのログへ残すための文字列にする。
+// 失敗の原因はブラウザの中でしか分からないので、ここで拾わないと後から追えない。
+// エラーの中身(メールアドレスなどが入り得る customData)は送らず、種類と短い説明だけにする
+const describeError = (error: unknown): string => {
+  if (error instanceof FirebaseError) {
+    return `FirebaseError:${error.code}`;
   }
 
-  return true;
+  if (error instanceof Error) {
+    return `${error.name}:${error.message}`.slice(0, 120);
+  }
+
+  return typeof error;
 };
 
 // Firebase の認証ユーザは signInWithPopup が成功した時点で作成される。
 // そこから NextAuth へのサインイン（＝DBへのユーザ登録）まで辿り着けなかった場合、
 // 何もしないと「Firebaseにだけアカウントが存在する」状態で取り残されてしまう。
-// このサインインで新規作成され、かつDBに未登録であることを確認できたユーザに限り、
-// 削除してサインイン前の状態に戻す。
+// このサインインで新規作成されたユーザに限り、サーバ(api/signin_rollback)に取り消しを頼む。
 //
-// DBの確認を挟むのは、サーバ側でDB登録まで成功したのに応答だけが届かなかった場合
-// （回線断など）に、確認せず削除すると「DBには居るのにログインできないユーザ」を
-// 作ってしまうため。確認できない場合は削除しない側に倒す。削除を見送った認証ユーザは
-// 次回サインイン時のDB登録で回収されるか、cmd/check-firebase-users で検出できる。
-const rollbackNewFirebaseUser = async (credential: UserCredential) => {
+// 以前はここで DB の不在を 1 秒おきに 3 回確かめてから deleteUser していたが、
+// 2 秒あまりの処理が途中でページを開き直されたり、iOS が裏のタブの処理を止めたりすると
+// 切れて消し残した(2026-12-09 に本番で発生)。そこで要求を keepalive 付きで 1 回送るだけにし、
+// DB の確認と削除はサーバに任せる。keepalive の要求はページを離れても届く。
+//
+// 応答は待たない。要求を送り出した時点で戻るので、呼び出し側はすぐ画面を遷移してよい。
+// 取り消せなかった認証ユーザは、次回サインイン時のDB登録で回収されるか、
+// core-apiserver の cmd/check-firebase-users で検出できる。
+const rollbackNewFirebaseUser = async (credential: UserCredential, reason: string) => {
   if (!getAdditionalUserInfo(credential)?.isNewUser) {
     return;
   }
 
-  if (!(await isConfirmedAbsentInDb(credential.user.uid))) {
-    console.warn("Skipped firebase user rollback because DB registration may have succeeded");
+  let idToken: string;
+  try {
+    // 強制更新はしない。ログインで受け取ったばかりのトークンが手元にあり、通信せずに取れる。
+    // getIdToken(true) の通信の失敗がログイン失敗の原因であることもあるため
+    idToken = await credential.user.getIdToken();
+  } catch (error) {
+    console.error("Failed to get ID token for firebase user rollback:", error);
     return;
   }
 
-  try {
-    await deleteUser(credential.user);
-  } catch (error) {
-    // 消し残した場合はサーバ側の登録処理か cmd/check-firebase-users での回収に委ねる
-    console.error("Failed to roll back firebase user:", error);
-  }
+  fetch("/api/signin_rollback", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ idToken, reason }),
+    cache: "no-store",
+    keepalive: true,
+  }).catch((error: unknown) => {
+    // 消し残した場合は次回サインイン時のDB登録か cmd/check-firebase-users での回収に委ねる
+    console.error("Failed to request firebase user rollback:", error);
+  });
 };
 
 // Firebase 側のサインイン状態を解除する。
@@ -310,12 +285,11 @@ const completeSignIn = async (
     // このサインインで作られた認証ユーザがDB未登録のまま取り残されている可能性がある。
     // サーバ側でも削除しているが、ID トークンの検証に失敗した場合など、
     // サーバ側があえて削除しない経路もあるためここでも取り消す。
-    // 削除の要否は rollbackNewFirebaseUser 内でDBの登録状態を確認してから判断する。
+    // 削除の要否はサーバ(api/signin_rollback)がDBの登録状態を確認してから判断する。
     // 既存ユーザ(isNewUser === false)は対象外なので、退会済みアカウントには影響しない。
     //
-    // ページ遷移する経路では、遷移によってロールバック中のfetchが中断されないよう
-    // 完了を待ってから遷移する。同一画面でエラー表示する経路では、
-    // 表示がロールバック(DB確認で数秒かかる)待ちにならないよう先に表示する。
+    // 取り消しの要求は keepalive 付きで送り出すだけで応答を待たないので、
+    // 送った直後に遷移しても要求は途切れない。
     // 遷移はいずれもフルロード(utils/fullPageNavigation)。直前に Firebase のサインイン状態を
     // 触っており、サーバ側のセッション Cookie を読み直させる必要があるため。
 
@@ -323,34 +297,36 @@ const completeSignIn = async (
       // 退会済みのアカウント。認証ユーザはサーバ側で削除済みなので、
       // ブラウザに残っているサインイン状態も消してからトップページへ戻す。
       // (既存アカウントのためロールバックは実質no-op)
-      await rollbackNewFirebaseUser(credential);
+      await rollbackNewFirebaseUser(credential, "signin:withdrawn");
       await signOutFromFirebase();
       navigateFullPage("/?notice=withdrawn");
       return result;
     }
 
     if (result.code === "backend_unavailable" || result.code === "registration_failed") {
-      await rollbackNewFirebaseUser(credential);
+      await rollbackNewFirebaseUser(credential, `signin:${result.code}`);
       navigateFullPage(`/auth/error?code=${result.code}`);
       return result;
     }
 
     setErrorStatus?.("failed");
-    await rollbackNewFirebaseUser(credential);
+    await rollbackNewFirebaseUser(
+      credential,
+      `signin:${result.code ?? "none"}/${result.error ?? "none"}`,
+    );
 
     return result;
   } catch (error) {
     setIsLoading(false);
     console.error(error);
 
-    // エラー表示がロールバック(DB確認で数秒かかる)待ちにならないよう先に表示する
     setErrorStatus?.("failed");
 
     // Firebase の認証だけ成功して NextAuth へ渡せなかった場合（回線断など）は、
     // DB未登録のアカウントが残らないよう Firebase 側を取り消す。
     // ただし回線断の場合、サーバ側ではDB登録まで成功していて応答だけが
-    // 届かなかった可能性もある。その見極めも rollbackNewFirebaseUser に委ねる。
-    await rollbackNewFirebaseUser(credential);
+    // 届かなかった可能性もある。その見極めはサーバ(api/signin_rollback)に委ねる。
+    await rollbackNewFirebaseUser(credential, `exception:${describeError(error)}`);
   }
 };
 
@@ -380,7 +356,7 @@ export const handleSignIn = async (
       } else {
         // タイムアウト(5 分)の後に届いた結果。利用者はもう別のことをしているので受け取らず、
         // Firebase にだけアカウントが残らないよう取り消す
-        void rollbackNewFirebaseUser(lateCredential);
+        void rollbackNewFirebaseUser(lateCredential, "late_after_timeout");
       }
     });
   } catch (error) {

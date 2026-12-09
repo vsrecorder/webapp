@@ -41,12 +41,7 @@ import { MatchCreateRequestType, MatchCreateResponseType } from "@app/types/matc
 import { GameRequestType } from "@app/types/game";
 import { PokemonSpriteType, MatchPokemonSpriteType } from "@app/types/pokemon_sprite";
 import { triggerNotificationsRefresh } from "@app/utils/notificationEvents";
-import {
-  fetchOpponentEnv,
-  isEnvReturnTargetDate,
-  DeckEnvPosition,
-  FirstSpriteEnvPosition,
-} from "@app/utils/deckEnv";
+import { fetchOpponentMatchup, OpponentMatchup } from "@app/utils/deckMatchup";
 
 import { useModalDragToClose } from "@app/hooks/useModalDragToClose";
 import {
@@ -181,14 +176,14 @@ export default function CreateMatchModal({
   // 連打対策の最終防衛線。state の再レンダーを待たずに同期的に多重実行を弾く
   const submittingRef = useRef(false);
 
-  // 施策E-1: 対戦追加の完了後に、相手が先週ランキングに載っていれば環境リターンを重ねて出す。
+  // 施策E-1: 対戦追加の完了後に、現在の対戦環境での使用デッキ対この相手の勝率を重ねて出す。
   const [returnOpen, setReturnOpen] = useState(false);
   const [returnData, setReturnData] = useState<{
     opponentName: string;
     opponentSprites: MatchPokemonSpriteType[];
-    position: DeckEnvPosition | null; // null = 先週の環境ランキング外
-    firstSprite: FirstSpriteEnvPosition | null; // 1体目でまとめたときの立ち位置
+    matchup: OpponentMatchup; // 今の1戦を含む通算
     victory: boolean;
+    draw: boolean;
   } | null>(null);
 
   // フッター下部の余白をOS別に切り替えるための判定。
@@ -477,33 +472,36 @@ export default function CreateMatchModal({
       // 相手デッキ候補を取り直しておく(自身の履歴は上流でキャッシュしていないので即座に反映される)。
       mutateCandidates();
 
-      // 施策E-1: 相手が先週ランキングに載っていれば環境リターンを出す。
+      // 施策E-1: 現在の対戦環境で、使用デッキがこの相手デッキに何勝何敗かを返す。
       // 出すときはフォームを閉じずにリセットして背後に残し(「続けて追加」でそのまま入力可)、
       // その上にリターンのシートを重ねる。シートが「追加しました」を伝えるため成功トーストは出さない。
-      // ただし、記録が集計対象外(ignore_stats_flg)=戦績集計に含めない設定のときは環境リターンを出さない。
-      // 今週より前の対戦を遡って記録したときも出さない(リターンの根拠は「先週の環境」なので、
-      // 過去の対戦に今の環境データを当てると事実と食い違う)。
+      // 記録が集計対象外(ignore_stats_flg)のときは出さない(集計に今の1戦が入らないため)。
+      // 使用デッキ・相手のスプライトが無いとき、記録が現在の対戦環境に入っていない(遡り記録)ときも
+      // 出さない(fetchOpponentMatchup が null を返す)。
       const includeInStats = !record?.ignore_stats_flg;
-      const isThisWeekRecord = isEnvReturnTargetDate(
-        record?.event_date,
-        record?.created_at,
-      );
       // 環境リターンは添えもの。用意できなければ、出さずにいつもの完了へ進む
-      let envRet: Awaited<ReturnType<typeof fetchOpponentEnv>> = null;
-      if (includeInStats && isThisWeekRecord) {
+      let matchup: OpponentMatchup | null = null;
+      if (includeInStats && record) {
         try {
-          envRet = await fetchOpponentEnv(pokemon_sprites);
+          matchup = await fetchOpponentMatchup({
+            userId: record.user_id,
+            deckId: record.deck_id,
+            regulationId: record.regulation_id,
+            eventDate: record.event_date,
+            createdAt: record.created_at,
+            sprites: pokemon_sprites,
+          });
         } catch (error) {
           console.error(error);
         }
       }
-      if (envRet && envRet.hasEnvData) {
+      if (matchup) {
         setReturnData({
           opponentName: opponentsDeckInfo,
           opponentSprites: pokemon_sprites,
-          position: envRet.position,
-          firstSprite: envRet.firstSprite,
+          matchup,
           victory: victoryFlg,
+          draw: drawFlg,
         });
         setReturnOpen(true);
         resetForm();
@@ -863,7 +861,7 @@ export default function CreateMatchModal({
         initialActiveSlot={activePokemonSpriteSlot}
       />
 
-      {/* 施策E-1: 対戦追加の完了後に、相手が先週ランキングに載っていれば環境リターンを重ねて出す。
+      {/* 施策E-1: 対戦追加の完了後に、現在の対戦環境での使用デッキ対この相手の勝率を重ねて出す。
           「続けて対戦結果を追加する」はシートを閉じるだけ(背後のリセット済みフォームで続けて入力)、
           「閉じる」はフォームごと閉じる。 */}
       {returnData && (
@@ -872,9 +870,9 @@ export default function CreateMatchModal({
           savedLabel="対戦結果を追加しました"
           opponentName={returnData.opponentName}
           opponentSprites={returnData.opponentSprites}
-          position={returnData.position}
-          firstSprite={returnData.firstSprite}
+          matchup={returnData.matchup}
           victory={returnData.victory}
+          draw={returnData.draw}
           primaryCta={{
             label: "続けて対戦結果を追加する",
             onPress: () => setReturnOpen(false),

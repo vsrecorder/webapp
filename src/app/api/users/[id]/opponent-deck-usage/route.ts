@@ -35,6 +35,8 @@ export async function GET(
     const deckId = searchParams.get("deck_id") ?? "";
     // 不戦勝・不戦敗を集計から外すかどうか(未指定なら上流の既定＝含める)
     const excludeDefaultMatches = searchParams.get("exclude_default_matches") ?? "";
+    // 対戦ごとの勝敗(match_results)を含めるか(連勝の数え上げに使う)
+    const withMatchResults = searchParams.get("with_match_results") ?? "";
 
     const queryParams = new URLSearchParams();
     if (week) queryParams.set("week", week);
@@ -47,6 +49,7 @@ export async function GET(
     if (deckId) queryParams.set("deck_id", deckId);
     if (excludeDefaultMatches)
       queryParams.set("exclude_default_matches", excludeDefaultMatches);
+    if (withMatchResults) queryParams.set("with_match_results", withMatchResults);
 
     const stat = await fetchUpstream<OpponentDeckUsageStatType>(
       upstreamUrl`/api/v1beta/users/${id}/opponent_deck_usage?${queryParams}`,

@@ -63,13 +63,35 @@ type RowProps = {
   onRevoke: (token: ApiTokenType) => void;
 };
 
+type TokenFactProps = {
+  label: string;
+  // 値の文字の色など(既定は濃い灰色)
+  valueClassName?: string;
+  children: React.ReactNode;
+};
+
+// キーの情報の1項目。ラベルを上に小さく、値を下に置く(1行に並べると、どの日付が何か分かりにくい)
+function TokenFact({ label, valueClassName = "text-default-700", children }: TokenFactProps) {
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <dt className="text-[0.625rem] leading-none text-default-400">{label}</dt>
+      <dd className={`truncate text-xs font-medium leading-snug ${valueClassName}`}>{children}</dd>
+    </div>
+  );
+}
+
+/*
+ * 一覧の1本。上の段に名前と無効化のボタン、下の段に作成日・有効期限・最終利用・キーの末尾を
+ * 2列で並べる。スマホの幅で日付を「・」でつなぐと折り返して、どれが何の日付か読み取れなかった
+ * (2026-12-11、運営者の指摘)。
+ */
 function ApiTokenRow({ token, onRevoke }: RowProps) {
   return (
-    <li className="flex items-center gap-2 rounded-xl bg-default-100 px-3 py-2">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <div className="flex items-center gap-1.5">
+    <li className="flex flex-col gap-2.5 rounded-xl bg-default-100 px-3 py-2.5">
+      <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <span
-            className={`min-w-0 truncate text-xs font-bold ${
+            className={`min-w-0 truncate text-sm font-bold ${
               token.expired ? "text-default-400" : "text-default-700"
             }`}
           >
@@ -81,23 +103,35 @@ function ApiTokenRow({ token, onRevoke }: RowProps) {
             </span>
           )}
         </div>
-        <span className="text-[0.6875rem] leading-snug text-default-500">
-          <span className="font-mono">…{token.token_hint}</span>
-          {" ・ "}
-          {formatJSTDateNumeric(token.expires_at)} まで
-          {" ・ "}
-          {token.last_used_at ? `最終利用 ${formatJSTDateNumeric(token.last_used_at)}` : "未使用"}
-        </span>
+        <Button
+          size="sm"
+          variant="light"
+          color="danger"
+          className="-my-1 -mr-2 shrink-0 font-bold"
+          onPress={() => onRevoke(token)}
+        >
+          {token.expired ? "消す" : "無効にする"}
+        </Button>
       </div>
-      <Button
-        size="sm"
-        variant="light"
-        color="danger"
-        className="shrink-0 font-bold"
-        onPress={() => onRevoke(token)}
-      >
-        {token.expired ? "消す" : "無効にする"}
-      </Button>
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
+        <TokenFact label="作成日">{formatJSTDateNumeric(token.created_at)}</TokenFact>
+        <TokenFact
+          label="有効期限"
+          valueClassName={token.expired ? "text-danger-600" : "text-default-700"}
+        >
+          {formatJSTDateNumeric(token.expires_at)}
+        </TokenFact>
+        <TokenFact
+          label="最終利用"
+          valueClassName={token.last_used_at ? "text-default-700" : "text-default-400"}
+        >
+          {token.last_used_at ? formatJSTDateNumeric(token.last_used_at) : "未使用"}
+        </TokenFact>
+        {/* 手元のキーと見比べて、どれかを見分けるためのもの */}
+        <TokenFact label="キーの末尾">
+          <span className="font-mono">…{token.token_hint}</span>
+        </TokenFact>
+      </dl>
     </li>
   );
 }

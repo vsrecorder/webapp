@@ -1,0 +1,104 @@
+import { describe, expect, it } from "vitest";
+
+import { ApiTokenType } from "@app/types/api_token";
+import {
+  API_TOKEN_DEFAULT_LIFETIME_DAYS,
+  API_TOKEN_LIFETIMES,
+  API_TOKEN_NAME_MAX_LENGTH,
+  apiTokenCreateErrorMessage,
+  isApiTokenLifetimeDays,
+  isValidApiTokenName,
+  mcpEndpointUrl,
+  usableApiTokenCount,
+} from "@app/utils/apiToken";
+
+const token = (overrides: Partial<ApiTokenType> = {}): ApiTokenType => ({
+  id: "01KZNTTDTF88D814T7GQHGYNTX",
+  name: "Muse",
+  token_hint: "Ab3d",
+  created_at: "2026-12-11T12:00:00+09:00",
+  expires_at: "2027-03-11T12:00:00+09:00",
+  expired: false,
+  last_used_at: null,
+  ...overrides,
+});
+
+describe("有効期限の選択肢", () => {
+  it("運営者が決めた 30日・90日・1年 で、既定は 90日", () => {
+    expect(API_TOKEN_LIFETIMES.map((lifetime) => lifetime.days)).toEqual([30, 90, 365]);
+    expect(API_TOKEN_DEFAULT_LIFETIME_DAYS).toBe(90);
+  });
+
+  it("選べる日数だけを通す", () => {
+    expect(isApiTokenLifetimeDays(30)).toBe(true);
+    expect(isApiTokenLifetimeDays(365)).toBe(true);
+    expect(isApiTokenLifetimeDays(0)).toBe(false);
+    expect(isApiTokenLifetimeDays(60)).toBe(false);
+    expect(isApiTokenLifetimeDays("90")).toBe(false);
+  });
+});
+
+describe("isValidApiTokenName", () => {
+  it("空・空白だけは通さない", () => {
+    expect(isValidApiTokenName("")).toBe(false);
+    expect(isValidApiTokenName("  　 ")).toBe(false);
+  });
+
+  it("前後の空白を除いた長さで、上限ちょうどまで通す", () => {
+    expect(isValidApiTokenName("あ".repeat(API_TOKEN_NAME_MAX_LENGTH))).toBe(true);
+    expect(isValidApiTokenName(` ${"a".repeat(API_TOKEN_NAME_MAX_LENGTH)} `)).toBe(true);
+    expect(isValidApiTokenName("a".repeat(API_TOKEN_NAME_MAX_LENGTH + 1))).toBe(false);
+  });
+
+  it("絵文字は上流と同じく1文字と数える", () => {
+    // UTF-16 では1つが2単位。単位で数えると 32 個で 64 になり通らなくなる
+    expect(isValidApiTokenName("🤖".repeat(API_TOKEN_NAME_MAX_LENGTH))).toBe(true);
+    expect(isValidApiTokenName("🤖".repeat(API_TOKEN_NAME_MAX_LENGTH + 1))).toBe(false);
+  });
+
+  it("改行などの制御文字は通さない", () => {
+    expect(isValidApiTokenName("Muse\n家用")).toBe(false);
+    expect(isValidApiTokenName("Muse\t")).toBe(true); // 末尾のタブは前後の空白として除かれる
+    expect(isValidApiTokenName("Mu\tse")).toBe(false);
+  });
+});
+
+describe("usableApiTokenCount", () => {
+  it("期限切れは数えない", () => {
+    expect(usableApiTokenCount([])).toBe(0);
+    expect(
+      usableApiTokenCount([token(), token({ id: "b", expired: true }), token({ id: "c" })]),
+    ).toBe(2);
+  });
+});
+
+describe("apiTokenCreateErrorMessage", () => {
+  it("上限に達しているときは、上限の本数と次にすることを伝える", () => {
+    const message = apiTokenCreateErrorMessage(409, { limit: 5 });
+    expect(message).toContain("5本まで");
+    expect(message).toContain("無効にして");
+  });
+
+  it("回数の制限は待つよう伝える", () => {
+    expect(apiTokenCreateErrorMessage(429, { limit: 5 })).toContain("1時間ほど待って");
+  });
+
+  it("運用者が止めている 503 は停止中と伝える", () => {
+    expect(apiTokenCreateErrorMessage(503, { limit: 5 })).toContain("一時的に停止");
+  });
+
+  it("上流に届かなかった 503(アップデート中)は、ここでは文を決めない", () => {
+    expect(apiTokenCreateErrorMessage(503, { limit: 5, unavailable: true })).toBeNull();
+  });
+
+  it("それ以外は呼び出し側の汎用の文に任せる", () => {
+    expect(apiTokenCreateErrorMessage(401, { limit: 5 })).toBeNull();
+    expect(apiTokenCreateErrorMessage(500, { limit: 5 })).toBeNull();
+  });
+});
+
+describe("mcpEndpointUrl", () => {
+  it("公開ドメインの MCP エンドポイントを返す", () => {
+    expect(mcpEndpointUrl("vsrecorder.mobi")).toBe("https://vsrecorder.mobi/api/v1beta/mcp");
+  });
+});

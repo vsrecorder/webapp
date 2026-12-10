@@ -1,0 +1,639 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import ApiTokenCard from "@app/components/organisms/User/ApiTokenCard";
+
+import { ApiTokenGetResponseType, ApiTokenType } from "@app/types/api_token";
+
+// 完了・失敗の通知(addToast)だけを差し替える。他の HeroUI の部品は本物を使う
+const addToast = vi.hoisted(() =>
+  vi.fn<(props: { title?: unknown; description?: unknown }) => string>(() => "toast-1"),
+);
+vi.mock("@heroui/react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@heroui/react")>()),
+  addToast,
+}));
+const toasts = () => addToast.mock.calls.map(([props]) => props);
+
+const sendGAEvent = vi.hoisted(() => vi.fn());
+vi.mock("@next/third-parties/google", () => ({ sendGAEvent }));
+
+// ルータキャッシュの描画結果を新しくする router.refresh() が呼ばれたかだけを見る
+const routerRefresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: routerRefresh }) }));
+
+const MCP_URL = "https://vsrecorder.test/api/v1beta/mcp";
+const PLAINTEXT = "vsr_pat_" + "k".repeat(39) + "Ab3d";
+
+const token = (overrides: Partial<ApiTokenType> = {}): ApiTokenType => ({
+  id: "01KZNTTDTF88D814T7GQHGYNTX",
+  name: "Muse",
+  token_hint: "Ab3d",
+  created_at: "2026-12-11T12:00:00+09:00",
+  expires_at: "2027-03-11T12:00:00+09:00",
+  expired: false,
+  last_used_at: null,
+  ...overrides,
+});
+
+const list = (overrides: Partial<ApiTokenGetResponseType> = {}): ApiTokenGetResponseType => ({
+  enabled: true,
+  limit: 5,
+  api_tokens: [],
+  ...overrides,
+});
+
+const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+  new Response(body === null ? null : JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json", ...headers },
+  });
+
+type ServerState = { server: ApiTokenGetResponseType };
+type Handler = (
+  method: string,
+  path: string,
+  body: unknown,
+  state: ServerState,
+) => Response | Promise<Response> | undefined;
+
+/*
+ * fetch を差し替える。カードはマウント直後と変更のあとに一覧(GET /api/api_tokens)を取り直すので、
+ * 一覧の GET は既定で「サーバの今の一覧」(server)を返す。handler が undefined を返さなかった
+ * ものだけ、そちらを使う。返り値の calls は、一覧の GET を除いた呼び出し(発行・無効化)。
+ */
+function stubFetch(server: ApiTokenGetResponseType, handler?: Handler) {
+  const state: ServerState = { server };
+  const calls: { method: string; path: string; body: unknown }[] = [];
+  const gets = { count: 0 };
+  // 発行・無効化の要求に、待つ上限(signal)が付いていたか
+  const signals: (AbortSignal | null | undefined)[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      const path = String(input);
+      const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+      const isList = method === "GET" && path === "/api/api_tokens";
+      if (isList) gets.count++;
+      else {
+        calls.push({ method, path, body });
+        signals.push(init?.signal);
+      }
+
+      const custom = handler?.(method, path, body, state);
+      if (custom !== undefined) return custom;
+      if (isList) return json(state.server);
+      throw new Error(`unexpected fetch: ${method} ${path}`);
+    }),
+  );
+  return { state, calls, gets, signals };
+}
+
+// サーバが渡す一覧(initial)と、取り直したときにサーバが返す一覧を同じにして描画する
+function renderCard(initial: ApiTokenGetResponseType, handler?: Handler) {
+  const stub = stubFetch(initial, handler);
+  const view = render(<ApiTokenCard initial={initial} mcpUrl={MCP_URL} />);
+  return { ...stub, ...view };
+}
+
+// AbortSignal.timeout の時間切れで fetch が投げるもの。ブラウザでは DOMException(Error を継ぐ)だが、
+// jsdom の DOMException は Error を継がないので、名前だけ合わせた Error で代える
+const timeoutError = () => Object.assign(new Error("signal timed out"), { name: "TimeoutError" });
+
+const issueButton = () => screen.queryByRole("button", { name: "アクセスキーを発行する" });
+const rowTexts = () =>
+  screen
+    .queryAllByRole("listitem", { hidden: true })
+    .filter((li) => li.closest('ul[aria-label="アクセスキーの一覧"]'))
+    .map((li) => li.textContent ?? "");
+
+// 発行が通る上流。発行したキーは、以後の一覧にも入る
+const issuing: Handler = (method, _path, body, state) => {
+  if (method !== "POST") return undefined;
+  const created = token({ name: (body as { name: string }).name.trim() });
+  state.server = { ...state.server, api_tokens: [...state.server.api_tokens, created] };
+  return json({ ...created, token: PLAINTEXT }, 201);
+};
+
+// 無効化が通る上流。無効にしたキーは、以後の一覧から消える
+const revoking: Handler = (method, path, _body, state) => {
+  if (method !== "DELETE") return undefined;
+  const id = path.split("/").pop();
+  state.server = {
+    ...state.server,
+    api_tokens: state.server.api_tokens.filter((t) => t.id !== id),
+  };
+  return new Response(null, { status: 204 });
+};
+
+// vitest.config.ts は globals を有効にしていないため、明示的に消す
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  addToast.mockClear();
+  sendGAEvent.mockClear();
+  routerRefresh.mockClear();
+});
+
+describe("ApiTokenCard: 出すかどうか", () => {
+  it("機能が無効でキーも無ければ、何も出さない", () => {
+    const { container } = renderCard(list({ enabled: false, limit: 0 }));
+
+    // 告知の前に画面だけ先に反映されても、欄が見えない
+    expect(container.childElementCount).toBe(0);
+  });
+
+  it("有効なら、キーが無くても発行のボタンを出す", () => {
+    renderCard(list());
+
+    expect(screen.getByText("AI エージェント連携")).toBeTruthy();
+    expect(issueButton()).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "アクセスキーの一覧" })).toBeNull();
+  });
+
+  it("無効でもキーがあれば一覧は出し、発行のボタンは出さない", () => {
+    renderCard(list({ enabled: false, api_tokens: [token()] }));
+
+    expect(screen.getByText(/一時的に停止しています/)).toBeTruthy();
+    expect(screen.getByText("Muse")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "無効にする" })).toBeTruthy();
+    expect(issueButton()).toBeNull();
+  });
+
+  it("サーバ側で取れなかったときは自分で取り、取れるまで何も出さない", async () => {
+    const { gets } = stubFetch(list({ api_tokens: [token()] }));
+
+    const { container } = render(<ApiTokenCard initial={null} mcpUrl={MCP_URL} />);
+    expect(container.childElementCount).toBe(0);
+
+    await screen.findByText("Muse");
+    // 取りに行くのは1回だけ(マウント直後の取り直しと重ねない)
+    expect(gets.count).toBe(1);
+  });
+
+  it("取得に失敗したら再取得のボタンを出し、押すと取り直す", async () => {
+    let fail = true;
+    stubFetch(list({ api_tokens: [token()] }), (method) =>
+      method === "GET" && fail ? json({ error: "x" }, 500) : undefined,
+    );
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    render(<ApiTokenCard initial={null} mcpUrl={MCP_URL} />);
+
+    await screen.findByText("AI エージェント連携の取得に失敗しました");
+
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: /再/ }));
+
+    await screen.findByText("Muse");
+  });
+});
+
+/*
+ * サーバが渡した一覧(initial)は、ページの描画結果ごと Next のルータキャッシュに残る。
+ * ブラウザの「戻る」で古い描画結果が出ても、一覧は今の内容に追いつかせる。
+ */
+describe("ApiTokenCard: 一覧の鮮度", () => {
+  it("渡された一覧をまず出し、マウント直後に裏で取り直して差し替える", async () => {
+    // 戻る操作で、発行する前の描画結果(0本)が出た状態。サーバには1本ある
+    const { gets } = stubFetch(list({ api_tokens: [token()] }));
+
+    render(<ApiTokenCard initial={list()} mcpUrl={MCP_URL} />);
+
+    // 取り直しを待たずに、渡された一覧で出す(欄を出すかどうかが最初の描画で決まる)
+    expect(issueButton()).toBeTruthy();
+
+    await screen.findByText("Muse");
+    expect(gets.count).toBe(1);
+  });
+
+  it("古い描画結果に残っていた、無効にしたキーを消す", async () => {
+    stubFetch(list());
+
+    render(<ApiTokenCard initial={list({ api_tokens: [token()] })} mcpUrl={MCP_URL} />);
+    expect(screen.getByText("Muse")).toBeTruthy();
+
+    await waitFor(() => expect(screen.queryByText("Muse")).toBeNull());
+  });
+
+  it("裏の取り直しが失敗しても、渡された一覧を出したままにする", async () => {
+    stubFetch(list(), (method) => (method === "GET" ? json({ error: "x" }, 500) : undefined));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    render(<ApiTokenCard initial={list({ api_tokens: [token()] })} mcpUrl={MCP_URL} />);
+
+    await waitFor(() => expect(console.error).toHaveBeenCalled());
+    expect(screen.getByText("Muse")).toBeTruthy();
+    expect(screen.queryByText(/取得に失敗しました/)).toBeNull();
+  });
+
+  it("先に走っていた取り直しが、無効化のあとで古い一覧を持って返っても上書きしない", async () => {
+    // マウント直後の取り直しだけ、応答を手で遅らせる(遅い回線)
+    let releaseFirst: (response: Response) => void = () => {};
+    let first = true;
+    const { gets } = renderCard(list({ api_tokens: [token()] }), (method, path, body, state) => {
+      if (method === "GET" && first) {
+        first = false;
+        return new Promise<Response>((resolve) => {
+          releaseFirst = resolve;
+        });
+      }
+      return revoking(method, path, body, state);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "無効にする" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "無効にする" }));
+    await waitFor(() => expect(rowTexts()).toHaveLength(0));
+    await waitFor(() => expect(gets.count).toBe(2));
+
+    // 無効にする前の一覧(1本)が、いまごろ届く
+    releaseFirst(json(list({ api_tokens: [token()] })));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(rowTexts()).toHaveLength(0);
+  });
+});
+
+describe("ApiTokenCard: 一覧", () => {
+  it("名前・末尾4文字・期限・最終利用を出し、キーそのものは出さない", () => {
+    renderCard(
+      list({
+        api_tokens: [
+          token(),
+          token({
+            id: "01KZNTTDTF88D814T7GQHGYNTY",
+            name: "家の Claude",
+            token_hint: "Zz9_",
+            last_used_at: "2026-12-12T08:30:00+09:00",
+          }),
+        ],
+      }),
+    );
+
+    const rows = rowTexts();
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain("Muse");
+    expect(rows[0]).toContain("…Ab3d");
+    expect(rows[0]).toContain("2027/3/11 まで");
+    expect(rows[0]).toContain("未使用");
+    expect(rows[1]).toContain("家の Claude");
+    expect(rows[1]).toContain("最終利用 2026/12/12");
+    expect(document.body.textContent).not.toContain("vsr_pat_");
+  });
+
+  it("期限切れは印を付け、ボタンは「消す」にする", () => {
+    renderCard(list({ api_tokens: [token({ expired: true })] }));
+
+    expect(screen.getByText("期限切れ")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "消す" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "無効にする" })).toBeNull();
+  });
+
+  it("使えるキーが上限なら発行を止め、理由を出す", () => {
+    renderCard(
+      list({
+        limit: 2,
+        api_tokens: [token({ id: "a".repeat(26) }), token({ id: "b".repeat(26) })],
+      }),
+    );
+
+    expect(issueButton()).toHaveProperty("disabled", true);
+    expect(screen.getByText(/使えるキーは2本までです/)).toBeTruthy();
+  });
+
+  it("期限切れは上限に数えない", () => {
+    renderCard(
+      list({
+        limit: 2,
+        api_tokens: [token({ id: "a".repeat(26) }), token({ id: "b".repeat(26), expired: true })],
+      }),
+    );
+
+    expect(issueButton()).toHaveProperty("disabled", false);
+    expect(screen.queryByText(/使えるキーは2本までです/)).toBeNull();
+  });
+
+  it("つなぎ方に、接続先の URL と認証の指定を出す", () => {
+    renderCard(list());
+
+    expect(screen.getByLabelText("接続先のURL").textContent).toBe(MCP_URL);
+    expect(document.body.textContent).toContain("Authorization: Bearer アクセスキー");
+    // バトレコが読むのは Authorization ヘッダーだけ。別のヘッダーで送る「API キー」方式は案内しない
+    expect(document.body.textContent).toContain("「Bearer トークン」");
+    expect(document.body.textContent).not.toContain("API キー");
+  });
+});
+
+describe("ApiTokenCard: 発行", () => {
+  const openForm = async () => {
+    fireEvent.click(issueButton()!);
+    return (await screen.findByLabelText(/名前/)) as HTMLInputElement;
+  };
+  const submit = () => fireEvent.click(screen.getByRole("button", { name: "発行" }));
+
+  it("名前を入れるまで発行できず、渡した相手が読める範囲を先に伝える", async () => {
+    renderCard(list());
+
+    const input = await openForm();
+
+    expect(screen.getByText(/対戦記録・デッキ・メモをすべて読めます/)).toBeTruthy();
+    expect(screen.getByText(/書き込みや削除はできません/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "発行" })).toHaveProperty("disabled", true);
+
+    fireEvent.change(input, { target: { value: "Muse" } });
+    expect(screen.getByRole("button", { name: "発行" })).toHaveProperty("disabled", false);
+  });
+
+  it("既定の期限は 90日 で、選び直した期限で発行する", async () => {
+    const { calls } = renderCard(list(), issuing);
+
+    const input = await openForm();
+    expect(screen.getByRole("radio", { name: "90日" }).getAttribute("aria-checked")).toBe("true");
+
+    fireEvent.change(input, { target: { value: "  Muse  " } });
+    fireEvent.click(screen.getByRole("radio", { name: "1年" }));
+    submit();
+
+    await screen.findByText("アクセスキーを発行しました");
+    expect(calls).toEqual([
+      { method: "POST", path: "/api/api_tokens", body: { name: "Muse", expires_in_days: 365 } },
+    ]);
+    expect(sendGAEvent).toHaveBeenCalledWith("event", "api_token_create", { expires_in_days: 365 });
+  });
+
+  it("発行直後にだけキーを出し、閉じたあとは一覧にも入力の画面にも残さない", async () => {
+    renderCard(list(), issuing);
+
+    fireEvent.change(await openForm(), { target: { value: "Muse" } });
+    submit();
+
+    await screen.findByText("アクセスキーを発行しました");
+    expect(screen.getByLabelText("アクセスキー").textContent).toBe(PLAINTEXT);
+    expect(screen.getByText(/表示されるのは今だけです/)).toBeTruthy();
+
+    // 一覧には足すが、キーそのものは持たせない
+    expect(rowTexts()).toHaveLength(1);
+    expect(rowTexts()[0]).not.toContain("vsr_pat_");
+
+    fireEvent.click(screen.getByRole("button", { name: "キーを控えたので閉じる" }));
+    await waitFor(() => expect(document.body.textContent).not.toContain(PLAINTEXT));
+
+    // 開き直しても、前のキーは出ない
+    await openForm();
+    expect(document.body.textContent).not.toContain(PLAINTEXT);
+    expect(screen.queryByText("アクセスキーを発行しました")).toBeNull();
+  });
+
+  it("発行したら一覧をすぐ取り直すが、router.refresh() はキーの表示を閉じるまで呼ばない", async () => {
+    const { gets } = renderCard(list(), issuing);
+    await waitFor(() => expect(gets.count).toBe(1)); // マウント直後の取り直し
+
+    fireEvent.change(await openForm(), { target: { value: "Muse" } });
+    submit();
+    await screen.findByText("アクセスキーを発行しました");
+
+    await waitFor(() => expect(gets.count).toBe(2));
+    expect(screen.getByLabelText("アクセスキー").textContent).toBe(PLAINTEXT);
+    expect(rowTexts()).toHaveLength(1);
+    // 表示中に呼ぶと、ページごと読み込み直されてキーが消えることがある(ビルドの食い違い・
+    // 通信の失敗)。「戻るでモーダルを閉じる」ための履歴の目印も消える
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(routerRefresh).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "キーを控えたので閉じる" }));
+
+    await waitFor(() => expect(routerRefresh).toHaveBeenCalledTimes(1));
+  });
+
+  it("キーの表示は、ESC でも閉じない", async () => {
+    renderCard(list(), issuing);
+
+    fireEvent.change(await openForm(), { target: { value: "Muse" } });
+    submit();
+    await screen.findByText("アクセスキーを発行しました");
+
+    // ブラウザの「戻る」も、この ESC と同じ経路で閉じようとする(hooks/useCloseModalOnBack)
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape", code: "Escape" });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(screen.getByLabelText("アクセスキー").textContent).toBe(PLAINTEXT);
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+  });
+
+  it("応答を待っている間は、二重に送らず、閉じることもできない", async () => {
+    let release: (response: Response) => void = () => {};
+    const { calls, signals } = renderCard(list(), (method) =>
+      method === "POST"
+        ? new Promise<Response>((resolve) => {
+            release = resolve;
+          })
+        : undefined,
+    );
+
+    fireEvent.change(await openForm(), { target: { value: "Muse" } });
+    submit();
+    await waitFor(() => expect(calls).toHaveLength(1));
+
+    // 待つ上限を付けている(付いていないと、回線が詰まったときに抜けられない)
+    expect(signals[0]).toBeInstanceOf(AbortSignal);
+
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: /発行/ }));
+    fireEvent.keyDown(dialog, { key: "Escape", code: "Escape" });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(calls).toHaveLength(1);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "キャンセル" })).toHaveProperty("disabled", true);
+
+    release(json({ ...token(), token: PLAINTEXT }, 201));
+    await screen.findByText("アクセスキーを発行しました");
+  });
+
+  it("時間切れなら待つよう伝え、届いていたかもしれない発行を一覧の取り直しで拾う", async () => {
+    const { gets, state } = renderCard(list(), (method, _path, _body, server) => {
+      if (method !== "POST") return undefined;
+      // 発行は届いていたが、応答が返る前に時間切れになった
+      server.server = { ...server.server, api_tokens: [token()] };
+      throw timeoutError();
+    });
+    await waitFor(() => expect(gets.count).toBe(1));
+
+    fireEvent.change(await openForm(), { target: { value: "Muse" } });
+    submit();
+
+    await waitFor(() => expect(toasts()).toHaveLength(1));
+    expect(String(toasts()[0].description)).toMatch(/応答がありませんでした/);
+    await waitFor(() => expect(rowTexts()).toHaveLength(1));
+    expect(state.server.api_tokens).toHaveLength(1);
+  });
+
+  it("キーをコピーできる", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    renderCard(list(), issuing);
+
+    fireEvent.change(await openForm(), { target: { value: "Muse" } });
+    submit();
+    await screen.findByText("アクセスキーを発行しました");
+
+    fireEvent.click(screen.getByRole("button", { name: "アクセスキーをコピーする" }));
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(PLAINTEXT));
+    expect(toasts().some((toast) => toast.title === "アクセスキーをコピーしました")).toBe(true);
+  });
+
+  it.each([
+    [409, /5本までです/],
+    [429, /1時間ほど待って/],
+    [503, /一時的に停止/],
+  ])("%i で断られたら理由を伝え、入力の画面のままにする", async (status, expected) => {
+    renderCard(list(), (method) =>
+      method === "POST" ? json({ message: "upstream says no" }, status) : undefined,
+    );
+
+    fireEvent.change(await openForm(), { target: { value: "Muse" } });
+    submit();
+
+    await waitFor(() => expect(toasts()).toHaveLength(1));
+    expect(toasts()[0].title).toBe("発行できませんでした");
+    expect(String(toasts()[0].description)).toMatch(expected);
+    expect(screen.queryByText("アクセスキーを発行しました")).toBeNull();
+    expect(screen.getByRole("button", { name: "発行" })).toBeTruthy();
+    expect(sendGAEvent).not.toHaveBeenCalled();
+    expect(routerRefresh).not.toHaveBeenCalled();
+  });
+
+  it("断られたら一覧を取り直す(ほかのタブで発行していて上限だった場合に追いつく)", async () => {
+    // 画面は0本のつもりだが、サーバには上限の2本がある
+    const full = list({
+      limit: 2,
+      api_tokens: [token({ id: "a".repeat(26), name: "別タブ1" }), token({ id: "b".repeat(26), name: "別タブ2" })],
+    });
+    let listed = list({ limit: 2 });
+    const { gets } = renderCard(list({ limit: 2 }), (method) => {
+      if (method === "GET") return json(listed);
+      return json({ message: "too many api tokens" }, 409);
+    });
+    await waitFor(() => expect(gets.count).toBe(1));
+
+    listed = full;
+    fireEvent.change(await openForm(), { target: { value: "Muse" } });
+    submit();
+
+    await waitFor(() => expect(rowTexts()).toHaveLength(2));
+    expect(String(toasts()[0].description)).toMatch(/2本までです/);
+  });
+
+  it("キーの無い応答は成功として扱わない", async () => {
+    renderCard(list(), (method) => (method === "POST" ? json(token(), 201) : undefined));
+
+    fireEvent.change(await openForm(), { target: { value: "Muse" } });
+    submit();
+
+    await waitFor(() => expect(toasts()).toHaveLength(1));
+    expect(toasts()[0].title).toBe("発行できませんでした");
+    expect(screen.queryByText("アクセスキーを発行しました")).toBeNull();
+  });
+});
+
+describe("ApiTokenCard: 無効化", () => {
+  it("確認してから無効にし、一覧から外す", async () => {
+    const { calls, gets } = renderCard(list({ api_tokens: [token()] }), revoking);
+    await waitFor(() => expect(gets.count).toBe(1));
+
+    fireEvent.click(screen.getByRole("button", { name: "無効にする" }));
+
+    // 押しただけでは消さない
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("「Muse」")).toBeTruthy();
+    expect(within(dialog).getByText(/すぐにバトレコのデータを読めなくなります/)).toBeTruthy();
+    expect(calls).toHaveLength(0);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "無効にする" }));
+
+    await waitFor(() => expect(rowTexts()).toHaveLength(0));
+    expect(calls).toEqual([
+      { method: "DELETE", path: "/api/api_tokens/01KZNTTDTF88D814T7GQHGYNTX", body: undefined },
+    ]);
+    expect(toasts().some((toast) => toast.title === "アクセスキーを無効にしました")).toBe(true);
+    // 一覧を取り直し、確認のモーダルが閉じてからルータキャッシュの描画結果も新しくする
+    await waitFor(() => expect(gets.count).toBe(2));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(routerRefresh).toHaveBeenCalledTimes(1));
+  });
+
+  it("応答を待っている間は閉じられず、待つ上限を付けている", async () => {
+    let release: (response: Response) => void = () => {};
+    const { calls, signals } = renderCard(list({ api_tokens: [token()] }), (method) =>
+      method === "DELETE"
+        ? new Promise<Response>((resolve) => {
+            release = resolve;
+          })
+        : undefined,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "無効にする" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "無効にする" }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(signals[0]).toBeInstanceOf(AbortSignal);
+
+    fireEvent.keyDown(dialog, { key: "Escape", code: "Escape" });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "キャンセル" })).toHaveProperty("disabled", true);
+    expect(routerRefresh).not.toHaveBeenCalled();
+
+    release(new Response(null, { status: 204 }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("キャンセルしたら何もしない", async () => {
+    const { calls } = renderCard(list({ api_tokens: [token()] }), revoking);
+
+    fireEvent.click(screen.getByRole("button", { name: "無効にする" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "キャンセル" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(calls).toHaveLength(0);
+    expect(screen.getByText("Muse")).toBeTruthy();
+    expect(routerRefresh).not.toHaveBeenCalled();
+  });
+
+  it("失敗したら一覧に残し、失敗を伝える", async () => {
+    renderCard(list({ api_tokens: [token()] }), (method) =>
+      method === "DELETE" ? json({ message: "internal server error" }, 500) : undefined,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "無効にする" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "無効にする" }));
+
+    await waitFor(() => expect(toasts()).toHaveLength(1));
+    expect(toasts()[0].title).toBe("無効にできませんでした");
+    expect(rowTexts()).toHaveLength(1);
+    expect(routerRefresh).not.toHaveBeenCalled();
+  });
+
+  it("失敗したら一覧を取り直す(時間切れでも、実は届いていた無効化を拾う)", async () => {
+    const { gets } = renderCard(list({ api_tokens: [token()] }), (method, _path, _body, server) => {
+      if (method !== "DELETE") return undefined;
+      server.server = { ...server.server, api_tokens: [] };
+      throw timeoutError();
+    });
+    await waitFor(() => expect(gets.count).toBe(1));
+
+    fireEvent.click(screen.getByRole("button", { name: "無効にする" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "無効にする" }));
+
+    await waitFor(() => expect(toasts()).toHaveLength(1));
+    await waitFor(() => expect(rowTexts()).toHaveLength(0));
+  });
+});

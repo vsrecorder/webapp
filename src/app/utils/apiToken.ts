@@ -1,0 +1,87 @@
+import { ApiTokenType } from "@app/types/api_token";
+
+/*
+ * AI エージェント連携のアクセスキーの、画面側の決まりごと。
+ *
+ * 名前の長さ・選べる期限は core-apiserver の検証(validation/api_token.go、entity/api_token.go)と
+ * 揃えてある。こちらだけ変えても上流が 400 で断るので、変えるときは両方を直す。
+ */
+
+/** 名前の上限(文字数)。上流の entity.ApiTokenNameMaxLength */
+export const API_TOKEN_NAME_MAX_LENGTH = 32;
+
+/** 選べる有効期限。無期限は作らない(運営者の決定 2026-12-10) */
+export const API_TOKEN_LIFETIMES = [
+  { days: 30, label: "30日" },
+  { days: 90, label: "90日" },
+  { days: 365, label: "1年" },
+] as const;
+
+export type ApiTokenLifetimeDays = (typeof API_TOKEN_LIFETIMES)[number]["days"];
+
+/** 既定の有効期限。上流の entity.ApiTokenDefaultLifetimeDays */
+export const API_TOKEN_DEFAULT_LIFETIME_DAYS: ApiTokenLifetimeDays = 90;
+
+export function isApiTokenLifetimeDays(value: unknown): value is ApiTokenLifetimeDays {
+  return API_TOKEN_LIFETIMES.some((lifetime) => lifetime.days === value);
+}
+
+// 改行などの制御文字(一覧の表示を崩すので上流が断る)
+const CONTROL_CHARACTER = /\p{Cc}/u;
+
+/**
+ * 名前として発行に進めるか。前後の空白は上流が除くので、除いた形で見る。
+ * 長さは上流と同じくコードポイントで数える(絵文字を2文字と数えない)。
+ */
+export function isValidApiTokenName(name: string): boolean {
+  const trimmed = name.trim();
+  if (trimmed === "") return false;
+  if ([...trimmed].length > API_TOKEN_NAME_MAX_LENGTH) return false;
+  return !CONTROL_CHARACTER.test(trimmed);
+}
+
+/** 使えるキーの本数。上限(limit)と比べるのはこの数で、期限切れは数えない(上流と同じ数え方) */
+export function usableApiTokenCount(tokens: readonly ApiTokenType[]): number {
+  return tokens.filter((token) => !token.expired).length;
+}
+
+/**
+ * 発行が失敗したときに、利用者へ出す文。状態コードごとに「次に何をすればよいか」を書く。
+ * ここで決められないもの(通信の失敗など)は null を返し、呼び出し側が汎用の文にする。
+ *
+ * 503 は2通りある。上流が自分で返す JSON の 503(運用者が発行を止めている)と、上流に
+ * 届かなかったときの 503(アップデート中。BFF が日本語の文を添える)。後者は覆い
+ * (UpdateOverlay)が出るので、ここでは前者だけを扱う。見分けは呼び出し側が unavailable で渡す。
+ */
+export function apiTokenCreateErrorMessage(
+  status: number,
+  { limit, unavailable = false }: { limit: number; unavailable?: boolean },
+): string | null {
+  if (status === 409) {
+    return `使えるアクセスキーは${limit}本までです。使っていないキーを無効にしてから、もう一度発行してください。`;
+  }
+  if (status === 429) {
+    return "発行の回数が上限に達しました。1時間ほど待ってから、もう一度お試しください。";
+  }
+  if (status === 503 && !unavailable) {
+    return "現在、アクセスキーの発行を一時的に停止しています。";
+  }
+  if (status === 400) {
+    return "名前を確認してください。改行は使えません。";
+  }
+  return null;
+}
+
+/*
+ * 発行・無効化の応答を待つ上限。
+ *
+ * 待っている間は、モーダルを閉じられない(二重送信と、処理の途中で閉じることを防ぐため)。
+ * 上限が無いと、送ったあとで回線が詰まったときに、ブラウザが諦めるまで抜けられない。
+ * 時間切れのあとは一覧を取り直すので、実は届いていた発行・無効化もそこで分かる。
+ */
+export const API_TOKEN_REQUEST_TIMEOUT_MS = 15_000;
+
+/** 接続先(MCP エンドポイント)の URL。domain は公開ドメイン(VSRECORDER_DOMAIN) */
+export function mcpEndpointUrl(domain: string): string {
+  return `https://${domain}/api/v1beta/mcp`;
+}

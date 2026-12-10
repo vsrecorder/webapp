@@ -103,11 +103,11 @@ function renderCard(initial: ApiTokenGetResponseType, handler?: Handler) {
 const timeoutError = () => Object.assign(new Error("signal timed out"), { name: "TimeoutError" });
 
 const issueButton = () => screen.queryByRole("button", { name: "アクセスキーを発行する" });
-const rowTexts = () =>
+const rows = () =>
   screen
     .queryAllByRole("listitem", { hidden: true })
-    .filter((li) => li.closest('ul[aria-label="アクセスキーの一覧"]'))
-    .map((li) => li.textContent ?? "");
+    .filter((li) => li.closest('ul[aria-label="アクセスキーの一覧"]'));
+const rowTexts = () => rows().map((li) => li.textContent ?? "");
 
 // 発行が通る上流。発行したキーは、以後の一覧にも入る
 const issuing: Handler = (method, _path, body, state) => {
@@ -259,7 +259,7 @@ describe("ApiTokenCard: 一覧の鮮度", () => {
 });
 
 describe("ApiTokenCard: 一覧", () => {
-  it("名前・末尾4文字・期限・最終利用を出し、キーそのものは出さない", () => {
+  it("名前と、作成日・有効期限・最終利用・キーの末尾をラベル付きで出し、キーそのものは出さない", () => {
     renderCard(
       list({
         api_tokens: [
@@ -274,14 +274,25 @@ describe("ApiTokenCard: 一覧", () => {
       }),
     );
 
-    const rows = rowTexts();
-    expect(rows).toHaveLength(2);
-    expect(rows[0]).toContain("Muse");
-    expect(rows[0]).toContain("…Ab3d");
-    expect(rows[0]).toContain("2027/3/11 まで");
-    expect(rows[0]).toContain("未使用");
-    expect(rows[1]).toContain("家の Claude");
-    expect(rows[1]).toContain("最終利用 2026/12/12");
+    expect(rowTexts()).toHaveLength(2);
+    // ラベルと値の組(dt・dd)で確かめる。並びが崩れて値が別のラベルに付くと落ちる
+    const facts = (row: HTMLElement) =>
+      Object.fromEntries(
+        Array.from(row.querySelectorAll("dt")).map((dt) => [
+          dt.textContent,
+          dt.nextElementSibling?.textContent,
+        ]),
+      );
+    const [first, second] = rows();
+    expect(first.textContent).toContain("Muse");
+    expect(facts(first)).toEqual({
+      作成日: "2026/12/11",
+      有効期限: "2027/3/11",
+      最終利用: "未使用",
+      キーの末尾: "…Ab3d",
+    });
+    expect(second.textContent).toContain("家の Claude");
+    expect(facts(second)).toMatchObject({ 最終利用: "2026/12/12", キーの末尾: "…Zz9_" });
     expect(document.body.textContent).not.toContain("vsr_pat_");
   });
 

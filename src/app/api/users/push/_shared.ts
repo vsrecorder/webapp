@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
  * Web Push(B-1)の BFF 共通処理。
  *
  * 4本(subscribe / unsubscribe / delivered / clicked)はいずれも
- * 「NextAuth のセッションを確認 → 10秒 JWT を署名(utils/upstreamToken の
+ * 「NextAuth のセッションを確認 → 15秒 JWT を署名(utils/upstreamToken の
  * requireUpstreamToken) → core-apiserver へ中継」で、上流のステータスをそのまま返す。
  * ボディは解釈せずそのまま通す(subscribe だけは 200 で {"was_revoked":bool} を返し、
  * 端末が購読を作り直すかどうかの判断に使う。他の3本は 204 No Content)。

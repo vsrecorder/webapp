@@ -145,7 +145,7 @@ export async function fetchRecordsPageWithDetails(
   const page = toRecordPage(fetched);
   const ids = collectRecordCardIds(page.records);
 
-  // 周辺情報のトークンは別に切る。一覧本体が遅れても 10 秒の期限に掛からないように
+  // 周辺情報のトークンは別に切る。一覧本体が遅れても 15 秒の期限に掛からないように
   const detailHeaders = authHeaders(signUpstreamToken(userId));
 
   // 使用バージョン。バージョンに設定したスプライトをデッキのものより優先して出すために引く。

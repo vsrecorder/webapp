@@ -7,7 +7,7 @@ import { signUpstreamToken } from "@app/utils/upstreamToken";
 
 /*
  * 登録時アンケート「どこでバトレコを知りましたか？」(施策0-4 S4)の BFF。
- * activity/route.ts と同じ型: セッション確認 → 10秒 JWT を署名 → core-apiserver へ中継。
+ * activity/route.ts と同じ型: セッション確認 → 15秒 JWT を署名 → core-apiserver へ中継。
  *
  * 回答の allowlist はここでは検証しない。選択肢を増やすたびに BFF も直すことになるため、
  * 妥当性の判断は core-apiserver 側(entity.NormalizeAcquisitionSurveyAnswer)に一元化する。

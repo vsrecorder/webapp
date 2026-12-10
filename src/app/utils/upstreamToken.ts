@@ -7,16 +7,20 @@ import { auth } from "@app/auth";
 /*
  * 上流API(core-apiserver)へ渡す短命のJWTを発行する。
  *
- * 署名鍵(VSRECORDER_JWT_SECRET)・発行者(iss)・有効期限(10秒)は core-apiserver 側の検証と
- * 一致させる必要があるため、発行はこのファイルだけで行う。ルートハンドラやサーバ
- * コンポーネントは jwt.sign を直接書かず、ここの関数を使うこと。
+ * 署名鍵(VSRECORDER_JWT_SECRET)・発行者(iss)は core-apiserver 側の検証と一致させる必要が
+ * あるため、発行はこのファイルだけで行う。ルートハンドラやサーバコンポーネントは
+ * jwt.sign を直接書かず、ここの関数を使うこと。
+ *
+ * 既定の有効期限(15秒)は core-apiserver の authentication.TokenLifetimeSecond と揃えている。
+ * core-apiserver が検証するのは exp が切れていないかだけで、長さそのものは見ないため、
+ * 片方だけ変えても動いてしまう。変えるときは両方を直すこと。
  */
 
 const ISSUER = "vsrecorder-webapp";
-const DEFAULT_EXPIRES_IN = "10s";
+const DEFAULT_EXPIRES_IN = "15s";
 
 type SignOptions = {
-  // 有効期限("60s" など)。既定の10秒で足りない(上流が長く掛かる)呼び出しだけ延ばす
+  // 有効期限("60s" など)。既定の15秒で足りない(上流が長く掛かる)呼び出しだけ延ばす
   expiresIn?: jwt.SignOptions["expiresIn"];
 };
 

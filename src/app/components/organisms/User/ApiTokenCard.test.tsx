@@ -450,30 +450,58 @@ describe("ApiTokenCard: 一覧", () => {
 
   it("つなぎ方は Muse の手順から見せ、タブで「ほかの AI エージェント」の手順に切り替えられる", () => {
     renderCard(list());
+    // 選ばれていない手順は aria-hidden で隠す(getByRole は aria-hidden の中を探さない)
+    const shown = (name: string) => screen.queryByRole("group", { name });
 
     const museTab = screen.getByRole("button", { name: "Muse" });
     const otherTab = screen.getByRole("button", { name: "ほかの AI エージェント" });
     expect(museTab.getAttribute("aria-pressed")).toBe("true");
     expect(otherTab.getAttribute("aria-pressed")).toBe("false");
-    expect(screen.getByLabelText("Muse に送る文")).toBeTruthy();
-    expect(screen.queryByLabelText("接続先のURL")).toBeNull();
+    expect(shown("Muse に送る文")).toBeTruthy();
+    expect(shown("接続先のURL")).toBeNull();
 
     fireEvent.click(otherTab);
     expect(otherTab.getAttribute("aria-pressed")).toBe("true");
-    expect(screen.queryByLabelText("Muse に送る文")).toBeNull();
-    expect(screen.getByLabelText("接続先のURL")).toBeTruthy();
+    expect(shown("Muse に送る文")).toBeNull();
+    expect(shown("接続先のURL")).toBeTruthy();
 
     fireEvent.click(museTab);
-    expect(screen.getByLabelText("Muse に送る文")).toBeTruthy();
+    expect(shown("Muse に送る文")).toBeTruthy();
     // どちらのタブでも、つながったあとの聞き方は出す
     expect(document.body.textContent).toContain("つながったら、");
+  });
+
+  it("つなぎ方の2つの手順は同じ場所に重ねて置き、選んでいないほうは場所を取ったまま隠す", () => {
+    renderCard(list());
+    // 切り替えてもモーダルの高さが変わらないように、どちらも描いたまま重ねる
+    const musePanel = screen.getByLabelText("Muse に送る文").closest("[class*='row-start-1']")!;
+    const otherPanel = screen.getByLabelText("接続先のURL").closest("[class*='row-start-1']")!;
+    expect(musePanel).toBeTruthy();
+    expect(otherPanel).toBeTruthy();
+    expect(musePanel.parentElement).toBe(otherPanel.parentElement);
+    expect(musePanel.className).toContain("col-start-1");
+    expect(otherPanel.className).toContain("col-start-1");
+
+    // 隠すのは visibility だけ(display: none にすると高さが揃わない)。フォーカスも届かないようにする
+    expect(musePanel.className).not.toContain("invisible");
+    expect(otherPanel.className).toContain("invisible");
+    expect(otherPanel.className).not.toMatch(/(^|\s)hidden(\s|$)/);
+    expect(otherPanel.getAttribute("aria-hidden")).toBe("true");
+    expect(otherPanel.hasAttribute("inert")).toBe(true);
+    expect(musePanel.hasAttribute("inert")).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "ほかの AI エージェント" }));
+    expect(musePanel.className).toContain("invisible");
+    expect(musePanel.hasAttribute("inert")).toBe(true);
+    expect(otherPanel.className).not.toContain("invisible");
+    expect(otherPanel.getAttribute("aria-hidden")).toBeNull();
   });
 
   it("つなぎ方の「ほかの AI エージェント」に、接続先の URL と認証の指定を出す", () => {
     renderCard(list());
     fireEvent.click(screen.getByRole("button", { name: "ほかの AI エージェント" }));
 
-    expect(screen.getByLabelText("接続先のURL").textContent).toBe(MCP_URL);
+    expect(screen.getByRole("group", { name: "接続先のURL" }).textContent).toBe(MCP_URL);
     expect(document.body.textContent).toContain("Authorization: Bearer アクセスキー");
     // バトレコが読むのは Authorization ヘッダーだけ。別のヘッダーで送る「API キー」方式は案内しない
     expect(document.body.textContent).toContain("「Bearer トークン」");
@@ -486,7 +514,7 @@ describe("ApiTokenCard: 一覧", () => {
     renderCard(list());
 
     // 文は改行ごと見せ、接続先の URL を差し込んである
-    const prompt = screen.getByLabelText("Muse に送る文");
+    const prompt = screen.getByRole("group", { name: "Muse に送る文" });
     expect(prompt.textContent).toBe(musePrompt(MCP_URL));
     expect(prompt.textContent).toContain(MCP_URL);
     expect(prompt.className).toContain("whitespace-pre-wrap");

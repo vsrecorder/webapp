@@ -140,7 +140,8 @@ function ApiTokenRow({ token, onRevoke }: RowProps) {
  * ユーザページ(/users)の「AI エージェント連携」カード。
  *
  * AI エージェント(Muse など)に預けるアクセスキーの発行・一覧・無効化と、つなぎ方を置く。
- * キーを持つ AI は、本人の対戦記録・デッキ・メモを読める(読み取りだけ)。設計は core-apiserver の
+ * キーを持つ AI は、本人の対戦記録・デッキ・メモ・成績と、ユーザ名・ユーザID・称号とランク・Myジムの店舗・
+ * プレイヤーズクラブと連携しているかを読める(読み取りだけ。発行のモーダルと規約に同じ一覧がある)。設計は core-apiserver の
  * adr/personal-access-token-and-mcp.md。
  *
  * ■ 出すかどうかは、上流のスイッチ(enabled)に従う

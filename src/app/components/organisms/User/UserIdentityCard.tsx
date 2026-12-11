@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
-import { Avatar, Card, CardBody, addToast, useDisclosure } from "@heroui/react";
+import { useEffect, useRef, useState } from "react";
+import { Card, CardBody, addToast, useDisclosure } from "@heroui/react";
 import { LuCopy, LuCheck, LuPencil, LuCalendar } from "react-icons/lu";
+
+import UserAvatar from "@app/components/atoms/UserAvatar";
 
 import UpdateNameModal from "@app/components/organisms/User/Modal/UpdateNameModal";
 import FetchError from "@app/components/molecules/FetchError";
@@ -10,6 +12,15 @@ import { UserType } from "@app/types/user";
 import { formatJoinDate } from "@app/utils/calendar";
 import { useSeededResource } from "@app/hooks/useSeededResource";
 import { useSyncOnChange } from "@app/hooks/useSyncOnChange";
+import { noteServerSnapshot } from "@app/utils/serverSnapshot";
+
+// グラデーションヘッダー。高さはホームのユーザ情報カード(organisms/User/UserProfileCard)に揃える。
+// ホームは右側の「年月・WIN RATE・勝率」の列(18px + 2px + 17.5px + 2px + 34px = 73.5px。
+// Skeleton/UserProfileCardSkeleton の内訳)で高さが決まり、こちらはアイコン(56px)で決まるため、
+// そのままだと 17.5px 低くなる。上下の余白(pt-4 + pb-5 = 36px)と合わせた 109.5px を最小の高さにする
+// (px はルート16px時。rem で指定して文字の大きさの設定にも追従させる)
+const HEADER_CLASS =
+  "bg-linear-to-br from-primary via-primary to-secondary px-3 pt-4 pb-5 min-h-[6.84375rem] flex items-center gap-3.5";
 
 async function fetchUser(userId: string): Promise<UserType> {
   const res = await fetch(`/api/users/${userId}`, { cache: "no-store" });
@@ -23,15 +34,35 @@ async function fetchUser(userId: string): Promise<UserType> {
 
 type Props = {
   userId: string;
+  // サーバ(ページ)が取って渡した値。取れなかったときは undefined(カードが自分で取る)
+  initial?: UserType;
+  // それを取った時刻(ミリ秒)。取りたてでなければ、マウント直後に裏で取り直す
+  initialFetchedAt?: number | null;
 };
 
-export default function UserIdentityCard({ userId }: Props) {
+export default function UserIdentityCard({ userId, initial, initialFetchedAt = null }: Props) {
   // 取得に失敗したことを名前空欄のカードで覆い隠さないよう、
   // 失敗はエラーとして扱い、この場だけで取り直せるようにする。
-  const { data: user, loading: isLoading, error, retry: loadUser } = useSeededResource(
+  //
+  // サーバが渡した値があれば、最初の描画から中身を出す(骨格を挟むと、ページを読み直すたびに
+  // カードが一瞬骨格に戻ってちらつく。utils/userPageServer)。
+  const { data: user, loading, error, retry: loadUser } = useSeededResource(
     userId,
     fetchUser,
+    initial,
   );
+  // 骨格は、まだ何も出していないときだけ。裏で取り直している間は、出している中身のままにする
+  const isLoading = loading && !user;
+
+  // 渡された値が取りたてでなければ(「戻る」でルータキャッシュの描画結果が使い回されたとき)、
+  // マウント直後に1回だけ裏で取り直す。名前を変えたあとに戻ってきても古い名前を出したままにしない
+  const revalidated = useRef(false);
+  useEffect(() => {
+    const fresh = noteServerSnapshot("user_identity", initialFetchedAt);
+    if (revalidated.current) return;
+    revalidated.current = true;
+    if (initial !== undefined && !fresh) loadUser();
+  }, [initial, initialFetchedAt, loadUser]);
   const [copied, setCopied] = useState(false);
   // 表示中のプロフィール。取得した内容で始め、編集モーダルの結果(onUpdated)で差し替わる
   const [profile, setProfile] = useState({ name: "", imageUrl: "" });
@@ -54,7 +85,7 @@ export default function UserIdentityCard({ userId }: Props) {
   if (isLoading) {
     return (
       <Card className="overflow-hidden shadow-md">
-        <div className="bg-linear-to-br from-primary via-primary to-secondary px-3 pt-4 pb-5 flex items-center gap-3.5">
+        <div className={HEADER_CLASS}>
           <div className="w-14 h-14 rounded-full bg-white/20 animate-pulse shrink-0" />
           {/* 名前(text-base leading-tight = 20px の行) / 利用開始日(text-[0.625rem] = 15px の行)。px はルート16px時 */}
           <div className="flex flex-col gap-1">
@@ -74,7 +105,7 @@ export default function UserIdentityCard({ userId }: Props) {
     );
   }
 
-  if (error) {
+  if (error && !user) {
     return <FetchError message="トレーナー情報の取得に失敗しました" onRetry={loadUser} />;
   }
 
@@ -91,9 +122,10 @@ export default function UserIdentityCard({ userId }: Props) {
 
       <Card className="overflow-hidden shadow-md">
         {/* グラデーションヘッダー */}
-        <div className="bg-linear-to-br from-primary via-primary to-secondary px-3 pt-4 pb-5 flex items-center gap-3.5">
+        <div className={HEADER_CLASS}>
           <button onClick={onOpen} className="shrink-0" aria-label="プロフィールを編集">
-            <Avatar
+            {/* 最初の描画から画像を見せる(Avatar は読み込みを確かめるまで透明。atoms/UserAvatar) */}
+            <UserAvatar
               src={profile.imageUrl}
               size="lg"
               isBordered

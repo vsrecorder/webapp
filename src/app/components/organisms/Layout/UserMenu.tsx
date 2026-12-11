@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import Image from "next/image";
 
-import { Avatar } from "@heroui/avatar";
+import UserAvatar from "@app/components/atoms/UserAvatar";
 import { DropdownTrigger, DropdownMenu, DropdownItem, DropdownSection } from "@heroui/dropdown";
 
 import { addToast, useDisclosure } from "@heroui/react";
@@ -107,7 +107,8 @@ export default function UserMenu({ user, iconUrl, isDevEnv }: Props) {
         }}
       >
         <DropdownTrigger>
-          <Avatar
+          {/* 最初の描画から画像を見せる(Avatar は読み込みを確かめるまで透明。atoms/UserAvatar) */}
+          <UserAvatar
             size="md"
             src={avatarUrl ?? user.image_url}
             className="cursor-pointer transition-transform hover:scale-105"
@@ -122,11 +123,24 @@ export default function UserMenu({ user, iconUrl, isDevEnv }: Props) {
               textValue={user.name}
               className="cursor-default data-[hover=true]:bg-transparent"
             >
-              <div className="flex flex-col gap-2 py-1">
-                <div className="flex items-center gap-3">
-                  <Avatar size="sm" src={avatarUrl ?? user.image_url} />
-                  <div className="flex flex-col min-w-0">
-                    <span className="flex items-center gap-1 text-tiny text-default-400">
+              {/* トレーナー情報のページの名前のカード(organisms/User/UserIdentityCard)と同じ形にする:
+                  グラデーションのヘッダーに枠付きのアイコン・名前、その下の面にユーザIDのコピーボタン */}
+              <div className="-mx-1 -my-0.5 overflow-hidden rounded-xl">
+                <div className="bg-linear-to-br from-primary via-primary to-secondary px-3 pt-3 pb-5 flex items-center gap-3">
+                  {/* 最初の描画から画像を見せる(Avatar は読み込みを確かめるまで透明。atoms/UserAvatar) */}
+                  <UserAvatar
+                    size="md"
+                    src={avatarUrl ?? user.image_url}
+                    isBordered
+                    color="default"
+                    className="shrink-0"
+                    classNames={{ base: "ring-2 ring-white/40" }}
+                  />
+                  <div className="min-w-0 flex flex-col gap-1">
+                    <span className="text-white font-black text-base leading-tight truncate">
+                      {user.name}
+                    </span>
+                    <span className="flex items-center gap-1 text-white/80 text-[0.625rem] font-medium">
                       <Image
                         src={rankImage}
                         alt=""
@@ -137,32 +151,31 @@ export default function UserMenu({ user, iconUrl, isDevEnv }: Props) {
                       />
                       {rankName ?? "ランク取得中…"}
                     </span>
-                    <span className="font-semibold text-sm truncate max-w-40">
-                      {user.name}
-                    </span>
                   </div>
                 </div>
-                <button
-                  onClick={(e) => {
-                    // ドロップダウンを閉じずにコピーする
-                    e.stopPropagation();
-                    handleCopyUserId();
-                  }}
-                  className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-lg bg-default-100 px-4 py-2 cursor-pointer text-default-400 hover:bg-default-200 hover:text-default-600 transition-colors"
-                  aria-label="ユーザIDをコピー"
-                >
-                  <span className="text-[0.5625rem] font-bold text-default-400 uppercase tracking-widest shrink-0">
-                    ユーザID
-                  </span>
-                  <span className="flex-1 text-left text-xs font-mono text-default-600 break-all whitespace-normal">
-                    {user.id}
-                  </span>
-                  {copied ? (
-                    <LuCheck className="w-3 h-3 shrink-0 text-success" />
-                  ) : (
-                    <LuCopy className="w-3 h-3 shrink-0" />
-                  )}
-                </button>
+                <div className="px-2 pt-2 -mt-2 bg-content1 rounded-t-2xl relative z-10">
+                  <button
+                    onClick={(e) => {
+                      // ドロップダウンを閉じずにコピーする
+                      e.stopPropagation();
+                      handleCopyUserId();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-xl bg-default-100 px-3 py-2 cursor-pointer hover:bg-default-200 transition-colors"
+                    aria-label="ユーザIDをコピー"
+                  >
+                    <span className="text-[0.5625rem] font-bold text-default-400 uppercase tracking-widest shrink-0">
+                      ユーザID
+                    </span>
+                    <span className="flex-1 text-left text-xs font-mono text-default-600 break-all whitespace-normal">
+                      {user.id}
+                    </span>
+                    {copied ? (
+                      <LuCheck className="w-3.5 h-3.5 shrink-0 text-success" />
+                    ) : (
+                      <LuCopy className="w-3.5 h-3.5 shrink-0 text-default-400" />
+                    )}
+                  </button>
+                </div>
               </div>
             </DropdownItem>
           </DropdownSection>

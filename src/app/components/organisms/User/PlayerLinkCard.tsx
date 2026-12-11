@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Card, CardBody, Button, useDisclosure } from "@heroui/react";
 import { LuTriangleAlert, LuIdCard } from "react-icons/lu";
 
@@ -10,33 +10,77 @@ import { UserPlayerType } from "@app/types/user_player";
 import { savePlayerLinkedCache, usePlayerLinkedHint } from "@app/utils/playerLinkCache";
 import { triggerPlayerLinkChanged } from "@app/utils/playerLinkEvents";
 import { formatJSTDateNumeric } from "@app/utils/date";
+import { noteServerSnapshot } from "@app/utils/serverSnapshot";
 
-export default function PlayerLinkCard() {
-  const [userPlayer, setUserPlayer] = useState<UserPlayerType | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+type Props = {
+  // サーバ(ページ)が取って渡した連携状態。null は未連携、undefined はサーバで取れなかった
+  // (カードが自分で取る。機能を止めているときもこちら)
+  initial?: UserPlayerType | null;
+  // それを取った時刻(ミリ秒)。取りたてでなければ、マウント直後に裏で取り直す
+  initialFetchedAt?: number | null;
+};
+
+type FetchResult = { data: UserPlayerType | null; known: boolean; disabled: boolean };
+
+async function fetchUserPlayer(): Promise<FetchResult> {
+  const r = await fetch("/api/usersplayers", { cache: "no-store" });
+  if (r.status === 503) {
+    // 機能停止中は連携の有無が分からない
+    return { data: null, known: false, disabled: true };
+  }
+
+  return {
+    data: r.ok ? ((await r.json()) as UserPlayerType | null) : null,
+    known: r.ok,
+    disabled: false,
+  };
+}
+
+export default function PlayerLinkCard({ initial, initialFetchedAt = null }: Props) {
+  // サーバが渡した連携状態があれば、最初の描画から中身を出す(骨格を挟むと、ページを読み直す
+  // たびにカードが一瞬骨格に戻ってちらつく。utils/userPageServer)
+  const seeded = initial !== undefined;
+  const [userPlayer, setUserPlayer] = useState<UserPlayerType | null>(initial ?? null);
+  const [isLoading, setIsLoading] = useState(!seeded);
   const [isFeatureDisabled, setIsFeatureDisabled] = useState(false);
   // 前回の連携状態(スケルトンの高さを決めるためだけに使う)
   const linkedHint = usePlayerLinkedHint();
   const { isOpen, onOpen, onOpenChange } = useDisclosure();
 
-  // マウント時に一度だけ取る(取得中の初期値は上の useState で立てている)
+  /*
+   * マウント時に一度だけ取る(取得中の初期値は上の useState で立てている)。
+   *
+   * サーバが渡した連携状態があるときは、それが取りたてなら取らない。取りたてでなければ
+   * (「戻る」でルータキャッシュの描画結果が使い回されたとき)、出している中身のまま裏で取り直す。
+   * 取り直しが失敗したときは、出している中身を残す(骨格や「未連携」に化けさせない)。
+   */
+  const fetched = useRef(false);
   useEffect(() => {
-    fetch("/api/usersplayers", { cache: "no-store" })
-      .then(async (r) => {
-        if (r.status === 503) {
+    const fresh = noteServerSnapshot("player_link", initialFetchedAt);
+    if (fetched.current) return;
+    fetched.current = true;
+
+    if (seeded) {
+      // サーバが取れた連携状態を、次の骨格の高さのために覚えておく(下の取得と同じ扱い)
+      savePlayerLinkedCache(initial != null);
+      if (fresh) return;
+    }
+
+    // 取り消しは付けない(開発時の StrictMode は effect を2回走らせるが、2回目は上の ref で
+    // 抜けるので、1回目の取得を取り消すと結果を受け取る者がいなくなる)
+    fetchUserPlayer()
+      .then(({ data, known, disabled }) => {
+        if (disabled) {
           setIsFeatureDisabled(true);
-          // 機能停止中は連携の有無が分からないので、キャッシュは触らない
-          return { data: null, known: false };
+        } else if (known || !seeded) {
+          setUserPlayer(data);
         }
-        return { data: r.ok ? ((await r.json()) as UserPlayerType | null) : null, known: r.ok };
-      })
-      .then(({ data, known }) => {
-        setUserPlayer(data);
         setIsLoading(false);
+        // 機能停止中は連携の有無が分からないので、キャッシュは触らない
         if (known) savePlayerLinkedCache(data != null);
       })
       .catch(() => setIsLoading(false));
-  }, []);
+  }, [seeded, initial, initialFetchedAt]);
 
   // ダッシュボードの「連携する」リンク(?link_player=1)から遷移してきた場合はモーダルを自動で開く
   useEffect(() => {
@@ -86,7 +130,7 @@ export default function PlayerLinkCard() {
     return (
       <Card className="shadow-md">
         <CardBody className="p-4 flex flex-col gap-3">
-          <PanelHeading icon={LuIdCard}>プレイヤーズクラブとの連携</PanelHeading>
+          <PanelHeading icon={LuIdCard}>プレイヤーズクラブ連携</PanelHeading>
           <span className="text-xs text-default-500">
             現在、この機能は一時的に停止しております。
           </span>
@@ -101,7 +145,7 @@ export default function PlayerLinkCard() {
     <>
       <Card className="shadow-md">
         <CardBody className="p-4 flex flex-col gap-3">
-          <PanelHeading icon={LuIdCard}>プレイヤーズクラブとの連携</PanelHeading>
+          <PanelHeading icon={LuIdCard}>プレイヤーズクラブ連携</PanelHeading>
 
           {userPlayer ? (
             <span className="px-3 py-2 rounded-xl bg-default-100 text-xs font-mono text-default-600 break-all">

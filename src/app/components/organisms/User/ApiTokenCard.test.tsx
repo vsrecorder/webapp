@@ -482,11 +482,13 @@ describe("ApiTokenCard: 発行", () => {
   const html = (status: number) =>
     new Response("<html><body>nginx</body></html>", { status, headers: { "content-type": "text/html" } });
 
-  it("名前を入れるまで発行できず、渡した相手が読める範囲を先に伝える", async () => {
+  it("名前を入れるまで発行できず、キーで読める範囲を先に伝える", async () => {
     renderCard(list());
 
     const input = await openForm();
 
+    // 「だれが」を書かずにキーの側から伝える(持っていればだれでも使えるので、人に見せないことも添える)
+    expect(screen.getByText(/このキーを使うと、/)).toBeTruthy();
     expect(screen.getByText(/対戦記録・デッキ・メモ・成績をすべて読めます/)).toBeTruthy();
     // 規約に並べたものと同じ範囲を伝える(ユーザ名・ユーザID・称号・Myジム・連携の有無)
     expect(
@@ -495,6 +497,7 @@ describe("ApiTokenCard: 発行", () => {
       ),
     ).toBeTruthy();
     expect(screen.getByText(/書き込みや削除はできません/)).toBeTruthy();
+    expect(screen.getByText(/信頼できる\s*AI エージェントにだけ渡し、ほかの人には見せないでください/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "発行" })).toHaveProperty("disabled", true);
 
     fireEvent.change(input, { target: { value: "Muse" } });

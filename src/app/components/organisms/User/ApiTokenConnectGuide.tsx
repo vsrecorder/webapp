@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { addToast } from "@heroui/react";
 import { LuCheck, LuCopy } from "react-icons/lu";
 
+import SegmentedButtons, { SegmentedOption } from "@app/components/molecules/SegmentedButtons";
 import { musePrompt } from "@app/utils/apiToken";
 
 /*
@@ -96,8 +97,19 @@ type Props = {
   mcpUrl: string;
 };
 
+type GuideTarget = "muse" | "other";
+
+const GUIDE_TARGETS: readonly SegmentedOption<GuideTarget>[] = [
+  { key: "muse", label: "Muse" },
+  { key: "other", label: "ほかの AI エージェント" },
+];
+
 /*
- * つなぎ方。Muse だけは、会話に送る文をそのまま載せる。Muse は設定の画面ではなく会話でコネクタを
+ * つなぎ方。AI ごとの手順をタブで切り替える(最初は Muse)。両方を縦に並べると、発行直後の
+ * 画面でキーの下が長くなり、自分に関係の無いほうまで読むことになるため。切り替えの見た目は、
+ * 発行の画面の「有効期限」と同じ部品(SegmentedButtons)にそろえる。
+ *
+ * Muse だけは、会話に送る文をそのまま載せる。Muse は設定の画面ではなく会話でコネクタを
  * 作るので、「どこに何を入れるか」では伝わらない(文面は運営者の指定。utils/apiToken.ts の musePrompt)。
  *
  * ほかの AI は画面の手順を書かない。AI ごとに画面が違い、変わりやすいので、どの AI でも共通の
@@ -107,10 +119,18 @@ type Props = {
  * キーは、返答で認証情報を求められたときに入れてもらう。
  */
 export default function ApiTokenConnectGuide({ mcpUrl }: Props) {
+  const [target, setTarget] = useState<GuideTarget>("muse");
+
   return (
     <div className="flex flex-col gap-3 text-xs leading-relaxed text-default-600">
-      <div className="flex flex-col gap-1.5">
-        <span className="font-bold text-default-700">Muse の場合</span>
+      <SegmentedButtons
+        ariaLabel="つなぐ AI エージェント"
+        options={GUIDE_TARGETS}
+        value={target}
+        onChange={setTarget}
+      />
+
+      {target === "muse" ? (
         <ol className="flex list-decimal flex-col gap-2 pl-4">
           <li>
             Muse の新しい会話で、次の文を送ります。
@@ -125,10 +145,7 @@ export default function ApiTokenConnectGuide({ mcpUrl }: Props) {
           </li>
           <li>返答で認証情報を求められたら、発行したアクセスキーを入力します。</li>
         </ol>
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <span className="font-bold text-default-700">ほかの AI エージェントの場合</span>
+      ) : (
         <ol className="flex list-decimal flex-col gap-2 pl-4">
           <li>
             AI エージェントの設定（カスタムコネクタや MCP サーバの追加）に、次の接続先を登録します。
@@ -146,7 +163,7 @@ export default function ApiTokenConnectGuide({ mcpUrl }: Props) {
             </span>
           </li>
         </ol>
-      </div>
+      )}
 
       <p>
         つながったら、「最近の対戦を振り返って」「よく負けている相手のデッキは？」のように聞いてください。

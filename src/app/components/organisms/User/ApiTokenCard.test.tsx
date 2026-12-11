@@ -351,7 +351,13 @@ describe("ApiTokenCard: 発行", () => {
 
     const input = await openForm();
 
-    expect(screen.getByText(/対戦記録・デッキ・メモをすべて読めます/)).toBeTruthy();
+    expect(screen.getByText(/対戦記録・デッキ・メモ・成績をすべて読めます/)).toBeTruthy();
+    // 規約に並べたものと同じ範囲を伝える(ユーザ名・ユーザID・称号・Myジム・連携の有無)
+    expect(
+      screen.getByText(
+        /ユーザ名・ユーザID・称号とランク・Myジムの店舗・プレイヤーズクラブと連携しているかも読めます/,
+      ),
+    ).toBeTruthy();
     expect(screen.getByText(/書き込みや削除はできません/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "発行" })).toHaveProperty("disabled", true);
 

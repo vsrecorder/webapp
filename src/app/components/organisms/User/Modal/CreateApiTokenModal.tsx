@@ -246,11 +246,14 @@ export default function CreateApiTokenModal({
                 <div className="flex items-start gap-2 rounded-xl bg-warning-50 p-3 text-xs leading-relaxed text-warning-600">
                   <LuTriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>
+                    {/* 読める範囲は、利用規約・プライバシーポリシーに並べたものと揃える
+                        (MCP のツールを足して読めるものが増えたら、3か所とも直す) */}
                     このキーを渡した相手は、
                     <span className="font-bold">
-                      あなたの対戦記録・デッキ・メモをすべて読めます
+                      あなたの対戦記録・デッキ・メモ・成績をすべて読めます
                     </span>
-                    。書き込みや削除はできません。信頼できる AI エージェントにだけ渡してください。
+                    。ユーザ名・ユーザID・称号とランク・Myジムの店舗・プレイヤーズクラブと連携しているかも読めます。書き込みや削除はできません。信頼できる
+                    AI エージェントにだけ渡してください。
                   </span>
                 </div>
               </ModalBody>

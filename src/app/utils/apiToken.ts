@@ -113,3 +113,21 @@ export const API_TOKEN_REQUEST_TIMEOUT_MS = 15_000;
 export function mcpEndpointUrl(domain: string): string {
   return `https://${domain}/api/v1beta/mcp`;
 }
+
+/*
+ * Muse の新しい会話に送る文。Muse はこの文を読んで、バトレコにつなぐカスタムコネクタを作る。
+ * 返答で認証情報を求められたら、利用者が発行したアクセスキーを入れる(文には入れない)。
+ *
+ * 文面は運営者の指定のまま(2026-12-12)。URL の前後の空白も含めて変えない。Muse は文から URL を
+ * 読み取るので、URL のすぐ後ろに句読点が付くと、それも URL に含めてしまうことがある
+ * (バトラボの /ai の文も、URL の後ろを「 、」にしている)。
+ */
+export function musePrompt(mcpUrl: string): string {
+  return [
+    "バトレコのカスタムコネクタを作ってください。",
+    "",
+    `下記はMCPサーバのURLです。 ${mcpUrl} `,
+    "",
+    "認証はBearerトークンで、利用時はすべてのリクエストにAuthorizationヘッダーを付けてください。",
+  ].join("\n");
+}

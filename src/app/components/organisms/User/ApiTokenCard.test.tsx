@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { musePrompt } from "@app/utils/apiToken";
 import ApiTokenCard from "@app/components/organisms/User/ApiTokenCard";
 
 import { ApiTokenGetResponseType, ApiTokenType } from "@app/types/api_token";
@@ -454,6 +455,23 @@ describe("ApiTokenCard: 一覧", () => {
     expect(document.body.textContent).toContain("「Bearer トークン」");
     expect(document.body.textContent).not.toContain("API キー");
   });
+
+  it("つなぎ方に、Muse に送る文を出し、そのままコピーできる", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    renderCard(list());
+
+    // 文は改行ごと見せ、接続先の URL を差し込んである
+    const prompt = screen.getByLabelText("Muse に送る文");
+    expect(prompt.textContent).toBe(musePrompt(MCP_URL));
+    expect(prompt.textContent).toContain(MCP_URL);
+    expect(prompt.className).toContain("whitespace-pre-wrap");
+    // キーは文に入れず、返答で求められたときに入れてもらう
+    expect(document.body.textContent).toContain("返答で認証情報を求められたら、発行したアクセスキーを入力します。");
+
+    fireEvent.click(screen.getByRole("button", { name: "Muse に送る文をコピーする" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(musePrompt(MCP_URL)));
+  });
 });
 
 describe("ApiTokenCard: 発行", () => {
@@ -830,7 +848,9 @@ describe("ApiTokenCard: 発行", () => {
 
     submit();
     await screen.findByText("アクセスキーを発行しました");
-    expect(leave()).toBe(true);
+    // 確認の仕掛けは、表示のあとの effect で入る。表示が出た直後だと、負荷の高いときに
+    // まだ入っていないことがある(全体を並列で流したときに1回落ちた)ので、入るのを待つ
+    await waitFor(() => expect(leave()).toBe(true));
     expect(isPageReloadHeld()).toBe(true);
 
     closeKeyWithoutCopying();

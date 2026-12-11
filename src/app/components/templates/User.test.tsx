@@ -6,7 +6,7 @@ import TemplateUser from "@app/components/templates/User";
 
 /*
  * トレーナー情報のページのパネルの並び(2026-12-12、運営者の指示)。
- * 名前とユーザIDのカードの下に、通知 → プレイヤーズクラブとの連携 → AI エージェント連携 → Myジム を並べる。
+ * 名前とユーザIDのカードの下に、通知 → プレイヤーズクラブ連携 → AI エージェント連携 → Myジム を並べる。
  * 称号とランク・バッジは出さない(ダッシュボードにある)。
  */
 
@@ -31,7 +31,7 @@ vi.mock("@app/components/organisms/User/PushNotificationCard", () => ({ default:
 afterEach(cleanup);
 
 describe("TemplateUser", () => {
-  it("名前とユーザIDのカードの下に、通知・プレイヤーズクラブとの連携・AI エージェント連携・Myジムだけをこの順に並べる", () => {
+  it("名前とユーザIDのカードの下に、通知・プレイヤーズクラブ連携・AI エージェント連携・Myジムだけをこの順に並べる", () => {
     render(
       <TemplateUser
         id="user-1"

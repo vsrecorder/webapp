@@ -12,7 +12,7 @@ import type { UserGymGetResponseType } from "@app/types/user_gym";
 import type { UserPlayerType } from "@app/types/user_player";
 
 /*
- * トレーナー情報のページの、名前とユーザID・プレイヤーズクラブとの連携・Myジムのカード。
+ * トレーナー情報のページの、名前とユーザID・プレイヤーズクラブ連携・Myジムのカード。
  *
  * サーバ(ページ)が取って渡した値があれば、最初の描画から中身を出す。骨格から始めると、
  * ページを読み直す(Android の引っ張って更新など)たびに、出ていたカードが一瞬骨格に戻って
@@ -131,10 +131,12 @@ describe("名前とユーザIDのカード", () => {
   });
 });
 
-describe("プレイヤーズクラブとの連携のカード", () => {
+describe("プレイヤーズクラブ連携のカード", () => {
   it("サーバが渡した連携状態があれば、最初の描画から出し、取りたてなら取りに行かない", async () => {
     const { container } = render(<PlayerLinkCard initial={userPlayer} initialFetchedAt={fresh()} />);
 
+    // 見出しは「プレイヤーズクラブ連携」(2026-12-12、運営者の指示で「との」を外した)
+    expect(screen.getByText("プレイヤーズクラブ連携")).toBeTruthy();
     expect(screen.getByText("プレイヤーID:0045780037")).toBeTruthy();
     expect(hasSkeleton(container)).toBe(false);
     await act(async () => {});

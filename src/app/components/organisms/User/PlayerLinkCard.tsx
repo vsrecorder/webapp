@@ -130,7 +130,7 @@ export default function PlayerLinkCard({ initial, initialFetchedAt = null }: Pro
     return (
       <Card className="shadow-md">
         <CardBody className="p-4 flex flex-col gap-3">
-          <PanelHeading icon={LuIdCard}>プレイヤーズクラブとの連携</PanelHeading>
+          <PanelHeading icon={LuIdCard}>プレイヤーズクラブ連携</PanelHeading>
           <span className="text-xs text-default-500">
             現在、この機能は一時的に停止しております。
           </span>
@@ -145,7 +145,7 @@ export default function PlayerLinkCard({ initial, initialFetchedAt = null }: Pro
     <>
       <Card className="shadow-md">
         <CardBody className="p-4 flex flex-col gap-3">
-          <PanelHeading icon={LuIdCard}>プレイヤーズクラブとの連携</PanelHeading>
+          <PanelHeading icon={LuIdCard}>プレイヤーズクラブ連携</PanelHeading>
 
           {userPlayer ? (
             <span className="px-3 py-2 rounded-xl bg-default-100 text-xs font-mono text-default-600 break-all">

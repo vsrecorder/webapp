@@ -491,7 +491,7 @@ describe("ApiTokenCard: 発行", () => {
     // 規約に並べたものと同じ範囲を伝える(ユーザ名・ユーザID・称号・Myジム・連携の有無)
     expect(
       screen.getByText(
-        /ユーザ名・ユーザID・称号とランク・Myジムの店舗・プレイヤーズクラブと連携しているかも読めます/,
+        /ユーザ名・ユーザID・称号とランク（判定に使うシティリーグの成績を含む）・Myジムの店舗・プレイヤーズクラブと連携しているかも読めます/,
       ),
     ).toBeTruthy();
     expect(screen.getByText(/書き込みや削除はできません/)).toBeTruthy();

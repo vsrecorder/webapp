@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { addToast } from "@heroui/react";
 import { LuCheck, LuCopy } from "react-icons/lu";
 
+import SegmentedButtons, { SegmentedOption } from "@app/components/molecules/SegmentedButtons";
+import { musePrompt } from "@app/utils/apiToken";
+
 /*
  * AI エージェント連携の「コピーできる1行」と「つなぎ方」。
  * ユーザページのカード(ApiTokenCard)と、発行直後の画面(CreateApiTokenModal)の両方で使う。
@@ -18,6 +21,8 @@ type CopyRowProps = {
   onCopied?: () => void;
   // 出たときに、コピーのボタンへフォーカスを移す(発行直後の画面で使う)
   focusOnMount?: boolean;
+  // 改行を含む文(Muse に送る文)。改行をそのまま見せ、等幅にしない
+  multiline?: boolean;
 };
 
 /*
@@ -27,7 +32,14 @@ type CopyRowProps = {
  * 長押しで全体を選んで写せるようにするため。iOS の writeText は利用者の操作の中で呼ぶ必要が
  * あるので、押したその場で呼び、間に await を挟まない。
  */
-export function CopyRow({ label, value, copiedTitle, onCopied, focusOnMount = false }: CopyRowProps) {
+export function CopyRow({
+  label,
+  value,
+  copiedTitle,
+  onCopied,
+  focusOnMount = false,
+  multiline = false,
+}: CopyRowProps) {
   const [copied, setCopied] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
@@ -61,7 +73,9 @@ export function CopyRow({ label, value, copiedTitle, onCopied, focusOnMount = fa
       <span
         role="group"
         aria-label={label}
-        className="min-w-0 flex-1 select-all break-all rounded-xl bg-default-100 px-3 py-2 font-mono text-xs text-default-700"
+        className={`min-w-0 flex-1 select-all break-all rounded-xl bg-default-100 px-3 py-2 text-xs text-default-700 ${
+          multiline ? "whitespace-pre-wrap leading-relaxed" : "font-mono"
+        }`}
       >
         {value}
       </span>
@@ -83,31 +97,77 @@ type Props = {
   mcpUrl: string;
 };
 
+type GuideTarget = "muse" | "other";
+
+const GUIDE_TARGETS: readonly SegmentedOption<GuideTarget>[] = [
+  { key: "muse", label: "Muse" },
+  { key: "other", label: "ほかの AI エージェント" },
+];
+
 /*
- * つなぎ方。特定の AI の画面の手順は書かない。AI ごとに画面が違い、変わりやすいので、
- * どの AI でも共通の「何をどこへ入れるか」だけを書く(バトラボの /ai と同じ考え方)。
+ * つなぎ方。AI ごとの手順をタブで切り替える(最初は Muse)。両方を縦に並べると、発行直後の
+ * 画面でキーの下が長くなり、自分に関係の無いほうまで読むことになるため。切り替えの見た目は、
+ * 発行の画面の「有効期限」と同じ部品(SegmentedButtons)にそろえる。
+ *
+ * Muse だけは、会話に送る文をそのまま載せる。Muse は設定の画面ではなく会話でコネクタを
+ * 作るので、「どこに何を入れるか」では伝わらない(文面は運営者の指定。utils/apiToken.ts の musePrompt)。
+ *
+ * ほかの AI は画面の手順を書かない。AI ごとに画面が違い、変わりやすいので、どの AI でも共通の
+ * 「何をどこへ入れるか」だけを書く(バトラボの /ai と同じ考え方)。
+ *
+ * アクセスキーは Muse に送る文に入れない。文は会話に残り、だれにでも見せられる形でコピーされるため。
+ * キーは、返答で認証情報を求められたときに入れてもらう。
  */
 export default function ApiTokenConnectGuide({ mcpUrl }: Props) {
+  const [target, setTarget] = useState<GuideTarget>("muse");
+
   return (
-    <ol className="flex list-decimal flex-col gap-2 pl-4 text-xs leading-relaxed text-default-600">
-      <li>
-        AI エージェントの設定（カスタムコネクタや MCP サーバの追加）に、次の接続先を登録します。
-        <div className="mt-1.5 -ml-4">
-          <CopyRow label="接続先のURL" value={mcpUrl} copiedTitle="接続先のURLをコピーしました" />
-        </div>
-      </li>
-      <li>
-        認証の方式は「Bearer トークン」を選び、発行したアクセスキーを入力します。ヘッダーを自分で指定する AI では、次の形にします。
-        {/* バトレコが読むのは Authorization ヘッダーだけ。「API キー」方式は AI によって
-            X-API-Key など別のヘッダーで送るので、案内しない(送られても 401 になる) */}
-        {/* 文の中に置くと単語の途中で折り返す(Author / ization)ので、1行で独立させる */}
-        <span className="mt-1.5 -ml-4 block rounded-xl bg-default-100 px-3 py-2 font-mono text-xs text-default-700">
-          Authorization: Bearer アクセスキー
-        </span>
-      </li>
-      <li>
+    <div className="flex flex-col gap-3 text-xs leading-relaxed text-default-600">
+      <SegmentedButtons
+        ariaLabel="つなぐ AI エージェント"
+        options={GUIDE_TARGETS}
+        value={target}
+        onChange={setTarget}
+      />
+
+      {target === "muse" ? (
+        <ol className="flex list-decimal flex-col gap-2 pl-4">
+          <li>
+            Muse の新しい会話で、次の文を送ります。
+            <div className="mt-1.5 -ml-4">
+              <CopyRow
+                label="Muse に送る文"
+                value={musePrompt(mcpUrl)}
+                copiedTitle="Muse に送る文をコピーしました"
+                multiline
+              />
+            </div>
+          </li>
+          <li>返答で認証情報を求められたら、発行したアクセスキーを入力します。</li>
+        </ol>
+      ) : (
+        <ol className="flex list-decimal flex-col gap-2 pl-4">
+          <li>
+            AI エージェントの設定（カスタムコネクタや MCP サーバの追加）に、次の接続先を登録します。
+            <div className="mt-1.5 -ml-4">
+              <CopyRow label="接続先のURL" value={mcpUrl} copiedTitle="接続先のURLをコピーしました" />
+            </div>
+          </li>
+          <li>
+            認証の方式は「Bearer トークン」を選び、発行したアクセスキーを入力します。ヘッダーを自分で指定する AI では、次の形にします。
+            {/* バトレコが読むのは Authorization ヘッダーだけ。「API キー」方式は AI によって
+                X-API-Key など別のヘッダーで送るので、案内しない(送られても 401 になる) */}
+            {/* 文の中に置くと単語の途中で折り返す(Author / ization)ので、1行で独立させる */}
+            <span className="mt-1.5 -ml-4 block rounded-xl bg-default-100 px-3 py-2 font-mono text-xs text-default-700">
+              Authorization: Bearer アクセスキー
+            </span>
+          </li>
+        </ol>
+      )}
+
+      <p>
         つながったら、「最近の対戦を振り返って」「よく負けている相手のデッキは？」のように聞いてください。
-      </li>
-    </ol>
+      </p>
+    </div>
   );
 }

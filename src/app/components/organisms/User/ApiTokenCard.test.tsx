@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { musePrompt } from "@app/utils/apiToken";
 import ApiTokenCard from "@app/components/organisms/User/ApiTokenCard";
 
 import { ApiTokenGetResponseType, ApiTokenType } from "@app/types/api_token";
@@ -26,6 +27,8 @@ const routerRefresh = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: routerRefresh }) }));
 
 const MCP_URL = "https://vsrecorder.test/api/v1beta/mcp";
+// 一覧の行のキー名だけを探す(つなぎ方のタブにも「Muse」がある)
+const TOKEN_NAME = { selector: "span.truncate" };
 const PLAINTEXT = "vsr_pat_" + "k".repeat(39) + "Ab3d";
 
 const token = (overrides: Partial<ApiTokenType> = {}): ApiTokenType => ({
@@ -161,7 +164,7 @@ describe("ApiTokenCard: 出すかどうか", () => {
     renderCard(list({ enabled: false, api_tokens: [token()] }));
 
     expect(screen.getByText(/一時的に停止しています/)).toBeTruthy();
-    expect(screen.getByText("Muse")).toBeTruthy();
+    expect(screen.getByText("Muse", TOKEN_NAME)).toBeTruthy();
     expect(screen.getByRole("button", { name: "「Muse」を無効にする" })).toBeTruthy();
     expect(issueButton()).toBeNull();
   });
@@ -172,7 +175,7 @@ describe("ApiTokenCard: 出すかどうか", () => {
     const { container } = render(<ApiTokenCard initial={null} mcpUrl={MCP_URL} />);
     expect(container.childElementCount).toBe(0);
 
-    await screen.findByText("Muse");
+    await screen.findByText("Muse", TOKEN_NAME);
     // 取りに行くのは1回だけ(マウント直後の取り直しと重ねない)
     expect(gets.count).toBe(1);
   });
@@ -191,7 +194,7 @@ describe("ApiTokenCard: 出すかどうか", () => {
     fail = false;
     fireEvent.click(screen.getByRole("button", { name: /再/ }));
 
-    await screen.findByText("Muse");
+    await screen.findByText("Muse", TOKEN_NAME);
   });
 });
 
@@ -209,7 +212,7 @@ describe("ApiTokenCard: 一覧の鮮度", () => {
     // 取り直しを待たずに、渡された一覧で出す(欄を出すかどうかが最初の描画で決まる)
     expect(issueButton()).toBeTruthy();
 
-    await screen.findByText("Muse");
+    await screen.findByText("Muse", TOKEN_NAME);
     expect(gets.count).toBe(1);
   });
 
@@ -217,9 +220,9 @@ describe("ApiTokenCard: 一覧の鮮度", () => {
     stubFetch(list());
 
     render(<ApiTokenCard initial={list({ api_tokens: [token()] })} mcpUrl={MCP_URL} />);
-    expect(screen.getByText("Muse")).toBeTruthy();
+    expect(screen.getByText("Muse", TOKEN_NAME)).toBeTruthy();
 
-    await waitFor(() => expect(screen.queryByText("Muse")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Muse", TOKEN_NAME)).toBeNull());
   });
 
   it("裏の取り直しが失敗しても、渡された一覧を出したままにする", async () => {
@@ -229,7 +232,7 @@ describe("ApiTokenCard: 一覧の鮮度", () => {
     render(<ApiTokenCard initial={list({ api_tokens: [token()] })} mcpUrl={MCP_URL} />);
 
     await waitFor(() => expect(console.error).toHaveBeenCalled());
-    expect(screen.getByText("Muse")).toBeTruthy();
+    expect(screen.getByText("Muse", TOKEN_NAME)).toBeTruthy();
     expect(screen.queryByText(/取得に失敗しました/)).toBeNull();
   });
 
@@ -445,14 +448,53 @@ describe("ApiTokenCard: 一覧", () => {
     expect(screen.queryByText(/使えるキーは2本までです/)).toBeNull();
   });
 
-  it("つなぎ方に、接続先の URL と認証の指定を出す", () => {
+  it("つなぎ方は Muse の手順から見せ、タブで「ほかの AI エージェント」の手順に切り替えられる", () => {
     renderCard(list());
+
+    const museTab = screen.getByRole("button", { name: "Muse" });
+    const otherTab = screen.getByRole("button", { name: "ほかの AI エージェント" });
+    expect(museTab.getAttribute("aria-pressed")).toBe("true");
+    expect(otherTab.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByLabelText("Muse に送る文")).toBeTruthy();
+    expect(screen.queryByLabelText("接続先のURL")).toBeNull();
+
+    fireEvent.click(otherTab);
+    expect(otherTab.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByLabelText("Muse に送る文")).toBeNull();
+    expect(screen.getByLabelText("接続先のURL")).toBeTruthy();
+
+    fireEvent.click(museTab);
+    expect(screen.getByLabelText("Muse に送る文")).toBeTruthy();
+    // どちらのタブでも、つながったあとの聞き方は出す
+    expect(document.body.textContent).toContain("つながったら、");
+  });
+
+  it("つなぎ方の「ほかの AI エージェント」に、接続先の URL と認証の指定を出す", () => {
+    renderCard(list());
+    fireEvent.click(screen.getByRole("button", { name: "ほかの AI エージェント" }));
 
     expect(screen.getByLabelText("接続先のURL").textContent).toBe(MCP_URL);
     expect(document.body.textContent).toContain("Authorization: Bearer アクセスキー");
     // バトレコが読むのは Authorization ヘッダーだけ。別のヘッダーで送る「API キー」方式は案内しない
     expect(document.body.textContent).toContain("「Bearer トークン」");
     expect(document.body.textContent).not.toContain("API キー");
+  });
+
+  it("つなぎ方に、Muse に送る文を出し、そのままコピーできる", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    renderCard(list());
+
+    // 文は改行ごと見せ、接続先の URL を差し込んである
+    const prompt = screen.getByLabelText("Muse に送る文");
+    expect(prompt.textContent).toBe(musePrompt(MCP_URL));
+    expect(prompt.textContent).toContain(MCP_URL);
+    expect(prompt.className).toContain("whitespace-pre-wrap");
+    // キーは文に入れず、返答で求められたときに入れてもらう
+    expect(document.body.textContent).toContain("返答で認証情報を求められたら、発行したアクセスキーを入力します。");
+
+    fireEvent.click(screen.getByRole("button", { name: "Muse に送る文をコピーする" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(musePrompt(MCP_URL)));
   });
 });
 
@@ -833,7 +875,9 @@ describe("ApiTokenCard: 発行", () => {
 
     submit();
     await screen.findByText("アクセスキーを発行しました");
-    expect(leave()).toBe(true);
+    // 確認の仕掛けは、表示のあとの effect で入る。表示が出た直後だと、負荷の高いときに
+    // まだ入っていないことがある(全体を並列で流したときに1回落ちた)ので、入るのを待つ
+    await waitFor(() => expect(leave()).toBe(true));
     expect(isPageReloadHeld()).toBe(true);
 
     closeKeyWithoutCopying();
@@ -968,7 +1012,7 @@ describe("ApiTokenCard: 無効化", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(calls).toHaveLength(0);
-    expect(screen.getByText("Muse")).toBeTruthy();
+    expect(screen.getByText("Muse", TOKEN_NAME)).toBeTruthy();
     expect(routerRefresh).not.toHaveBeenCalled();
   });
 

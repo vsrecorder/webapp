@@ -12,6 +12,7 @@ import {
   isAppJsonResponse,
   isValidApiTokenName,
   mcpEndpointUrl,
+  musePrompt,
   usableApiTokenCount,
 } from "@app/utils/apiToken";
 
@@ -131,6 +132,22 @@ describe("isAppJsonResponse", () => {
     expect(isAppJsonResponse(withType("text/html"))).toBe(false);
     expect(isAppJsonResponse(withType("text/html; charset=utf-8"))).toBe(false);
     expect(isAppJsonResponse(new Response(null, { status: 503 }))).toBe(false);
+  });
+});
+
+describe("musePrompt", () => {
+  it("運営者の指定の文面に、接続先の URL を差し込む(URL の前後の空白も含めて変えない)", () => {
+    expect(musePrompt("https://vsrecorder.mobi/api/v1beta/mcp")).toBe(
+      "バトレコのカスタムコネクタを作ってください。\n" +
+        "\n" +
+        "下記はMCPサーバのURLです。 https://vsrecorder.mobi/api/v1beta/mcp \n" +
+        "\n" +
+        "認証はBearerトークンで、利用時はすべてのリクエストにAuthorizationヘッダーを付けてください。",
+    );
+  });
+
+  it("アクセスキーは文に入れない", () => {
+    expect(musePrompt("https://vsrecorder.mobi/api/v1beta/mcp")).not.toMatch(/Bearer [A-Za-z0-9_-]{8,}/);
   });
 });
 

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button, Card, CardBody, useDisclosure } from "@heroui/react";
 import { LuHouse } from "react-icons/lu";
 
+import PanelHeading from "@app/components/atoms/PanelHeading";
 import FetchErrorBox from "@app/components/molecules/FetchErrorBox";
 import MyGymEditModal from "@app/components/organisms/MyGym/MyGymEditModal";
 import MyGymShopRow from "@app/components/organisms/MyGym/MyGymShopRow";
@@ -91,12 +92,7 @@ export default function MyGymCard() {
     <>
       <Card className="shadow-md">
         <CardBody className="flex flex-col gap-3 p-4">
-          <div className="flex items-center gap-2">
-            <LuHouse className="h-4 w-4 shrink-0 text-default-400" />
-            <span className="text-[0.5625rem] font-bold uppercase tracking-widest text-default-400">
-              Myジム
-            </span>
-          </div>
+          <PanelHeading icon={LuHouse}>Myジム</PanelHeading>
 
           {userGyms.length === 0 ? (
             <span className="text-xs text-default-500">まだ登録されていません</span>

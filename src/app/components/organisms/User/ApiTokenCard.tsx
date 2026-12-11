@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button, Card, CardBody, useDisclosure } from "@heroui/react";
 import { LuBot, LuChevronDown, LuTriangleAlert } from "react-icons/lu";
 
+import PanelHeading from "@app/components/atoms/PanelHeading";
 import FetchErrorBox from "@app/components/molecules/FetchErrorBox";
 import ApiTokenConnectGuide from "@app/components/organisms/User/ApiTokenConnectGuide";
 import CreateApiTokenModal from "@app/components/organisms/User/Modal/CreateApiTokenModal";
@@ -35,14 +36,7 @@ type Props = {
 const TITLE = "AI エージェント連携";
 
 function CardHeading() {
-  return (
-    <div className="flex items-center gap-2">
-      <LuBot className="h-4 w-4 shrink-0 text-default-400" />
-      <span className="text-[0.5625rem] font-bold uppercase tracking-widest text-default-400">
-        {TITLE}
-      </span>
-    </div>
-  );
+  return <PanelHeading icon={LuBot}>{TITLE}</PanelHeading>;
 }
 
 // 取得に失敗したときの高さの型枠(FetchErrorBox の sizer)。実カードの「見出し＋説明＋ボタン」に合わせる

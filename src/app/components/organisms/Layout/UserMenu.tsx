@@ -172,7 +172,7 @@ export default function UserMenu({ user, iconUrl, isDevEnv }: Props) {
               key="profile"
               color="default"
               startContent={<LuUser className="w-4 h-4" />}
-              description="称号やバッジを確認"
+              description="通知や連携の設定"
               onPress={() => {
                 router.push("/users");
               }}

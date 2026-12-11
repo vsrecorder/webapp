@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Card, CardBody, Button, useDisclosure } from "@heroui/react";
 import { LuTriangleAlert, LuIdCard } from "react-icons/lu";
 
+import PanelHeading from "@app/components/atoms/PanelHeading";
 import LinkPlayerIdModal from "@app/components/organisms/User/Modal/LinkPlayerIdModal";
 import { UserPlayerType } from "@app/types/user_player";
 import { savePlayerLinkedCache, usePlayerLinkedHint } from "@app/utils/playerLinkCache";
@@ -85,12 +86,7 @@ export default function PlayerLinkCard() {
     return (
       <Card className="shadow-md">
         <CardBody className="p-4 flex flex-col gap-3">
-          <div className="flex items-center gap-2">
-            <LuIdCard className="w-4 h-4 text-default-400 shrink-0" />
-            <span className="text-[0.5625rem] font-bold text-default-400 uppercase tracking-widest">
-              プレイヤーズクラブとの連携
-            </span>
-          </div>
+          <PanelHeading icon={LuIdCard}>プレイヤーズクラブとの連携</PanelHeading>
           <span className="text-xs text-default-500">
             現在、この機能は一時的に停止しております。
           </span>
@@ -105,12 +101,7 @@ export default function PlayerLinkCard() {
     <>
       <Card className="shadow-md">
         <CardBody className="p-4 flex flex-col gap-3">
-          <div className="flex items-center gap-2">
-            <LuIdCard className="w-4 h-4 text-default-400 shrink-0" />
-            <span className="text-[0.5625rem] font-bold text-default-400 uppercase tracking-widest">
-              プレイヤーズクラブとの連携
-            </span>
-          </div>
+          <PanelHeading icon={LuIdCard}>プレイヤーズクラブとの連携</PanelHeading>
 
           {userPlayer ? (
             <span className="px-3 py-2 rounded-xl bg-default-100 text-xs font-mono text-default-600 break-all">

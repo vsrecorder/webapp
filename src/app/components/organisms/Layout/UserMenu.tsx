@@ -124,8 +124,10 @@ export default function UserMenu({ user, iconUrl, isDevEnv }: Props) {
               className="cursor-default data-[hover=true]:bg-transparent"
             >
               {/* トレーナー情報のページの名前のカード(organisms/User/UserIdentityCard)と同じ形にする:
-                  グラデーションのヘッダーに枠付きのアイコン・名前、その下の面にユーザIDのコピーボタン */}
-              <div className="-mx-1 -my-0.5 overflow-hidden rounded-xl">
+                  グラデーションのヘッダーに枠付きのアイコン・名前、その下の面にユーザIDのコピーボタン。
+                  影もカードと同じ shadow-md。暗い表示ではメニューの地とパネルが同じ色で影が見えないので濃くする。
+                  下に出る影の分だけ下の余白(mb-1)を空ける */}
+              <div className="-mx-1 -mt-0.5 mb-1 overflow-hidden rounded-xl shadow-md dark:shadow-black/60">
                 <div className="bg-linear-to-br from-primary via-primary to-secondary px-3 pt-3 pb-5 flex items-center gap-3">
                   {/* 最初の描画から画像を見せる(Avatar は読み込みを確かめるまで透明。atoms/UserAvatar) */}
                   <UserAvatar
@@ -153,7 +155,7 @@ export default function UserMenu({ user, iconUrl, isDevEnv }: Props) {
                     </span>
                   </div>
                 </div>
-                <div className="px-2 pt-2 -mt-2 bg-content1 rounded-t-2xl relative z-10">
+                <div className="p-2 -mt-2 bg-content1 rounded-t-2xl relative z-10">
                   <button
                     onClick={(e) => {
                       // ドロップダウンを閉じずにコピーする

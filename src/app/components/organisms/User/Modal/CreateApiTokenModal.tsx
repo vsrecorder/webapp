@@ -163,6 +163,11 @@ export default function CreateApiTokenModal({
         if (locked) return;
         onOpenChange();
       }}
+      classNames={{
+        // scrollBehavior="inside" 既定の max-h(100%-8rem) だと、幅 320px の画面で注意書きの
+        // 末尾(信頼できる相手にだけ渡す旨)がスクロールの下に隠れるため、余白を 3rem まで縮める
+        base: "max-h-[calc(100%-3rem)]",
+      }}
     >
       <ModalContent>
         {(onClose) =>

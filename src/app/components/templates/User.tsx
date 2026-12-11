@@ -19,18 +19,26 @@ type Props = {
   // AI エージェント連携のアクセスキーの一覧。カードを出すかどうかが最初の描画で決まるよう、
   // ページ(サーバ側)で取って渡す。取れなかったときは null(カードが取り直す)
   apiTokens: ApiTokenGetResponseType | null;
+  // その一覧をサーバが取った時刻(ミリ秒)。取れなかったときは null
+  apiTokensFetchedAt: number | null;
   // AI エージェントの接続先(MCP エンドポイント)の URL
   mcpUrl: string;
 };
 
-export default function TemplateUser({ id, championshipSeries, apiTokens, mcpUrl }: Props) {
+export default function TemplateUser({
+  id,
+  championshipSeries,
+  apiTokens,
+  apiTokensFetchedAt,
+  mcpUrl,
+}: Props) {
   return (
     <div className="pt-3 pb-6 max-w-2xl mx-auto w-full flex flex-col gap-3">
       <UserIdentityCard userId={id} />
       <PlayerLinkCard />
       <MyGymCard />
       <PushNotificationCard />
-      <ApiTokenCard initial={apiTokens} mcpUrl={mcpUrl} />
+      <ApiTokenCard initial={apiTokens} initialFetchedAt={apiTokensFetchedAt} mcpUrl={mcpUrl} />
       <DesignationPanel userId={id} championshipSeries={championshipSeries} />
       <BadgeGallery userId={id} championshipSeries={championshipSeries} />
       <EnvironmentBadgeGallery userId={id} />

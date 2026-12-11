@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import ApiTokenCard from "@app/components/organisms/User/ApiTokenCard";
 
 import { ApiTokenGetResponseType, ApiTokenType } from "@app/types/api_token";
+import { isPageReloadHeld } from "@app/utils/pageReloadHold";
+import { SERVER_SNAPSHOT_FRESH_MS, resetServerSnapshotsForTest } from "@app/utils/serverSnapshot";
 
 // 完了・失敗の通知(addToast)だけを差し替える。他の HeroUI の部品は本物を使う
 const addToast = vi.hoisted(() =>
@@ -136,6 +138,7 @@ afterEach(() => {
   addToast.mockClear();
   sendGAEvent.mockClear();
   routerRefresh.mockClear();
+  resetServerSnapshotsForTest();
 });
 
 describe("ApiTokenCard: 出すかどうか", () => {
@@ -159,7 +162,7 @@ describe("ApiTokenCard: 出すかどうか", () => {
 
     expect(screen.getByText(/一時的に停止しています/)).toBeTruthy();
     expect(screen.getByText("Muse")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "無効にする" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "「Muse」を無効にする" })).toBeTruthy();
     expect(issueButton()).toBeNull();
   });
 
@@ -244,7 +247,7 @@ describe("ApiTokenCard: 一覧の鮮度", () => {
       return revoking(method, path, body, state);
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "無効にする" }));
+    fireEvent.click(screen.getByRole("button", { name: "「Muse」を無効にする" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "無効にする" }));
     await waitFor(() => expect(rowTexts()).toHaveLength(0));
@@ -255,6 +258,106 @@ describe("ApiTokenCard: 一覧の鮮度", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
 
     expect(rowTexts()).toHaveLength(0);
+  });
+});
+
+/*
+ * サーバがたったいま取った一覧だと分かるときは、マウント直後の取り直しを省く
+ * (ページを開くたびに、サーバ側とブラウザ側で一覧を2回取っていた)。
+ * 上の「一覧の鮮度」は、取った時刻が渡されないとき(見分けが付かないとき)の動き。
+ */
+describe("ApiTokenCard: 取りたての一覧は取り直さない", () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+  const card = (initial: ApiTokenGetResponseType, fetchedAt: number | null) => (
+    <ApiTokenCard initial={initial} initialFetchedAt={fetchedAt} mcpUrl={MCP_URL} />
+  );
+
+  it.each([
+    ["欄が出ない利用者(無効・キーなし)", list({ enabled: false })],
+    ["欄が出る利用者", list({ api_tokens: [token()] })],
+  ])("%s: サーバがたったいま取った一覧なら、もう一度は取らない", async (_label, initial) => {
+    const { gets } = stubFetch(initial);
+
+    render(card(initial, Date.now()));
+    await settle();
+
+    expect(gets.count).toBe(0);
+  });
+
+  it("同じ描画結果が使い回されたとき(「戻る」・15 秒以内のリンク)は、取り直して差し替える", async () => {
+    const before = list({ api_tokens: [token({ name: "古い一覧のキー" })] });
+    const fetchedAt = Date.now();
+    const { gets, state } = stubFetch(before);
+
+    // 最初に開いたとき(取りたて)
+    const first = render(card(before, fetchedAt));
+    await settle();
+    expect(gets.count).toBe(0);
+
+    // 別のページへ移り、その間にキーを無効にした(ほかのタブなど)
+    first.unmount();
+    state.server = list();
+
+    // 戻ってきた。ルータキャッシュは、前と同じ描画結果(同じ時刻)を渡す
+    render(card(before, fetchedAt));
+    expect(rowTexts()).toHaveLength(1);
+
+    await waitFor(() => expect(rowTexts()).toHaveLength(0));
+    expect(gets.count).toBe(1);
+  });
+
+  it("開いている間に router.refresh() で差し替わった一覧も、あとで使い回されたら取り直す", async () => {
+    const initial = list();
+    const { gets } = stubFetch(initial);
+    const first = Date.now() - 2_000;
+    const refreshed = Date.now();
+
+    const view = render(card(initial, first));
+    await settle();
+    // 発行・無効化のあとの router.refresh() で、サーバが取り直した一覧が渡ってくる(マウントはしたまま)
+    view.rerender(card(initial, refreshed));
+    await settle();
+    expect(gets.count).toBe(0);
+
+    // 別のページへ移って戻る。ルータキャッシュは、差し替わったあとの描画結果を渡す
+    view.unmount();
+    render(card(initial, refreshed));
+
+    await waitFor(() => expect(gets.count).toBe(1));
+  });
+
+  it("初めて使う描画結果でも、取った時刻が古ければ取り直す(先読みされて残っていたもの)", async () => {
+    const initial = list();
+    const { gets } = stubFetch(initial);
+
+    render(card(initial, Date.now() - SERVER_SNAPSHOT_FRESH_MS - 1_000));
+
+    await waitFor(() => expect(gets.count).toBe(1));
+  });
+
+  it("取った時刻が分からなければ、これまでどおり取り直す", async () => {
+    const initial = list();
+    const { gets } = stubFetch(initial);
+
+    render(card(initial, null));
+
+    await waitFor(() => expect(gets.count).toBe(1));
+  });
+
+  it("マウント直後に取り直さなくても、発行のあとは一覧を取り直す", async () => {
+    const initial = list();
+    const { gets } = stubFetch(initial, issuing);
+    render(card(initial, Date.now()));
+    await settle();
+    expect(gets.count).toBe(0);
+
+    fireEvent.click(issueButton()!);
+    fireEvent.change(await screen.findByLabelText(/名前/), { target: { value: "Muse" } });
+    fireEvent.click(screen.getByRole("button", { name: "発行" }));
+    await screen.findByText("アクセスキーを発行しました");
+
+    await waitFor(() => expect(gets.count).toBe(1));
+    expect(rowTexts()).toHaveLength(1);
   });
 });
 
@@ -296,12 +399,26 @@ describe("ApiTokenCard: 一覧", () => {
     expect(document.body.textContent).not.toContain("vsr_pat_");
   });
 
+  it("行のボタンは、読み上げでどのキーのものか分かる名前にする(見た目は「無効にする」のまま)", () => {
+    renderCard(
+      list({
+        api_tokens: [token({ id: "a".repeat(26), name: "Muse" }), token({ id: "b".repeat(26), name: "Codex" })],
+      }),
+    );
+
+    const muse = screen.getByRole("button", { name: "「Muse」を無効にする" });
+    const codex = screen.getByRole("button", { name: "「Codex」を無効にする" });
+
+    expect(muse.textContent).toBe("無効にする");
+    expect(codex.textContent).toBe("無効にする");
+  });
+
   it("期限切れは印を付け、ボタンは「消す」にする", () => {
     renderCard(list({ api_tokens: [token({ expired: true })] }));
 
     expect(screen.getByText("期限切れ")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "消す" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "無効にする" })).toBeNull();
+    expect(screen.getByRole("button", { name: "「Muse」を一覧から消す" }).textContent).toBe("消す");
+    expect(screen.queryByRole("button", { name: "「Muse」を無効にする" })).toBeNull();
   });
 
   it("使えるキーが上限なら発行を止め、理由を出す", () => {
@@ -345,6 +462,25 @@ describe("ApiTokenCard: 発行", () => {
     return (await screen.findByLabelText(/名前/)) as HTMLInputElement;
   };
   const submit = () => fireEvent.click(screen.getByRole("button", { name: "発行" }));
+  // 発行して、キーの表示まで進める
+  const issue = async () => {
+    fireEvent.change(await openForm(), { target: { value: "Muse" } });
+    submit();
+    await screen.findByText("アクセスキーを発行しました");
+  };
+  // コピーのボタンを押さずに閉じる(1回目は確かめられるので、もう一度押す)
+  const closeKeyWithoutCopying = () => {
+    fireEvent.click(screen.getByRole("button", { name: "キーを控えたので閉じる" }));
+    fireEvent.click(screen.getByRole("button", { name: "それでも閉じる" }));
+  };
+  const stubClipboard = () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    return writeText;
+  };
+  // nginx が自分で返す HTML の応答(webapp の入れ替え中の 503、流量制限の 429)
+  const html = (status: number) =>
+    new Response("<html><body>nginx</body></html>", { status, headers: { "content-type": "text/html" } });
 
   it("名前を入れるまで発行できず、渡した相手が読める範囲を先に伝える", async () => {
     renderCard(list());
@@ -396,7 +532,7 @@ describe("ApiTokenCard: 発行", () => {
     expect(rowTexts()).toHaveLength(1);
     expect(rowTexts()[0]).not.toContain("vsr_pat_");
 
-    fireEvent.click(screen.getByRole("button", { name: "キーを控えたので閉じる" }));
+    closeKeyWithoutCopying();
     await waitFor(() => expect(document.body.textContent).not.toContain(PLAINTEXT));
 
     // 開き直しても、前のキーは出ない
@@ -421,7 +557,7 @@ describe("ApiTokenCard: 発行", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(routerRefresh).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "キーを控えたので閉じる" }));
+    closeKeyWithoutCopying();
 
     await waitFor(() => expect(routerRefresh).toHaveBeenCalledTimes(1));
   });
@@ -490,8 +626,7 @@ describe("ApiTokenCard: 発行", () => {
   });
 
   it("キーをコピーできる", async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    const writeText = stubClipboard();
     renderCard(list(), issuing);
 
     fireEvent.change(await openForm(), { target: { value: "Muse" } });
@@ -525,6 +660,71 @@ describe("ApiTokenCard: 発行", () => {
     expect(routerRefresh).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [409, /5本までです/],
+    [429, /1時間ほど待って/],
+  ])(
+    "%i のあとは「発行」を押せなくし、理由を画面にも出す(押すたびに発行の回数の枠が減るため)",
+    async (status, expected) => {
+      const { calls } = renderCard(list(), (method) =>
+        method === "POST" ? json({ message: "upstream says no" }, status) : undefined,
+      );
+
+      fireEvent.change(await openForm(), { target: { value: "Muse" } });
+      submit();
+      await waitFor(() => expect(toasts()).toHaveLength(1));
+
+      const dialog = screen.getByRole("dialog");
+      await waitFor(() =>
+        expect(within(dialog).getByRole("button", { name: "発行" })).toHaveProperty("disabled", true),
+      );
+      expect(within(dialog).getByText(expected)).toBeTruthy();
+
+      // 名前を変えても押せないまま。押しても送らない
+      fireEvent.change(screen.getByLabelText(/名前/), { target: { value: "Muse2" } });
+      submit();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(calls).toHaveLength(1);
+
+      // 開き直せば、また試せる
+      fireEvent.click(within(dialog).getByRole("button", { name: "キャンセル" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      fireEvent.change(await openForm(), { target: { value: "Muse" } });
+      expect(screen.getByRole("button", { name: "発行" })).toHaveProperty("disabled", false);
+    },
+  );
+
+  it("発行の停止(503)のあとは、「発行」を押せるままにする(止まっているだけで、回数の枠は減らない)", async () => {
+    renderCard(list(), (method) =>
+      method === "POST" ? json({ message: "mcp is disabled" }, 503) : undefined,
+    );
+
+    fireEvent.change(await openForm(), { target: { value: "Muse" } });
+    submit();
+    await waitFor(() => expect(toasts()).toHaveLength(1));
+
+    expect(screen.getByRole("button", { name: "発行" })).toHaveProperty("disabled", false);
+  });
+
+  it.each([
+    [503, /サーバーに繋がりませんでした/, /一時的に停止/],
+    [429, /アクセスが集中しています/, /1時間ほど待って/],
+  ])(
+    "nginx が HTML で返す %i は、発行の停止・回数の上限として伝えず、「発行」も止めない",
+    async (status, expected, wrong) => {
+      renderCard(list(), (method) => (method === "POST" ? html(status) : undefined));
+
+      fireEvent.change(await openForm(), { target: { value: "Muse" } });
+      submit();
+      await waitFor(() => expect(toasts()).toHaveLength(1));
+
+      expect(String(toasts()[0].description)).toMatch(expected);
+      expect(String(toasts()[0].description)).not.toMatch(wrong);
+      expect(screen.getByRole("button", { name: "発行" })).toHaveProperty("disabled", false);
+      expect(within(screen.getByRole("dialog")).queryByText(wrong)).toBeNull();
+    },
+  );
+
   it("断られたら一覧を取り直す(ほかのタブで発行していて上限だった場合に追いつく)", async () => {
     // 画面は0本のつもりだが、サーバには上限の2本がある
     const full = list({
@@ -544,6 +744,152 @@ describe("ApiTokenCard: 発行", () => {
 
     await waitFor(() => expect(rowTexts()).toHaveLength(2));
     expect(String(toasts()[0].description)).toMatch(/2本までです/);
+    expect(screen.getByRole("button", { name: "発行" })).toHaveProperty("disabled", true);
+  });
+
+  it("開いている間に、ほかのタブの発行で上限に達したら、送る前に「発行」を止める", async () => {
+    const full = list({
+      limit: 2,
+      api_tokens: [token({ id: "a".repeat(26), name: "別タブ1" }), token({ id: "b".repeat(26), name: "別タブ2" })],
+    });
+    const { calls, rerender } = renderCard(list({ limit: 2 }));
+
+    fireEvent.change(await openForm(), { target: { value: "Muse" } });
+    expect(screen.getByRole("button", { name: "発行" })).toHaveProperty("disabled", false);
+
+    // ほかの部品の router.refresh() で、サーバが取った一覧が差し替わる
+    vi.mocked(fetch).mockImplementation(async () => json(full));
+    rerender(<ApiTokenCard initial={full} mcpUrl={MCP_URL} />);
+
+    const dialog = screen.getByRole("dialog");
+    await waitFor(() =>
+      expect(within(dialog).getByRole("button", { name: "発行" })).toHaveProperty("disabled", true),
+    );
+    expect(within(dialog).getByText(/2本までです/)).toBeTruthy();
+    expect(calls).toHaveLength(0);
+  });
+
+  it("コピーのボタンを押す前に閉じようとしたら、1回目は確かめるだけで閉じない", async () => {
+    renderCard(list(), issuing);
+    await issue();
+
+    fireEvent.click(screen.getByRole("button", { name: "キーを控えたので閉じる" }));
+
+    // まだ閉じていない。キーも出たまま
+    expect(screen.getByRole("alert").textContent).toMatch(/コピーのボタンがまだ押されていません/);
+    expect(screen.getByLabelText("アクセスキー").textContent).toBe(PLAINTEXT);
+    expect(screen.queryByRole("button", { name: "キーを控えたので閉じる" })).toBeNull();
+
+    // 長押しで写した人もいるので、もう一度押せば閉じる
+    fireEvent.click(screen.getByRole("button", { name: "それでも閉じる" }));
+    await waitFor(() => expect(document.body.textContent).not.toContain(PLAINTEXT));
+  });
+
+  it("コピーのボタンを押したあとは、1回で閉じる。確かめている最中に押しても、確かめるのをやめる", async () => {
+    stubClipboard();
+    renderCard(list(), issuing);
+    await issue();
+
+    fireEvent.click(screen.getByRole("button", { name: "キーを控えたので閉じる" }));
+    expect(screen.getByRole("button", { name: "それでも閉じる" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "アクセスキーをコピーする" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+
+    fireEvent.click(screen.getByRole("button", { name: "キーを控えたので閉じる" }));
+    await waitFor(() => expect(document.body.textContent).not.toContain(PLAINTEXT));
+  });
+
+  it("開き直したら、前回コピーしたことは引き継がない", async () => {
+    stubClipboard();
+    renderCard(list(), issuing);
+    await issue();
+    fireEvent.click(screen.getByRole("button", { name: "アクセスキーをコピーする" }));
+    await waitFor(() => expect(toasts().some((t) => t.title === "アクセスキーをコピーしました")).toBe(true));
+    fireEvent.click(screen.getByRole("button", { name: "キーを控えたので閉じる" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    await issue();
+    fireEvent.click(screen.getByRole("button", { name: "キーを控えたので閉じる" }));
+
+    expect(screen.getByRole("button", { name: "それでも閉じる" })).toBeTruthy();
+  });
+
+  it("キーの表示中は、読み込み直し・ページの移動の前にブラウザの確認を出させ、覆いにも読み込み直しを見送らせる", async () => {
+    const leave = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    renderCard(list(), issuing);
+
+    // 入力の段では、何も止めない
+    fireEvent.change(await openForm(), { target: { value: "Muse" } });
+    expect(leave()).toBe(false);
+    expect(isPageReloadHeld()).toBe(false);
+
+    submit();
+    await screen.findByText("アクセスキーを発行しました");
+    expect(leave()).toBe(true);
+    expect(isPageReloadHeld()).toBe(true);
+
+    closeKeyWithoutCopying();
+    await waitFor(() => expect(isPageReloadHeld()).toBe(false));
+    expect(leave()).toBe(false);
+  });
+
+  it("キーの表示中に一覧が「無効・キーなし」へ差し替わっても、モーダルごと消えない", async () => {
+    const { rerender } = renderCard(list(), issuing);
+    await issue();
+
+    const off = list({ enabled: false });
+    vi.mocked(fetch).mockImplementation(async () => json(off));
+    rerender(<ApiTokenCard initial={off} mcpUrl={MCP_URL} />);
+    // 取り直しの結果(無効・0 本)が入るのを待つ
+    await waitFor(() => expect(screen.queryByRole("button", { name: "アクセスキーを発行する", hidden: true })).toBeNull());
+
+    expect(screen.getByLabelText("アクセスキー").textContent).toBe(PLAINTEXT);
+
+    closeKeyWithoutCopying();
+    // 閉じたら、決まりどおり欄ごと消える
+    await waitFor(() => expect(document.body.textContent).not.toContain("AI エージェント連携"));
+  });
+
+  it("発行できたら、フォーカスをコピーのボタンへ移す(押した「発行」のボタンは消えるため)", async () => {
+    renderCard(list(), issuing);
+    await issue();
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "アクセスキーをコピーする" })),
+    );
+  });
+
+  it("計測の送信が例外を出しても、発行できたキーは表示する", async () => {
+    sendGAEvent.mockImplementationOnce(() => {
+      throw new Error("gtag is not ready");
+    });
+    renderCard(list(), issuing);
+
+    fireEvent.change(await openForm(), { target: { value: "Muse" } });
+    submit();
+
+    await screen.findByText("アクセスキーを発行しました");
+    expect(screen.getByLabelText("アクセスキー").textContent).toBe(PLAINTEXT);
+    expect(rowTexts()).toHaveLength(1);
+  });
+
+  it("AbortSignal.timeout が無いブラウザ(Safari 15 以前)でも発行でき、待つ上限も付く", async () => {
+    const nativeTimeout = AbortSignal.timeout;
+    Object.defineProperty(AbortSignal, "timeout", { configurable: true, writable: true, value: undefined });
+    try {
+      const { signals } = renderCard(list(), issuing);
+      await issue();
+
+      expect(signals[0]).toBeInstanceOf(AbortSignal);
+      expect(toasts()).toHaveLength(0);
+    } finally {
+      Object.defineProperty(AbortSignal, "timeout", { configurable: true, writable: true, value: nativeTimeout });
+    }
   });
 
   it("キーの無い応答は成功として扱わない", async () => {
@@ -563,7 +909,7 @@ describe("ApiTokenCard: 無効化", () => {
     const { calls, gets } = renderCard(list({ api_tokens: [token()] }), revoking);
     await waitFor(() => expect(gets.count).toBe(1));
 
-    fireEvent.click(screen.getByRole("button", { name: "無効にする" }));
+    fireEvent.click(screen.getByRole("button", { name: "「Muse」を無効にする" }));
 
     // 押しただけでは消さない
     const dialog = await screen.findByRole("dialog");
@@ -594,7 +940,7 @@ describe("ApiTokenCard: 無効化", () => {
         : undefined,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "無効にする" }));
+    fireEvent.click(screen.getByRole("button", { name: "「Muse」を無効にする" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "無効にする" }));
     await waitFor(() => expect(calls).toHaveLength(1));
@@ -613,7 +959,7 @@ describe("ApiTokenCard: 無効化", () => {
   it("キャンセルしたら何もしない", async () => {
     const { calls } = renderCard(list({ api_tokens: [token()] }), revoking);
 
-    fireEvent.click(screen.getByRole("button", { name: "無効にする" }));
+    fireEvent.click(screen.getByRole("button", { name: "「Muse」を無効にする" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "キャンセル" }));
 
@@ -628,7 +974,7 @@ describe("ApiTokenCard: 無効化", () => {
       method === "DELETE" ? json({ message: "internal server error" }, 500) : undefined,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "無効にする" }));
+    fireEvent.click(screen.getByRole("button", { name: "「Muse」を無効にする" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "無効にする" }));
 
@@ -646,7 +992,7 @@ describe("ApiTokenCard: 無効化", () => {
     });
     await waitFor(() => expect(gets.count).toBe(1));
 
-    fireEvent.click(screen.getByRole("button", { name: "無効にする" }));
+    fireEvent.click(screen.getByRole("button", { name: "「Muse」を無効にする" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "無効にする" }));
 

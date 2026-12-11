@@ -24,10 +24,15 @@ import {
   API_TOKEN_REQUEST_TIMEOUT_MS,
   ApiTokenLifetimeDays,
   apiTokenCreateErrorMessage,
+  apiTokenFullMessage,
+  isApiTokenCreateBlockedStatus,
+  isAppJsonResponse,
   isValidApiTokenName,
 } from "@app/utils/apiToken";
 import { errorMessageOf, httpErrorMessage } from "@app/utils/httpError";
 import { scrollIntoViewAfterKeyboard } from "@app/utils/keyboard";
+import { holdPageReload } from "@app/utils/pageReloadHold";
+import { timeoutSignal } from "@app/utils/timeoutSignal";
 import { UPSTREAM_UNAVAILABLE_HEADER } from "@app/utils/upstreamOutage";
 
 type Props = {
@@ -35,6 +40,8 @@ type Props = {
   onOpenChange: () => void;
   // 使えるキーの上限(失敗したときの文に使う)
   limit: number;
+  // 使えるキーが上限に達しているか(開いている間に一覧が変わって達したときに、発行を止める)
+  isFull?: boolean;
   mcpUrl: string;
   // 発行できたキー(キーそのものは含めない)。一覧へ足すために渡す
   onCreated: (token: ApiTokenType) => void;
@@ -54,6 +61,17 @@ const LIFETIME_OPTIONS = API_TOKEN_LIFETIMES.map((lifetime) => ({
  * 控える前に閉じてしまうと発行し直すしかないので、表示の段では外側タップ・ESC・×では
  * 閉じず、下のボタンでだけ閉じる。キーはこの部品の state にだけ持ち、一覧のデータや
  * localStorage には入れない。閉じたら、閉じるアニメーションが終わるのを待って捨てる。
+ *
+ * 表示の段で、キーを失わせないためにしていること:
+ *   - 下のボタンは、コピーのボタンを押す前だと1回では閉じない(確かめてから閉じる)。
+ *     クリップボードへ書けず長押しで写した人もいるので、止めはせず、もう一度押せば閉じる
+ *   - ページの読み込み直し・ほかのページへの移動・タブを閉じる操作の前に、ブラウザの確認を出す
+ *     (beforeunload。iOS の Safari は出さない)
+ *   - アップデート中の覆いに、読み込み直しと描き直しを見送らせる(utils/pageReloadHold.ts)
+ *
+ * 入力の段では、もう一度押しても通らない断られ方(使えるキーが上限・発行の回数が上限)のあと、
+ * 「発行」を押せなくする。上流は発行の回数を上限の判定より前で数えるので、押し直すたびに
+ * 1時間あたりの回数の枠が減り、使い切るとキーを無効にしても1時間発行できなくなる。
  */
 
 // 閉じてからキーを捨てるまでの待ち。閉じるアニメーション(AppModal の退場 0.18 秒)より長くとる
@@ -63,6 +81,7 @@ export default function CreateApiTokenModal({
   isOpen,
   onOpenChange,
   limit,
+  isFull = false,
   mcpUrl,
   onCreated,
   onFailed,
@@ -71,6 +90,11 @@ export default function CreateApiTokenModal({
   const [days, setDays] = useState<ApiTokenLifetimeDays>(API_TOKEN_DEFAULT_LIFETIME_DAYS);
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<ApiTokenCreateResponseType | null>(null);
+  // もう一度押しても通らない断られ方をしたときの、その理由(入力の段に出し、発行を止める)
+  const [rejected, setRejected] = useState<string | null>(null);
+  // 表示の段: コピーのボタンを押したか、押す前に「閉じる」を押して確かめている最中か
+  const [copied, setCopied] = useState(false);
+  const [confirmingClose, setConfirmingClose] = useState(false);
 
   // 開くたびに入力へ戻す(前回のキーもここで捨てる)。effect で戻すと前回の内容での描画が
   // 一度挟まるので、前回の開閉を控えておき描画中に戻す
@@ -82,6 +106,9 @@ export default function CreateApiTokenModal({
       setDays(API_TOKEN_DEFAULT_LIFETIME_DAYS);
       setBusy(false);
       setCreated(null);
+      setRejected(null);
+      setCopied(false);
+      setConfirmingClose(false);
     }
   }
 
@@ -93,7 +120,28 @@ export default function CreateApiTokenModal({
     return () => clearTimeout(timer);
   }, [isOpen]);
 
-  const canSubmit = isValidApiTokenName(name) && !busy;
+  // キーを表示している間は、ページを作り直させない
+  const showingKey = isOpen && created !== null;
+  useEffect(() => {
+    if (!showingKey) return;
+
+    const release = holdPageReload();
+    const confirmLeave = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      // 古い Chrome は、returnValue を入れないと確認を出さない
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", confirmLeave);
+
+    return () => {
+      release();
+      window.removeEventListener("beforeunload", confirmLeave);
+    };
+  }, [showingKey]);
+
+  // 開いている間に一覧が変わって上限に達したとき(ほかのタブで発行した)も、同じ理由で止める
+  const blockedReason = isFull ? apiTokenFullMessage(limit) : rejected;
+  const canSubmit = isValidApiTokenName(name) && !busy && blockedReason === null;
 
   const handleCreate = async () => {
     if (!canSubmit) return;
@@ -104,15 +152,20 @@ export default function CreateApiTokenModal({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: name.trim(), expires_in_days: days }),
-        signal: AbortSignal.timeout(API_TOKEN_REQUEST_TIMEOUT_MS),
+        signal: timeoutSignal(API_TOKEN_REQUEST_TIMEOUT_MS),
       });
 
       if (!res.ok) {
+        // 状態コードごとの文は、バトレコのサーバが自分で返した応答にだけ使う。nginx が HTML で返す
+        // 503(webapp の入れ替え中)・429(流量制限。数秒で解ける)は、意味が違うので汎用の文にする
         const unavailable = res.headers.get(UPSTREAM_UNAVAILABLE_HEADER) === "1";
-        throw new Error(
-          apiTokenCreateErrorMessage(res.status, { limit, unavailable }) ??
-            (await httpErrorMessage(res)),
-        );
+        const specific = isAppJsonResponse(res)
+          ? apiTokenCreateErrorMessage(res.status, { limit, unavailable })
+          : null;
+        if (specific !== null && isApiTokenCreateBlockedStatus(res.status)) {
+          setRejected(specific);
+        }
+        throw new Error(specific ?? (await httpErrorMessage(res)));
       }
 
       const body = (await res.json()) as ApiTokenCreateResponseType;
@@ -120,7 +173,6 @@ export default function CreateApiTokenModal({
         throw new Error("発行の結果を読み取れませんでした");
       }
 
-      sendGAEvent("event", "api_token_create", { expires_in_days: days });
       setCreated(body);
       // 一覧へはキーそのものを渡さない
       onCreated({
@@ -132,6 +184,8 @@ export default function CreateApiTokenModal({
         expired: body.expired,
         last_used_at: body.last_used_at,
       });
+      // 計測は最後に送る(ここで例外が出ても、キーは表示し終えている)
+      sendGAEvent("event", "api_token_create", { expires_in_days: days });
     } catch (error) {
       addToast({
         title: "発行できませんでした",
@@ -149,6 +203,16 @@ export default function CreateApiTokenModal({
 
   // 表示の段と処理中は、外側タップ・ESC・×で閉じない
   const locked = busy || created !== null;
+
+  // 表示の段の「閉じる」。コピーのボタンを押す前なら、1回目は確かめるだけにする
+  const askingBeforeClose = confirmingClose && !copied;
+  const handleCloseKey = () => {
+    if (!copied && !confirmingClose) {
+      setConfirmingClose(true);
+      return;
+    }
+    onOpenChange();
+  };
 
   return (
     <Modal
@@ -182,6 +246,11 @@ export default function CreateApiTokenModal({
                   label="アクセスキー"
                   value={created.token}
                   copiedTitle="アクセスキーをコピーしました"
+                  onCopied={() => {
+                    setCopied(true);
+                    setConfirmingClose(false);
+                  }}
+                  focusOnMount
                 />
 
                 <div className="flex items-start gap-2 rounded-xl bg-warning-50 p-3 text-xs leading-relaxed text-warning-600">
@@ -200,15 +269,20 @@ export default function CreateApiTokenModal({
                 </div>
               </ModalBody>
 
-              <ModalFooter>
+              <ModalFooter className="flex-col items-end gap-2">
+                {askingBeforeClose && (
+                  <p role="alert" className="self-stretch text-xs leading-relaxed text-danger-600">
+                    コピーのボタンがまだ押されていません。閉じると、このキーは二度と表示できません。控えてあれば、もう一度押すと閉じます。
+                  </p>
+                )}
                 {/* ここだけは Modal の onOpenChange(表示の段では閉じさせない)を通さず、親へ直接伝える */}
                 <Button
-                  color="primary"
+                  color={askingBeforeClose ? "danger" : "primary"}
                   variant="solid"
-                  onPress={() => onOpenChange()}
+                  onPress={handleCloseKey}
                   className="font-bold"
                 >
-                  キーを控えたので閉じる
+                  {askingBeforeClose ? "それでも閉じる" : "キーを控えたので閉じる"}
                 </Button>
               </ModalFooter>
             </>
@@ -263,7 +337,10 @@ export default function CreateApiTokenModal({
                 </div>
               </ModalBody>
 
-              <ModalFooter>
+              <ModalFooter className="flex-wrap">
+                {blockedReason !== null && (
+                  <p className="w-full text-xs leading-relaxed text-danger-600">{blockedReason}</p>
+                )}
                 <Button
                   color="default"
                   variant="solid"

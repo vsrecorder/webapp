@@ -6,7 +6,10 @@ import {
   API_TOKEN_LIFETIMES,
   API_TOKEN_NAME_MAX_LENGTH,
   apiTokenCreateErrorMessage,
+  apiTokenFullMessage,
+  isApiTokenCreateBlockedStatus,
   isApiTokenLifetimeDays,
+  isAppJsonResponse,
   isValidApiTokenName,
   mcpEndpointUrl,
   usableApiTokenCount,
@@ -94,6 +97,40 @@ describe("apiTokenCreateErrorMessage", () => {
   it("それ以外は呼び出し側の汎用の文に任せる", () => {
     expect(apiTokenCreateErrorMessage(401, { limit: 5 })).toBeNull();
     expect(apiTokenCreateErrorMessage(500, { limit: 5 })).toBeNull();
+  });
+});
+
+describe("isApiTokenCreateBlockedStatus", () => {
+  it("もう一度押しても通らないのは、使えるキーの上限(409)と発行の回数の上限(429)", () => {
+    expect(isApiTokenCreateBlockedStatus(409)).toBe(true);
+    expect(isApiTokenCreateBlockedStatus(429)).toBe(true);
+  });
+
+  it("入力の不備・ログイン切れ・停止中・サーバの失敗は、直せば通るので止めない", () => {
+    for (const status of [400, 401, 500, 502, 503, 504]) {
+      expect(isApiTokenCreateBlockedStatus(status), String(status)).toBe(false);
+    }
+  });
+
+  it("上限の文は、断られたときの文と同じ", () => {
+    expect(apiTokenFullMessage(5)).toBe(apiTokenCreateErrorMessage(409, { limit: 5 }));
+  });
+});
+
+describe("isAppJsonResponse", () => {
+  const withType = (contentType: string | null) =>
+    new Response("x", { status: 503, headers: contentType === null ? {} : { "content-type": contentType } });
+
+  it("バトレコのサーバが返す JSON を見分ける", () => {
+    expect(isAppJsonResponse(withType("application/json"))).toBe(true);
+    expect(isAppJsonResponse(withType("application/json; charset=utf-8"))).toBe(true);
+    expect(isAppJsonResponse(withType("Application/JSON"))).toBe(true);
+  });
+
+  it("nginx が返す HTML や、種類の分からない応答は違うと答える", () => {
+    expect(isAppJsonResponse(withType("text/html"))).toBe(false);
+    expect(isAppJsonResponse(withType("text/html; charset=utf-8"))).toBe(false);
+    expect(isAppJsonResponse(new Response(null, { status: 503 }))).toBe(false);
   });
 });
 

@@ -8,6 +8,7 @@ import { Modal } from "@app/components/atoms/AppModal";
 import { ApiTokenType } from "@app/types/api_token";
 import { API_TOKEN_REQUEST_TIMEOUT_MS } from "@app/utils/apiToken";
 import { errorMessageOf, httpErrorMessage } from "@app/utils/httpError";
+import { timeoutSignal } from "@app/utils/timeoutSignal";
 
 type Props = {
   // 無効にするキー。null のあいだは閉じている
@@ -39,11 +40,10 @@ export default function RevokeApiTokenModal({ token, onClose, onRevoked, onFaile
     try {
       const res = await fetch(`/api/api_tokens/${encodeURIComponent(shown.id)}`, {
         method: "DELETE",
-        signal: AbortSignal.timeout(API_TOKEN_REQUEST_TIMEOUT_MS),
+        signal: timeoutSignal(API_TOKEN_REQUEST_TIMEOUT_MS),
       });
       if (!res.ok) throw new Error(await httpErrorMessage(res));
 
-      sendGAEvent("event", "api_token_revoke", { expired: shown.expired });
       addToast({
         title: shown.expired ? "アクセスキーを一覧から消しました" : "アクセスキーを無効にしました",
         color: "success",
@@ -51,6 +51,8 @@ export default function RevokeApiTokenModal({ token, onClose, onRevoked, onFaile
       });
       onRevoked(shown.id);
       onClose();
+      // 計測は最後に送る(ここで例外が出ても、無効にできたことは画面に反映し終えている)
+      sendGAEvent("event", "api_token_revoke", { expired: shown.expired });
     } catch (error) {
       addToast({
         title: shown.expired ? "消せませんでした" : "無効にできませんでした",

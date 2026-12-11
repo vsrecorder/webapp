@@ -6,6 +6,8 @@ import PushNotificationCard from "@app/components/organisms/User/PushNotificatio
 import ApiTokenCard from "@app/components/organisms/User/ApiTokenCard";
 import MyGymCard from "@app/components/organisms/MyGym/MyGymCard";
 import { ApiTokenGetResponseType } from "@app/types/api_token";
+import type { PushCardState } from "@app/utils/pushCardState";
+import type { UserPageInitialDataType } from "@app/utils/userPageServer";
 
 type Props = {
   id: string;
@@ -16,6 +18,11 @@ type Props = {
   apiTokensFetchedAt: number | null;
   // AI エージェントの接続先(MCP エンドポイント)の URL
   mcpUrl: string;
+  // 名前とユーザID・連携・Myジムのカードが最初に出す値(ページがサーバで取る)。
+  // 渡さないと、各カードが骨格から始めて自分で取る
+  initialData?: UserPageInitialDataType;
+  // 通知のカードを前回この端末で出した形(cookie)。無ければ null
+  pushCardState?: PushCardState | null;
 };
 
 /*
@@ -24,14 +31,23 @@ type Props = {
  *
  * 称号とランク・バッジはここに出さない(ダッシュボードの DesignationPanel・BadgeGallery にある)。
  */
-export default function TemplateUser({ id, apiTokens, apiTokensFetchedAt, mcpUrl }: Props) {
+export default function TemplateUser({
+  id,
+  apiTokens,
+  apiTokensFetchedAt,
+  mcpUrl,
+  initialData,
+  pushCardState = null,
+}: Props) {
+  const fetchedAt = initialData?.fetchedAt ?? null;
+
   return (
     <div className="pt-3 pb-6 max-w-2xl mx-auto w-full flex flex-col gap-3">
-      <UserIdentityCard userId={id} />
-      <PushNotificationCard />
-      <PlayerLinkCard />
+      <UserIdentityCard userId={id} initial={initialData?.user} initialFetchedAt={fetchedAt} />
+      <PushNotificationCard initialState={pushCardState} />
+      <PlayerLinkCard initial={initialData?.userPlayer} initialFetchedAt={fetchedAt} />
       <ApiTokenCard initial={apiTokens} initialFetchedAt={apiTokensFetchedAt} mcpUrl={mcpUrl} />
-      <MyGymCard />
+      <MyGymCard initial={initialData?.myGyms} initialFetchedAt={fetchedAt} />
     </div>
   );
 }

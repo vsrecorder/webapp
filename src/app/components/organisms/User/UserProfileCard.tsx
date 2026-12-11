@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Avatar, Card, CardBody, useDisclosure } from "@heroui/react";
+import { Card, CardBody, useDisclosure } from "@heroui/react";
 import {
   LuSwords,
   LuTrophy,
@@ -13,6 +13,8 @@ import {
   LuIdCard,
   LuCircleCheck,
 } from "react-icons/lu";
+
+import UserAvatar from "@app/components/atoms/UserAvatar";
 
 import UpdateNameModal from "@app/components/organisms/User/Modal/UpdateNameModal";
 import FetchErrorBox from "@app/components/molecules/FetchErrorBox";
@@ -469,7 +471,8 @@ export default function UserProfileCard({
           }`}
         >
           <button onClick={onOpen} className="shrink-0" aria-label="プロフィールを編集">
-            <Avatar
+            {/* 最初の描画から画像を見せる(Avatar は読み込みを確かめるまで透明。atoms/UserAvatar) */}
+            <UserAvatar
               src={profile.imageUrl}
               size="lg"
               isBordered

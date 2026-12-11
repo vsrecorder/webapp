@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import Image from "next/image";
 
-import { Avatar } from "@heroui/avatar";
+import UserAvatar from "@app/components/atoms/UserAvatar";
 import { DropdownTrigger, DropdownMenu, DropdownItem, DropdownSection } from "@heroui/dropdown";
 
 import { addToast, useDisclosure } from "@heroui/react";
@@ -107,7 +107,8 @@ export default function UserMenu({ user, iconUrl, isDevEnv }: Props) {
         }}
       >
         <DropdownTrigger>
-          <Avatar
+          {/* 最初の描画から画像を見せる(Avatar は読み込みを確かめるまで透明。atoms/UserAvatar) */}
+          <UserAvatar
             size="md"
             src={avatarUrl ?? user.image_url}
             className="cursor-pointer transition-transform hover:scale-105"
@@ -124,7 +125,7 @@ export default function UserMenu({ user, iconUrl, isDevEnv }: Props) {
             >
               <div className="flex flex-col gap-2 py-1">
                 <div className="flex items-center gap-3">
-                  <Avatar size="sm" src={avatarUrl ?? user.image_url} />
+                  <UserAvatar size="sm" src={avatarUrl ?? user.image_url} />
                   <div className="flex flex-col min-w-0">
                     <span className="flex items-center gap-1 text-tiny text-default-400">
                       <Image

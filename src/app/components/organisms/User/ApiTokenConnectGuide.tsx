@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import { addToast } from "@heroui/react";
 import { LuCheck, LuCopy } from "react-icons/lu";
 
@@ -105,6 +105,21 @@ const GUIDE_TARGETS: readonly SegmentedOption<GuideTarget>[] = [
 ];
 
 /*
+ * 重ねて置く手順の1枚。選ばれていないときは visibility: hidden(場所は取ったまま)にする
+ */
+function GuidePanel({ active, children }: { active: boolean; children: ReactNode }) {
+  return (
+    <div
+      className={`col-start-1 row-start-1 ${active ? "" : "invisible"}`}
+      aria-hidden={active ? undefined : true}
+      inert={!active}
+    >
+      {children}
+    </div>
+  );
+}
+
+/*
  * つなぎ方。AI ごとの手順をタブで切り替える(最初は Muse)。両方を縦に並べると、発行直後の
  * 画面でキーの下が長くなり、自分に関係の無いほうまで読むことになるため。切り替えの見た目は、
  * 発行の画面の「有効期限」と同じ部品(SegmentedButtons)にそろえる。
@@ -130,40 +145,46 @@ export default function ApiTokenConnectGuide({ mcpUrl }: Props) {
         onChange={setTarget}
       />
 
-      {target === "muse" ? (
-        <ol className="flex list-decimal flex-col gap-2 pl-4">
-          <li>
-            Muse の新しい会話で、次の文を送ります。
-            <div className="mt-1.5 -ml-4">
-              <CopyRow
-                label="Muse に送る文"
-                value={musePrompt(mcpUrl)}
-                copiedTitle="Muse に送る文をコピーしました"
-                multiline
-              />
-            </div>
-          </li>
-          <li>返答で認証情報を求められたら、発行したアクセスキーを入力します。</li>
-        </ol>
-      ) : (
-        <ol className="flex list-decimal flex-col gap-2 pl-4">
-          <li>
-            AI エージェントの設定（カスタムコネクタや MCP サーバの追加）に、次の接続先を登録します。
-            <div className="mt-1.5 -ml-4">
-              <CopyRow label="接続先のURL" value={mcpUrl} copiedTitle="接続先のURLをコピーしました" />
-            </div>
-          </li>
-          <li>
-            認証の方式は「Bearer トークン」を選び、発行したアクセスキーを入力します。ヘッダーを自分で指定する AI では、次の形にします。
-            {/* バトレコが読むのは Authorization ヘッダーだけ。「API キー」方式は AI によって
-                X-API-Key など別のヘッダーで送るので、案内しない(送られても 401 になる) */}
-            {/* 文の中に置くと単語の途中で折り返す(Author / ization)ので、1行で独立させる */}
-            <span className="mt-1.5 -ml-4 block rounded-xl bg-default-100 px-3 py-2 font-mono text-xs text-default-700">
-              Authorization: Bearer アクセスキー
-            </span>
-          </li>
-        </ol>
-      )}
+      {/* 2つの手順を同じ場所に重ねて置き、選んでいないほうは見えなくするだけにする。高さは常に
+          長いほうに揃うので、タブを切り替えてもモーダルの大きさが変わらず、下の「閉じる」の
+          ボタンも動かない。見えないほうは inert と aria-hidden で、フォーカスも読み上げも届かない */}
+      <div className="grid">
+        <GuidePanel active={target === "muse"}>
+          <ol className="flex list-decimal flex-col gap-2 pl-4">
+            <li>
+              Muse の新しい会話で、次の文を送ります。
+              <div className="mt-1.5 -ml-4">
+                <CopyRow
+                  label="Muse に送る文"
+                  value={musePrompt(mcpUrl)}
+                  copiedTitle="Muse に送る文をコピーしました"
+                  multiline
+                />
+              </div>
+            </li>
+            <li>返答で認証情報を求められたら、発行したアクセスキーを入力します。</li>
+          </ol>
+        </GuidePanel>
+        <GuidePanel active={target === "other"}>
+          <ol className="flex list-decimal flex-col gap-2 pl-4">
+            <li>
+              AI エージェントの設定（カスタムコネクタや MCP サーバの追加）に、次の接続先を登録します。
+              <div className="mt-1.5 -ml-4">
+                <CopyRow label="接続先のURL" value={mcpUrl} copiedTitle="接続先のURLをコピーしました" />
+              </div>
+            </li>
+            <li>
+              認証の方式は「Bearer トークン」を選び、発行したアクセスキーを入力します。ヘッダーを自分で指定する AI では、次の形にします。
+              {/* バトレコが読むのは Authorization ヘッダーだけ。「API キー」方式は AI によって
+                  X-API-Key など別のヘッダーで送るので、案内しない(送られても 401 になる) */}
+              {/* 文の中に置くと単語の途中で折り返す(Author / ization)ので、1行で独立させる */}
+              <span className="mt-1.5 -ml-4 block rounded-xl bg-default-100 px-3 py-2 font-mono text-xs text-default-700">
+                Authorization: Bearer アクセスキー
+              </span>
+            </li>
+          </ol>
+        </GuidePanel>
+      </div>
 
       <p>
         つながったら、「最近の対戦を振り返って」「よく負けている相手のデッキは？」のように聞いてください。

@@ -75,15 +75,26 @@ export async function fetchApiTokens(
  * 待つ上限を付ける。/users には loading.tsx が無く、ここで固まるとページの応答そのものが
  * 遅れる(その間、利用者には遷移元の画面が出たまま)。遅いときは諦めてカードに任せる
  * (ダッシュボードの各パネルと同じ長さ。utils/dashboardServer.ts の PANEL_TIMEOUT_MS)。
+ *
+ * 取った時刻(fetchedAt)を添える。カードは、渡された一覧が取りたてだと分かるときに、マウント直後の
+ * 取り直しを省く(utils/serverSnapshot.ts)。
  */
 export const API_TOKENS_PAGE_TIMEOUT_MS = 2500;
 
-export async function getApiTokensForPage(uid: string): Promise<ApiTokenGetResponseType | null> {
+export type ApiTokensForPage = {
+  list: ApiTokenGetResponseType;
+  // 一覧を取った時刻(ミリ秒)
+  fetchedAt: number;
+};
+
+export async function getApiTokensForPage(uid: string): Promise<ApiTokensForPage | null> {
   try {
-    return await fetchApiTokens(
+    const list = await fetchApiTokens(
       signUpstreamToken(uid),
       AbortSignal.timeout(API_TOKENS_PAGE_TIMEOUT_MS),
     );
+
+    return { list, fetchedAt: Date.now() };
   } catch (error) {
     console.error("Failed to fetch api tokens:", error);
     return null;

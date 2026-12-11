@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { addToast } from "@heroui/react";
 import { LuCheck, LuCopy } from "react-icons/lu";
 
@@ -16,6 +16,8 @@ type CopyRowProps = {
   // コピーできたときのトーストの題
   copiedTitle: string;
   onCopied?: () => void;
+  // 出たときに、コピーのボタンへフォーカスを移す(発行直後の画面で使う)
+  focusOnMount?: boolean;
 };
 
 /*
@@ -25,8 +27,16 @@ type CopyRowProps = {
  * 長押しで全体を選んで写せるようにするため。iOS の writeText は利用者の操作の中で呼ぶ必要が
  * あるので、押したその場で呼び、間に await を挟まない。
  */
-export function CopyRow({ label, value, copiedTitle, onCopied }: CopyRowProps) {
+export function CopyRow({ label, value, copiedTitle, onCopied, focusOnMount = false }: CopyRowProps) {
   const [copied, setCopied] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  // 発行の画面は、発行できると中身がまるごと差し替わり、押した「発行」のボタンが消える。
+  // フォーカスの行き先が無くなる(キーボードと読み上げの位置が画面の先頭へ戻る)ので、次に押す
+  // コピーのボタンへ移す
+  useEffect(() => {
+    if (focusOnMount) buttonRef.current?.focus();
+  }, [focusOnMount]);
 
   const handleCopy = async () => {
     try {
@@ -47,13 +57,16 @@ export function CopyRow({ label, value, copiedTitle, onCopied }: CopyRowProps) {
 
   return (
     <div className="flex items-stretch gap-1.5">
+      {/* role が無い要素の aria-label は、読み上げで無視されることがある */}
       <span
+        role="group"
         aria-label={label}
         className="min-w-0 flex-1 select-all break-all rounded-xl bg-default-100 px-3 py-2 font-mono text-xs text-default-700"
       >
         {value}
       </span>
       <button
+        ref={buttonRef}
         type="button"
         aria-label={`${label}をコピーする`}
         onClick={handleCopy}

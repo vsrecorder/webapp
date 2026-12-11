@@ -14,6 +14,7 @@ import { useSeededResource } from "@app/hooks/useSeededResource";
 import { ApiTokenGetResponseType, ApiTokenType } from "@app/types/api_token";
 import { usableApiTokenCount } from "@app/utils/apiToken";
 import { formatJSTDateNumeric } from "@app/utils/date";
+import { noteServerSnapshot } from "@app/utils/serverSnapshot";
 
 async function fetchApiTokens(): Promise<ApiTokenGetResponseType> {
   const res = await fetch("/api/api_tokens", { cache: "no-store" });
@@ -25,6 +26,8 @@ async function fetchApiTokens(): Promise<ApiTokenGetResponseType> {
 type Props = {
   // ページ(サーバ側)で取った一覧。取れなかったときは null で、こちらで取り直す
   initial: ApiTokenGetResponseType | null;
+  // その一覧をサーバが取った時刻(ミリ秒)。分からないときは渡さない(いつも取り直す)
+  initialFetchedAt?: number | null;
   // 接続先(MCP エンドポイント)の URL
   mcpUrl: string;
 };
@@ -103,11 +106,13 @@ function ApiTokenRow({ token, onRevoke }: RowProps) {
             </span>
           )}
         </div>
+        {/* 見た目は「無効にする」だけ。読み上げでは、どのキーのボタンかが分かるように名前を添える */}
         <Button
           size="sm"
           variant="light"
           color="danger"
           className="-my-1 -mr-2 shrink-0 font-bold"
+          aria-label={`「${token.name}」を${token.expired ? "一覧から消す" : "無効にする"}`}
           onPress={() => onRevoke(token)}
         >
           {token.expired ? "消す" : "無効にする"}
@@ -156,13 +161,18 @@ function ApiTokenRow({ token, onRevoke }: RowProps) {
  * 一覧はページ(サーバ側)が取って渡すので、ふつうは最初の描画で出すかどうかが決まっている。
  * 渡されなかったとき(サーバ側で取れなかった)だけ、取れるまで何も出さない。
  *
- * ■ サーバが渡した一覧は最初の描画にだけ使い、マウント直後に裏で取り直す
+ * ■ サーバが渡した一覧が使い回されたものなら、マウント直後に裏で取り直す
  * サーバが渡した一覧は、ページの描画結果ごと Next のルータキャッシュに残る。ブラウザの「戻る」は
  * 古さに関わらずそれを出し、リンクでの遷移も staleTimes.dynamic(15 秒)のあいだは使い回す。
  * そのまま出すと、発行したキーが一覧に無い・無効にしたキーが残っている、という表示になる
  * (本番ビルドで、発行 → 別のページ → 戻る、で発行前の一覧が出た。2026-12-11)。
  * どのキーが生きているかを見せる欄なので、古い一覧を出したままにしない
  * (記録・デッキの一覧と同じ考え方。next.config.ts の staleTimes のコメント)。
+ *
+ * サーバがたったいま取った一覧だと分かるときは、取り直さない(utils/serverSnapshot.ts)。
+ * いつも取り直していた頃は、ページを開くたびに一覧を2回取っていた(サーバ側で1回、直後に
+ * ブラウザからもう1回。欄が出ない利用者でも同じ)。見分けが付かないとき(時刻が渡されない・
+ * ブラウザの時計がずれている)は、これまでどおり取り直す。
  *
  * 発行・無効化のあとも取り直す。画面の一覧はその場で書き換えるが、取り直すことで
  *   - 先に走っていた取得(マウント直後のもの)が、変更前の一覧で上書きするのを防ぐ
@@ -181,8 +191,13 @@ function ApiTokenRow({ token, onRevoke }: RowProps) {
  *     仕組み(hooks/useCloseModalOnBack)が積んだ目印が消える。閉じたあとの「戻る」が1回
  *     空振りする(本番ビルドで再現した。2026-12-11)。
  * 対戦の追加(CreateMatchModalButton)と同じく、開閉の状態を見て、閉じたときに1回だけ呼ぶ。
+ *
+ * ■ 発行のモーダルが開いている間は、欄を消さない
+ * 「無効・キーが無い → 何も出さない」は、モーダルごと消す。キーを表示している最中に、裏の
+ * 取り直しがそう返すと(機能を止めた直後など)、控える前のキーが消える。開いている間は出したままにし、
+ * 閉じたときに消す。
  */
-export default function ApiTokenCard({ initial, mcpUrl }: Props) {
+export default function ApiTokenCard({ initial, initialFetchedAt = null, mcpUrl }: Props) {
   const { data, loading, error, retry, setData } = useSeededResource(
     "api_tokens",
     fetchApiTokens,
@@ -192,14 +207,18 @@ export default function ApiTokenCard({ initial, mcpUrl }: Props) {
   const [revokeTarget, setRevokeTarget] = useState<ApiTokenType | null>(null);
   const router = useRouter();
 
-  // マウント直後に1回だけ、裏で取り直す。サーバから渡されなかったとき(initial が null)は
-  // useSeededResource が自分で取りに行くので、ここでは何もしない
+  // マウント直後に1回だけ、渡された一覧が取りたてでなければ裏で取り直す。サーバから
+  // 渡されなかったとき(initial が null)は useSeededResource が自分で取りに行くので、何もしない。
+  //
+  // 使ったことの記録(noteServerSnapshot)は、マウント中に一覧が差し替わったとき(router.refresh)にも
+  // 残す。差し替わった描画結果もルータキャッシュに残り、あとで「戻る」で使い回されるため
   const revalidated = useRef(false);
   useEffect(() => {
+    const fresh = noteServerSnapshot("api_tokens", initialFetchedAt);
     if (revalidated.current) return;
     revalidated.current = true;
-    if (initial !== null) retry();
-  }, [initial, retry]);
+    if (initial !== null && !fresh) retry();
+  }, [initial, initialFetchedAt, retry]);
 
   // 発行・無効化のあと。一覧はすぐ取り直し(ただの fetch なので、開いているモーダルに触らない)、
   // ルータキャッシュの描画結果を新しくするのは、モーダルが閉じてからにする
@@ -234,7 +253,7 @@ export default function ApiTokenCard({ initial, mcpUrl }: Props) {
   }
 
   const tokens = data.api_tokens;
-  if (!data.enabled && tokens.length === 0) return null;
+  if (!data.enabled && tokens.length === 0 && !isOpen) return null;
 
   const usable = usableApiTokenCount(tokens);
   const isFull = usable >= data.limit;
@@ -302,6 +321,7 @@ export default function ApiTokenCard({ initial, mcpUrl }: Props) {
         isOpen={isOpen}
         onOpenChange={onOpenChange}
         limit={data.limit}
+        isFull={isFull}
         mcpUrl={mcpUrl}
         onCreated={(created) => {
           setData((prev) => (prev ? { ...prev, api_tokens: [...prev.api_tokens, created] } : prev));

@@ -58,10 +58,10 @@ export function apiTokenCreateErrorMessage(
   { limit, unavailable = false }: { limit: number; unavailable?: boolean },
 ): string | null {
   if (status === 409) {
-    return `使えるアクセスキーは${limit}本までです。使っていないキーを無効にしてから、もう一度発行してください。`;
+    return apiTokenFullMessage(limit);
   }
   if (status === 429) {
-    return "発行の回数が上限に達しました。1時間ほど待ってから、もう一度お試しください。";
+    return API_TOKEN_RATE_LIMITED_MESSAGE;
   }
   if (status === 503 && !unavailable) {
     return "現在、アクセスキーの発行を一時的に停止しています。";
@@ -70,6 +70,34 @@ export function apiTokenCreateErrorMessage(
     return "名前を確認してください。改行は使えません。";
   }
   return null;
+}
+
+/** 使えるキーが上限に達しているときの文(発行を断られたときと、発行の画面の中の両方で使う) */
+export function apiTokenFullMessage(limit: number): string {
+  return `使えるアクセスキーは${limit}本までです。使っていないキーを無効にしてから、もう一度発行してください。`;
+}
+
+/** 発行の回数(1時間あたり)の上限に達したときの文 */
+export const API_TOKEN_RATE_LIMITED_MESSAGE =
+  "発行の回数が上限に達しました。1時間ほど待ってから、もう一度お試しください。";
+
+/**
+ * もう一度押しても通らない断られ方か(使えるキーが上限・発行の回数が上限)。
+ * 上流は発行の回数を、上限の判定より前で数える。押し直すたびに回数の枠が減るので、
+ * 画面はこの断られ方のあと「発行」を押せなくする。
+ */
+export function isApiTokenCreateBlockedStatus(status: number): boolean {
+  return status === 409 || status === 429;
+}
+
+/**
+ * 応答が、バトレコのサーバ(BFF・上流)が自分で返した JSON か。
+ *
+ * nginx が返す HTML と見分けるために使う。webapp の入れ替え中の 503 や流量制限の 429 は
+ * nginx が HTML で返すもので、「発行を停止中」「1時間待って」とは意味が違う(数秒で解ける)。
+ */
+export function isAppJsonResponse(res: { headers: { get(name: string): string | null } }): boolean {
+  return (res.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json");
 }
 
 /*

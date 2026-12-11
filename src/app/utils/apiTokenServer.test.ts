@@ -77,14 +77,20 @@ describe("fetchApiTokens", () => {
 });
 
 describe("getApiTokensForPage", () => {
-  it("取れたら一覧を返す", async () => {
+  it("取れたら、一覧と取った時刻を返す", async () => {
     fetchUpstream.mockResolvedValue({ enabled: true, limit: 5, api_tokens: [apiToken] });
+    const before = Date.now();
 
-    expect(await getApiTokensForPage("u1")).toEqual({
+    const result = await getApiTokensForPage("u1");
+
+    expect(result?.list).toEqual({
       enabled: true,
       limit: 5,
       api_tokens: [apiToken],
     });
+    // カードが「取りたてか」を見分けるのに使う(utils/serverSnapshot.ts)
+    expect(result?.fetchedAt).toBeGreaterThanOrEqual(before);
+    expect(result?.fetchedAt).toBeLessThanOrEqual(Date.now());
     // uid で署名した JWT を渡す
     expect(fetchUpstream.mock.calls[0][1].headers.Authorization).toMatch(/^Bearer .+\..+\..+$/);
   });

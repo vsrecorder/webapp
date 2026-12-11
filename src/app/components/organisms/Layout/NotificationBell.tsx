@@ -23,6 +23,7 @@ import { Dropdown } from "@app/components/atoms/AppDropdown";
 import { NotificationType, NotificationCategory } from "@app/types/notification";
 import { UserEnvironmentBadgeType } from "@app/types/environment_badge";
 import { onNotificationsRefreshRequested } from "@app/utils/notificationEvents";
+import { notificationLinkPath } from "@app/utils/notificationLink";
 import { rankInfoForName } from "@app/utils/designationRank";
 import { environmentBadgeImageUrl } from "@app/utils/badgeImage";
 import { formatJSTDateNumeric } from "@app/utils/date";
@@ -231,8 +232,11 @@ export default function NotificationBell({ userId }: Props) {
     // core-apiserver が作る link_url はサイト内パスだけなので、それ以外は無視する。
     // "//example.com" や "/\\example.com" のように別オリジンへ解決される値は、
     // 文字の形ではなく解決後のオリジンで弾く(utils/url の isSameOriginPath 参照)。
-    if (isSameOriginPath(notification.link_url, window.location.origin)) {
-      router.push(notification.link_url);
+    // 称号・バッジの通知が持つ古いリンク先(/users)は、パネルのあるホームへ読み替える
+    // (utils/notificationLink)。検査は読み替えたあとの値に対して行う。
+    const linkPath = notificationLinkPath(notification);
+    if (isSameOriginPath(linkPath, window.location.origin)) {
+      router.push(linkPath);
     }
   };
 

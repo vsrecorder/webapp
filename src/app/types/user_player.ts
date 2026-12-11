@@ -15,7 +15,7 @@ export type UserPlayerCreateRequestType = {
 export type UserPlayerCreateResponseType = UserPlayerType;
 
 // 連携済みプレイヤーIDの入賞1件。イベント単位ではなく入賞1件を1要素として返す
-// (トレーナー情報ページでは入賞1件を1枚のカードとして並べるため)。
+// (ホームの称号のパネルでは入賞1件を1枚のカードとして並べるため)。
 export type UserPlayerCityleagueResultType = {
   official_event_id: number;
   league_type: number;

@@ -165,4 +165,74 @@ describe("DeckCard", () => {
     expect(dialog.textContent).toContain(NEW_CODE);
     expect(dialog.textContent).not.toContain(OLD_CODE);
   });
+  /*
+   * 対戦記録が無いデッキは戦績が null で渡る。取得中・取得失敗も null なので、
+   * 区別しないと記録のあるデッキに「対戦なし」「まだ対戦記録がありません」と出てしまう。
+   */
+  describe("戦績の取得状態", () => {
+    const statusCard = (
+      usageStatus: "ready" | "loading" | "failed" | undefined,
+      view: "list" | "gallery",
+    ) => (
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <DeckCard
+          deckData={deckWith(oldVersion)}
+          deckcodeData={oldVersion}
+          deckUsageStat={null}
+          usageStatus={usageStatus}
+          onRemove={() => {}}
+          enableShowDeckModal={false}
+          view={view}
+        />
+      </SWRConfig>
+    );
+
+    const expand = () =>
+      fireEvent.click(screen.getByRole("button", { name: "デッキコード・戦績を開く" }));
+
+    it("取得できていて戦績が無ければ「対戦なし」「まだ対戦記録がありません」を出す", () => {
+      render(statusCard(undefined, "list"));
+
+      expect(screen.getByText("対戦なし")).toBeTruthy();
+      expect(screen.queryByText("戦績を読み込み中")).toBeNull();
+
+      expand();
+      expect(screen.getByText("まだ対戦記録がありません")).toBeTruthy();
+    });
+
+    it("取得中は「対戦なし」「まだ対戦記録がありません」と言わない(リスト)", () => {
+      render(statusCard("loading", "list"));
+
+      expect(screen.queryByText("対戦なし")).toBeNull();
+      expect(screen.getAllByText("戦績を読み込み中").length).toBeGreaterThan(0);
+
+      expand();
+      expect(screen.queryByText("まだ対戦記録がありません")).toBeNull();
+    });
+
+    it("取得に失敗したら、記録が無いとは言わず取得できなかったと伝える(リスト)", () => {
+      render(statusCard("failed", "list"));
+
+      expect(screen.queryByText("対戦なし")).toBeNull();
+      expect(screen.getByText("戦績を取得できず")).toBeTruthy();
+
+      expand();
+      expect(screen.queryByText("まだ対戦記録がありません")).toBeNull();
+      expect(screen.getByText("戦績を取得できませんでした")).toBeTruthy();
+    });
+
+    it("ギャラリー表示でも、取得中・失敗のあいだは「まだ対戦記録がありません」と言わない", () => {
+      const { rerender } = render(statusCard("loading", "gallery"));
+      expand();
+      expect(screen.queryByText("まだ対戦記録がありません")).toBeNull();
+      expect(screen.getByText("戦績を読み込み中")).toBeTruthy();
+
+      rerender(statusCard("failed", "gallery"));
+      expect(screen.queryByText("まだ対戦記録がありません")).toBeNull();
+      expect(screen.getByText("戦績を取得できませんでした")).toBeTruthy();
+
+      rerender(statusCard("ready", "gallery"));
+      expect(screen.getByText("まだ対戦記録がありません")).toBeTruthy();
+    });
+  });
 });

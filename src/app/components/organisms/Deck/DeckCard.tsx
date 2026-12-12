@@ -23,6 +23,7 @@ import { LuCalendar } from "react-icons/lu";
 import { LuChevronDown } from "react-icons/lu";
 import { LuSwords } from "react-icons/lu";
 import { LuStar } from "react-icons/lu";
+import { LuTriangleAlert } from "react-icons/lu";
 
 import { deckImageUrl } from "@app/utils/deckImage";
 import DeckCodeCard from "@app/components/organisms/Deck/DeckCodeCard";
@@ -63,6 +64,16 @@ type Props = {
    */
   refreshCount?: number;
   deckUsageStat?: DeckUsageItemType | null;
+  /*
+   * 戦績(deckUsageStat)がいまどういう状態か。対戦記録が無いデッキは deckUsageStat が null に
+   * なるので、null だけでは「まだ取得していない」「取得に失敗した」と見分けられない。
+   *   ready   … 取得できた(null なら対戦記録が無い)。既定
+   *   loading … まだ結果が出ていない。戦績の欄は読み込み中の形にする
+   *   failed  … 取得できなかった。取り直しは一覧側が1か所に出すので、カードは事実だけ伝える
+   * ready 以外のあいだは「対戦なし」「まだ対戦記録がありません」と言わない
+   * (記録のあるデッキに「まだ使っていない」と言うことになる)。
+   */
+  usageStatus?: "ready" | "loading" | "failed";
   /*
    * きずなLv.（0〜255）。灯の濃さ・スプライトの揺れ方と、数値の表示に使う。
    * 取得できなかった場合（未取得・他人のデッキ）は null で、
@@ -120,6 +131,7 @@ export default function DeckCard({
   deckcodeData,
   refreshCount = 0,
   deckUsageStat,
+  usageStatus = "ready",
   kizunaLevel,
   onRemove,
   enableShowDeckModal,
@@ -337,6 +349,9 @@ export default function DeckCard({
     : "";
 
   const hasStats = !!deckUsageStat && deckUsageStat.count > 0;
+  // 戦績がまだ分からない(取得中・取得失敗)。このあいだは「記録が無い」とは言えない
+  const usageLoading = !deckUsageStat && usageStatus === "loading";
+  const usageFailed = !deckUsageStat && usageStatus === "failed";
   const winRate = deckUsageStat?.win_rate ?? 0;
   const ringRadius = 18;
   const ringCircumference = 2 * Math.PI * ringRadius;
@@ -346,7 +361,40 @@ export default function DeckCard({
 
   // 対戦記録がまだ無いデッキ向けの案内（味気ない「なし」表示を避ける）。
   // リスト/ギャラリー双方で同じ表示にする。
-  const noRecordsNote = (
+  const noRecordsNote = usageLoading ? (
+    // 取得中: 案内パネルと同じ大きさの枠だけを出す(届いたときに下がずれないように)
+    <div
+      aria-busy="true"
+      className="flex flex-col items-center gap-2 rounded-lg bg-default-100 px-3 py-3"
+    >
+      <span className="sr-only">戦績を読み込み中</span>
+      <div className="h-8 w-8 shrink-0 animate-pulse rounded-full bg-default-200" />
+      {/* 案内パネルの2行(16px と 15px)と同じ高さの行に棒を置く */}
+      <div className="flex flex-col items-center">
+        <div className="flex h-4 items-center">
+          <div className="h-2.5 w-32 animate-pulse rounded-full bg-default-200" />
+        </div>
+        <div className="flex h-[15px] items-center">
+          <div className="h-2 w-44 max-w-full animate-pulse rounded-full bg-default-200" />
+        </div>
+      </div>
+    </div>
+  ) : usageFailed ? (
+    // 取得失敗: 取り直しのボタンは一覧の上に1つだけ出ている(Decks)。ここは事実だけ
+    <div className="flex flex-col items-center gap-2 rounded-lg bg-default-100 px-3 py-3 text-center">
+      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-default-200">
+        <LuTriangleAlert className="text-base text-default-400" />
+      </div>
+      <div className="min-w-0">
+        <div className="text-tiny font-bold text-default-600">
+          戦績を取得できませんでした
+        </div>
+        <div className="text-[0.625rem] text-default-400">
+          一覧の上にある「再読み込み」から取り直せます
+        </div>
+      </div>
+    </div>
+  ) : (
     <div className="flex flex-col items-center gap-2 rounded-lg bg-default-100 px-3 py-3 text-center">
       <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10">
         <LuSwords className="text-base text-primary" />
@@ -464,7 +512,9 @@ export default function DeckCard({
             />
 
             {/* 勝率リング（対戦記録が無い場合も枠を表示し、中央は「-」にする） */}
-            <div className="relative w-11 h-11 shrink-0">
+            <div
+              className={`relative w-11 h-11 shrink-0 ${usageLoading ? "animate-pulse" : ""}`}
+            >
               <svg
                 viewBox="0 0 44 44"
                 className={`w-full h-full ${hasStats ? winRateTextColor(winRate) : "text-default-300"}`}
@@ -496,7 +546,7 @@ export default function DeckCard({
               <div
                 className={`absolute inset-0 flex items-center justify-center text-tiny font-black tabular-nums ${hasStats ? winRateTextColor(winRate) : "text-default-300"}`}
               >
-                {hasStats ? formatPercentInt(winRate) : "-"}
+                {hasStats ? formatPercentInt(winRate) : usageLoading ? "" : "-"}
               </div>
             </div>
 
@@ -528,6 +578,21 @@ export default function DeckCard({
                       animationClass="animate-marquee-card-slow"
                     />
                   </span>
+                ) : usageLoading ? (
+                  /* 取得中は「対戦なし」と言わず、棒だけを出す。行は items-baseline で並ぶので、
+                     文字(空白)を1つ置いて行の高さと baseline を戦績ありの行と揃える */
+                  <span aria-busy="true" className="flex min-w-0 items-baseline">
+                    <span className="sr-only">戦績を読み込み中</span>
+                    <span
+                      aria-hidden
+                      className="self-center h-2.5 w-20 animate-pulse rounded-full bg-default-200"
+                    />
+                    {"\u00a0"}
+                  </span>
+                ) : usageFailed ? (
+                  /* きずなLv.と同じ行を分け合うので短く言う(長いと途中で切れる)。
+                     詳しい案内は展開部と、一覧の上の取り直しに任せる */
+                  <span className="min-w-0 truncate text-default-400">戦績を取得できず</span>
                 ) : (
                   /* 行は items-baseline で並ぶ。アイコンが先頭だと、この span の baseline が
                      アイコンの下端から決まって行が 18.5px に膨らむ(戦績ありは 17px)。

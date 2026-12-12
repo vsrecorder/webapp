@@ -47,6 +47,9 @@ const EMPTY = new Map<string, DeckUsageItemType>();
 export type DeckUsageAllTime = {
   // deck_id → 全期間の戦績。取得前・失敗時は空の Map
   stats: Map<string, DeckUsageItemType>;
+  // まだ一度も結果が出ていないか(取得中)。stats が空でも「戦績が無い」とはまだ言えない。
+  // デッキ詳細はこれを見て、取得前に「まだ対戦記録がありません」と出さないようにする
+  isLoading: boolean;
   // 一度も取得できていないのに失敗したか(一覧に理由を出して取り直させる)
   failed: boolean;
   // 取り直し中(エラーは出したままボタンだけ回す)
@@ -93,6 +96,7 @@ export function useDeckUsageAllTime(
 
   return {
     stats,
+    isLoading: !!userId && data === undefined && !error,
     failed,
     isRetrying: failed && isValidating,
     retry: () => {

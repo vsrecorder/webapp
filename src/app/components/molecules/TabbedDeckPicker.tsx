@@ -57,6 +57,7 @@ export default function TabbedDeckPicker({
         isLoading={isLoading}
         isError={isError}
         onRetry={onRetry}
+        emptyLabel={tab === "archived" ? "アーカイブ済みのデッキはありません" : "利用中のデッキはありません"}
         onChange={onChange}
         // ダッシュボードの段組みで、開くたびにパネルが並び直されないよう広い画面では重ねて出す
         overlayOnWide

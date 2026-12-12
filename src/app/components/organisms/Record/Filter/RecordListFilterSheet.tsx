@@ -468,6 +468,7 @@ export default function RecordListFilterSheet({
                   isLoading={isDecksLoading}
                   isError={isDecksError}
                   onRetry={retryDecks}
+                  emptyLabel={deckTab === "archived" ? "アーカイブ済みのデッキはありません" : "利用中のデッキはありません"}
                   onChange={changeDeck}
                 />
               </Section>

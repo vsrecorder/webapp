@@ -93,4 +93,63 @@ describe("DeckPicker", () => {
     fireEvent.click(screen.getByRole("button", { name: "再読み込み" }));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
+
+  it("読み込み終わって候補が無ければ、その旨を出す(読み込み中・失敗のときは出さない)", () => {
+    renderPicker({ options: [], emptyLabel: "アーカイブ済みのデッキはありません" });
+    fireEvent.click(button());
+    expect(screen.getByText("アーカイブ済みのデッキはありません")).toBeTruthy();
+    cleanup();
+
+    renderPicker({ options: [], isLoading: true, emptyLabel: "空です" });
+    fireEvent.click(button());
+    expect(screen.queryByText("空です")).toBeNull();
+    cleanup();
+
+    renderPicker({ options: [], isError: true, emptyLabel: "空です" });
+    fireEvent.click(button());
+    expect(screen.queryByText("空です")).toBeNull();
+  });
+
+  describe("広い画面で段組みの下端を越えるなら上に開く", () => {
+    // 境界(段組みの入れ物)の中に置き、欄と境界の下端の位置を決める
+    function renderInBoundary(buttonBottom: number, boundaryBottom: number, wide = true) {
+      stubWide(wide);
+      const { container } = render(
+        <div data-overlay-boundary>
+          <DeckPicker
+            value=""
+            items={[{ value: "", label: "すべて" }]}
+            options={DECKS}
+            isLoading={false}
+            onChange={vi.fn()}
+            overlayOnWide
+          />
+        </div>,
+      );
+      const boundary = container.querySelector("[data-overlay-boundary]") as HTMLElement;
+      const root = button().parentElement as HTMLElement;
+      boundary.getBoundingClientRect = () => ({ bottom: boundaryBottom }) as DOMRect;
+      root.getBoundingClientRect = () => ({ bottom: buttonBottom }) as DOMRect;
+    }
+
+    // 2行(すべて + 1デッキ)の一覧は 2*40+10 = 90px、間の 6px を足して 96px
+    it("下に収まるなら下に開く", () => {
+      renderInBoundary(500, 596);
+      fireEvent.click(button());
+      expect(screen.getByRole("listbox").className).toContain("lg:top-full");
+      expect(screen.getByRole("listbox").className).not.toContain("lg:bottom-full");
+    });
+
+    it("下端を越えるなら上に開く", () => {
+      renderInBoundary(500, 595);
+      fireEvent.click(button());
+      expect(screen.getByRole("listbox").className).toContain("lg:bottom-full");
+    });
+
+    it("狭い画面では上に開かない(その場に開く)", () => {
+      renderInBoundary(500, 510, false);
+      fireEvent.click(button());
+      expect(screen.getByRole("listbox").className).not.toContain("lg:bottom-full");
+    });
+  });
 });

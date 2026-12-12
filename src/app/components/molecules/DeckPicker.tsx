@@ -14,6 +14,15 @@ const SPRITE_SIZE = 28;
 // overlayOnWide で一覧を重ねて出す幅(Tailwind の lg と同じ)
 const WIDE_QUERY = "(min-width: 1024px)";
 
+// 重ねた一覧がはみ出してはいけない範囲を示す属性(ダッシュボードの段組みの入れ物に付ける)
+export const OVERLAY_BOUNDARY_ATTR = "data-overlay-boundary";
+
+// 一覧の寸法の見積もり(px)。上限は max-h-72、1行は min-h-10、ほかに p-1 と枠線、欄との間の mt-1.5
+const LIST_MAX_HEIGHT = 288;
+const LIST_ROW_HEIGHT = 40;
+const LIST_CHROME_HEIGHT = 10;
+const LIST_GAP = 6;
+
 export type DeckPickerItem = { value: string; label: string };
 
 type Props = {
@@ -29,6 +38,8 @@ type Props = {
   // 候補の取得に失敗した(一覧に知らせて、読み込み直せるようにする)
   isError?: boolean;
   onRetry?: () => void;
+  // 読み込み終わって options が空のときに出す文言(「利用中のデッキはありません」など)
+  emptyLabel?: string;
   onChange: (value: string) => void;
   // 読み上げの名前(欄には「名前: 選んでいる値」で付ける)
   ariaLabel?: string;
@@ -40,6 +51,9 @@ type Props = {
    * パネルが左右の段へ並び直されて、開いた一覧ごと操作中のパネルが大きく動くため。
    * 重ねるときは外側を押すと閉じる。狭い画面では従来どおりその場に開く(スクロールの始まりの
    * タッチで閉じないよう、外側を押しても閉じない)。親が overflow で切り抜かないようにすること。
+   *
+   * 下に開くと data-overlay-boundary の付いた祖先(段組みの入れ物)の下端を越えるときは、上に開く。
+   * 重ねた一覧でも段組みの下端を越えると段の高さが伸び、段組みの下の内容が開いている間だけ下がるため。
    */
   overlayOnWide?: boolean;
 };
@@ -63,12 +77,15 @@ export default function DeckPicker({
   isLoading,
   isError = false,
   onRetry,
+  emptyLabel = "選べるデッキはありません",
   onChange,
   ariaLabel = "使用デッキ",
   size = "md",
   overlayOnWide = false,
 }: Props) {
   const [open, setOpen] = useState(false);
+  // 広い画面で一覧を上に開くか(開くときに決める)
+  const [dropUp, setDropUp] = useState(false);
   const listId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -79,6 +96,29 @@ export default function DeckPicker({
   const choose = (next: string) => {
     onChange(next);
     setOpen(false);
+  };
+
+  /*
+   * 開く前の配置で、下に開いたときに段組みの下端を越えるかを見積もる(開いてから測ると、伸びた後の
+   * 段組みを測ってしまう)。行数は開いた時点のもの。読み込み中は件数が分からないので上限で見積もる。
+   * 上に開いても段組みの上端を越えるのは構わない(上へのはみ出しでは段は伸びない)。
+   */
+  const shouldDropUp = () => {
+    const root = rootRef.current;
+    if (!overlayOnWide || !root || !(window.matchMedia?.(WIDE_QUERY).matches ?? false)) return false;
+    const boundary = root.closest(`[${OVERLAY_BOUNDARY_ATTR}]`);
+    if (!boundary) return false;
+    const rows = items.length + Math.max(options.length, 1);
+    const listHeight = isLoading
+      ? LIST_MAX_HEIGHT
+      : Math.min(LIST_MAX_HEIGHT, rows * LIST_ROW_HEIGHT + LIST_CHROME_HEIGHT);
+    const buttonBottom = root.getBoundingClientRect().bottom;
+    return buttonBottom + LIST_GAP + listHeight > boundary.getBoundingClientRect().bottom;
+  };
+
+  const toggle = () => {
+    if (!open) setDropUp(shouldDropUp());
+    setOpen((prev) => !prev);
   };
 
   /*
@@ -129,7 +169,7 @@ export default function DeckPicker({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listId}
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={toggle}
         className={`relative flex w-full items-center gap-2 border border-default-200 bg-default-100 text-left font-bold text-default-700 focus:outline-none focus:ring-2 focus:ring-primary/50 ${buttonClass}`}
       >
         {deck && <DeckSprites sprites={deck.sprites} size={SPRITE_SIZE} className="-ml-1" />}
@@ -150,7 +190,11 @@ export default function DeckPicker({
           role="listbox"
           aria-label={`${ariaLabel}の候補`}
           className={`max-h-72 overflow-y-auto rounded-xl border border-default-200 bg-content1 p-1 ${
-            overlayOnWide ? "lg:absolute lg:inset-x-0 lg:top-full lg:z-30 lg:mt-1.5 lg:shadow-lg" : ""
+            overlayOnWide
+              ? // 上に開いたときは、開いたときのスクロール(scrollIntoView)で固定のヘッダー(PC で約 112px)の下に
+                // 一覧の上端が隠れないよう、上に余白を取る
+                `lg:absolute lg:inset-x-0 lg:z-30 lg:shadow-lg ${dropUp ? "lg:bottom-full lg:mb-1.5 lg:scroll-mt-32" : "lg:top-full lg:mt-1.5"}`
+              : ""
           }`}
         >
           {items.map((entry) => (
@@ -184,6 +228,10 @@ export default function DeckPicker({
                 </button>
               )}
             </div>
+          )}
+
+          {!isLoading && !isError && options.length === 0 && (
+            <div className={`px-3 py-2 text-default-400 ${small ? "text-xs" : "text-sm"}`}>{emptyLabel}</div>
           )}
 
           {options.map((option) => (

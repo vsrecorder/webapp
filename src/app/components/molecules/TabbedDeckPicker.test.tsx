@@ -88,4 +88,20 @@ describe("TabbedDeckPicker", () => {
     expect(screen.getByRole("radio", { name: "アーカイブ済み" }).getAttribute("aria-checked")).toBe("true");
     expect(button().textContent).toContain("ドラパルトex");
   });
+
+  it("見ている側にデッキが無ければ、その側の名前でその旨を出す", () => {
+    render(
+      <TabbedDeckPicker
+        value=""
+        onChange={vi.fn()}
+        decks={DECKS.filter((deck) => !deck.archived)}
+        isLoading={false}
+        allLabel={ALL}
+      />,
+    );
+    fireEvent.click(screen.getByRole("radio", { name: "アーカイブ済み" }));
+    fireEvent.click(button());
+    expect(within(screen.getByRole("listbox")).getByText("アーカイブ済みのデッキはありません")).toBeTruthy();
+  });
 });
+

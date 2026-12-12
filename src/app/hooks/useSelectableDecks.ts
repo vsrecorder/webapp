@@ -38,7 +38,9 @@ export function useSelectableDecks(enabled: boolean) {
   const { data, error, isLoading, mutate } = useSWR<SelectableDeckType[]>(
     enabled ? "/api/decks/selectable" : null,
     fetchSelectableDecks,
-    { revalidateOnFocus: false },
+    // 失敗しても裏で取り直さない(取り直すたびに一覧の表示が「読み込み中」と「読み込めませんでした」で
+    // 入れ替わる。ログインが切れた 401 でも取り直し続ける)。一覧の「再読み込み」で取り直す
+    { revalidateOnFocus: false, shouldRetryOnError: false },
   );
 
   // ID(ULID)の新しい順(API もこの順で返す)

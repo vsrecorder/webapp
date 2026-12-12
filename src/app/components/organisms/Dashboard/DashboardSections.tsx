@@ -373,7 +373,9 @@ export default function DashboardSections({
         <div className="mb-3 lg:mb-6 lg:break-inside-avoid-column">{pinned}</div>
       )}
 
-      <div className="lg:columns-2 lg:gap-6">
+      {/* data-overlay-boundary: パネルの中で重ねて開くデッキの候補(DeckPicker)は、この下端を越えるなら
+          上に開く。重ねた一覧でも下端を越えると段が伸び、下の内容が開いている間だけ下がるため */}
+      <div className="lg:columns-2 lg:gap-6" data-overlay-boundary>
         {isLayoutReady
           ? visibleSections.map((s) => (
               <div key={s.id} className="mb-3 lg:mb-6 lg:break-inside-avoid-column">

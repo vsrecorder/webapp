@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 import useSWR, { useSWRConfig } from "swr";
 
@@ -47,13 +47,24 @@ export function useDeckCodes(
     fetcher,
   );
 
+  /*
+   * 取り直すのは「同じデッキのまま、表示中のバージョンだけが変わった」ときに限る。
+   * 初めて描いたときやデッキが変わったときは、SWR が鍵の取得をすでに始めているので、
+   * ここでも取ると同じ一覧を2回取ることになる(デッキ詳細を開くたびに2本出ていた)。
+   */
+  const lastWatchedRef = useRef<{
+    deckId: string | null | undefined;
+    watch: string | null | undefined;
+  } | null>(null);
   useEffect(() => {
-    if (!deckId || !watchDeckCodeId) return;
+    const last = lastWatchedRef.current;
+    lastWatchedRef.current = { deckId, watch: watchDeckCodeId };
+    if (!last || last.deckId !== deckId) return;
+    if (!deckId || !watchDeckCodeId || last.watch === watchDeckCodeId) return;
     mutate();
-    // deckId/mutateは同一キーである限り安定しているため、
-    // watchDeckCodeIdの変化のみをトリガーにする
+    // mutate は同一キーである限り安定している
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [watchDeckCodeId]);
+  }, [deckId, watchDeckCodeId]);
 
   return {
     deckcodes: data,

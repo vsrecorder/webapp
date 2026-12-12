@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SWRConfig, type State } from "swr";
 
@@ -99,9 +100,13 @@ const USAGE_ERROR = "対戦成績を取得できませんでした";
  * holdEnv を立てるとスプライト付きのデッキを返し、環境平均(weekly_usage)も
  * respondEnv を呼ぶまで返さない(立てなければ「引けなかった」ですぐ返す)。
  */
-function stubFetch({ holdEnv = false }: { holdEnv?: boolean } = {}) {
+function stubFetch({
+  holdEnv = false,
+  holdDeck = false,
+}: { holdEnv?: boolean; holdDeck?: boolean } = {}) {
   let respondUsage: (res: Response) => void = () => {};
   let respondEnv: (res: Response) => void = () => {};
+  let respondDeck: (res: Response) => void = () => {};
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string) => {
@@ -114,6 +119,9 @@ function stubFetch({ holdEnv = false }: { holdEnv?: boolean } = {}) {
       }
       if (url.includes("/deckcodes")) return Response.json([]);
       if (url.includes("/kizuna")) return Response.json({ decks: [] });
+      if (holdDeck && url === "/api/decks/d1") {
+        return new Promise<Response>((resolve) => (respondDeck = resolve));
+      }
       if (url.includes("/api/decks/d1")) {
         return Response.json(
           holdEnv ? { ...DECK, pokemon_sprites: [{ id: "s1", position: 1 }] } : DECK,
@@ -133,6 +141,11 @@ function stubFetch({ holdEnv = false }: { holdEnv?: boolean } = {}) {
     respondEnv: async (res: Response) => {
       await act(async () => {
         respondEnv(res);
+      });
+    },
+    respondDeck: async (res: Response) => {
+      await act(async () => {
+        respondDeck(res);
       });
     },
   };
@@ -377,7 +390,7 @@ describe("DeckById の対戦成績", () => {
       expect(urls.filter((url) => url.includes("/weekly_usage"))).toEqual([]);
     });
 
-    it("戻る操作で使い回された初期データは信用せず、デッキ本体と戦績を取り直す", async () => {
+    it("戻る操作で使い回された初期データは先に出したうえで、デッキ本体と戦績を取り直す", async () => {
       // 1回目の表示でこの renderId を使い済みにする
       vi.stubGlobal("fetch", vi.fn(async () => Response.json([])));
       const first = renderDeck(new Map(), initialData("render-reused"));
@@ -386,12 +399,23 @@ describe("DeckById の対戦成績", () => {
       sendGAEvent.mockClear();
 
       // 戻ってきた: 同じ renderId の初期データがもう一度渡ってくる。その間に記録が増えている
-      const { respondUsage } = stubFetch();
+      const { respondUsage, respondDeck } = stubFetch({ holdDeck: true });
       const cache = new Map<string, State>();
       renderDeck(cache, initialData("render-reused"));
 
-      // デッキ本体は取り直す(このページで編集した内容が古いまま出ないように)
-      await screen.findByText("テストのデッキ");
+      // デッキ本体は使い回しの値を最初から出す(ページ全体を「読み込み中...」にしない)
+      expect(screen.getByText("テストのデッキ")).toBeTruthy();
+      expect(screen.queryByText("読み込み中...")).toBeNull();
+      // そのうえで取り直す(このページで編集した内容が古いまま出ないように)
+      await waitFor(() =>
+        expect(vi.mocked(fetch).mock.calls.some((call) => String(call[0]) === "/api/decks/d1")).toBe(
+          true,
+        ),
+      );
+      await respondDeck(
+        Response.json({ ...DECK, name: "名前を変えたデッキ", pokemon_sprites: [{ id: "s1", position: 1 }] }),
+      );
+      await screen.findByText("名前を変えたデッキ");
       // 戦績は使い回しの値を先に出し、裏で取り直す。済むまで計測は送らない
       expect(screen.getByText("11勝 9敗")).toBeTruthy();
       expect(sendGAEvent).not.toHaveBeenCalled();
@@ -416,5 +440,27 @@ describe("DeckById の対戦成績", () => {
         expect.objectContaining({ record_count: 23 }),
       );
     });
+  });
+
+  /*
+   * 「ページのURLをコピー」の URL。サーバ描画ではブラウザのオリジンを読めないので、
+   * ページが渡したオリジンで完全な URL を出す。渡さないとパスだけで描かれ、
+   * ハイドレーション後に完全な URL へ差し替わって一瞬表示が変わっていた。
+   */
+  it("サーバ描画の時点から、ページのURLを完全な形で出す", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json([])));
+
+    const html = renderToString(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <DeckById
+          id="d1"
+          valueMeterEnabled
+          initial={initialData("render-ssr-url")}
+          siteOrigin="https://vsrecorder.example"
+        />
+      </SWRConfig>,
+    );
+
+    expect(html).toContain("https://vsrecorder.example/decks/d1");
   });
 });

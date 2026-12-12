@@ -106,3 +106,54 @@ describe("DeckOpponentAnalysisPanel の取得失敗", () => {
     await waitFor(() => expect(screen.getByText("相手のデッキ")).toBeTruthy());
   });
 });
+
+describe("DeckOpponentAnalysisPanel の取得回数", () => {
+  it("開いた直後に選択肢の一覧が届いても、「全期間」の集計を取り直さない", async () => {
+    const statUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.includes("/opponent-deck-usage")) {
+          statUrls.push(url);
+          return Response.json(STAT);
+        }
+        if (url.includes("/oldest-record-event-date")) {
+          return new Response("{}", { status: 404 });
+        }
+        // 選択肢の一覧は中身ありで返す(届くと環境・シーズン・レギュレーションの初期値が入る)
+        if (url.includes("/api/environments?date=")) {
+          return Response.json({ id: "env1", title: "環境1" });
+        }
+        if (url.includes("/api/environments")) {
+          return Response.json([{ id: "env1", title: "環境1" }]);
+        }
+        if (url.includes("/api/standard_regulations")) {
+          return Response.json([{ id: "reg1", marks: "H" }]);
+        }
+        if (url.includes("/api/championship_series")) {
+          return Response.json([
+            { id: "cs1", title: "シーズン", from_date: "2020-01-01", to_date: "2099-12-31" },
+          ]);
+        }
+        return Response.json([]);
+      }),
+    );
+
+    render(
+      <SWRConfig value={{ provider: () => new Map() }}>
+        <DeckOpponentAnalysisPanel deckId="deck1" />
+      </SWRConfig>,
+    );
+
+    await waitFor(() => expect(screen.getByText("相手のデッキ")).toBeTruthy());
+    // 一覧の応答と、それを受けた再描画が済むまで待つ
+    await waitFor(() => {
+      const calls = (fetch as unknown as { mock: { calls: [string][] } }).mock.calls;
+      expect(calls.some(([url]) => url.includes("/api/championship_series"))).toBe(true);
+      expect(calls.some(([url]) => url.includes("/api/environments?date="))).toBe(true);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(statUrls).toHaveLength(1);
+  });
+});

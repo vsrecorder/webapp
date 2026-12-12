@@ -25,6 +25,9 @@ import {
   officialEventTypeLabel,
   recordListEnvironmentFallbackLabel,
   recordListMonthLabel,
+  recordListMarkFallbackLabel,
+  recordListRegulationLabel,
+  recordListSeasonLabel,
   recordListTagIds,
 } from "@app/utils/recordListFilter";
 
@@ -55,10 +58,12 @@ export default function RecordListFilterBar({ userId, filter, tab, onChange }: P
   const [rowRef, rowEdges] = useScrollEdges<HTMLDivElement>("x");
 
   // チップに名前を出すため、URL から来た条件の項目だけ選択肢を取る(シートを開く前でも)
-  const { environmentOptions, deckOptions, tagOptions } = useRecordListFilterOptions({
+  const { environmentOptions, markOptions, deckOptions, tagOptions } = useRecordListFilterOptions({
     userId,
     enabled: false,
     needEnvironments: filter.env !== "",
+    // シーズンは名前を一覧から引かない(recordListSeasonLabel)
+    needMarks: filter.mark !== "",
     needDecks: filter.deck !== "",
     needTags: filter.tag !== "",
   });
@@ -75,6 +80,18 @@ export default function RecordListFilterBar({ userId, filter, tab, onChange }: P
       label: env ? `『${env.title}』` : recordListEnvironmentFallbackLabel(filter.env),
       clear: { env: "" },
     });
+  } else if (filter.season) {
+    chips.push({ key: "period", label: recordListSeasonLabel(filter.season), clear: { season: "" } });
+  } else if (filter.mark) {
+    const mark = markOptions.find((option) => option.id === filter.mark);
+    chips.push({
+      key: "period",
+      label: mark ? `『${mark.marks}』` : recordListMarkFallbackLabel(filter.mark),
+      clear: { mark: "" },
+    });
+  }
+  if (filter.reg) {
+    chips.push({ key: "reg", label: recordListRegulationLabel(filter.reg), clear: { reg: "" } });
   }
   if (filter.deck) {
     const deck = deckOptions.find((option) => option.id === filter.deck);

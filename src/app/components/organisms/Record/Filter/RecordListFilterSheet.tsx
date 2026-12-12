@@ -17,6 +17,7 @@ import { RecordsTab } from "@app/utils/recordListPrefs";
 import {
   EMPTY_RECORD_LIST_FILTER,
   OFFICIAL_EVENT_TYPE_OPTIONS,
+  RECORD_LIST_REGULATION_OPTIONS,
   RECORD_LIST_KEYWORD_MAX_LENGTH,
   RECORD_LIST_KEYWORD_MAX_WORDS,
   RECORD_LIST_TAG_MAX_COUNT,
@@ -26,11 +27,16 @@ import {
   recordListTagIds,
   recordListEnvironmentFallbackLabel,
   recordListMonthLabel,
+  recordListMarkFallbackLabel,
+  recordListSeasonLabel,
   splitRecordListKeywords,
 } from "@app/utils/recordListFilter";
 import { currentYearMonth } from "@app/utils/yearMonth";
 
-type PeriodMode = "none" | "month" | "env";
+type PeriodMode = "none" | "month" | "env" | "season" | "mark";
+
+// 期間の選び方のうち、指定する4つ(どれか1つだけ効く)。mark はレギュレーションマーク
+const EMPTY_PERIOD = { month: "", env: "", season: "", mark: "" } as const;
 
 // 選択肢のチップ(種別・タグ・期間の切り替え)。選択中は塗りで示す
 function OptionChip({
@@ -152,10 +158,27 @@ export default function RecordListFilterSheet({
   // 下に続きがあるときはボタンの上に影を付けて、まだ項目があることを見せる
   const [bodyRef, bodyEdges] = useScrollEdges<HTMLDivElement>("y");
 
-  const { monthOptions, environmentOptions, deckOptions, isDecksLoading, tagOptions } =
-    useRecordListFilterOptions({ userId, enabled: isOpen });
+  const {
+    monthOptions,
+    environmentOptions,
+    seasonOptions,
+    currentSeason,
+    markOptions,
+    currentMark,
+    deckOptions,
+    isDecksLoading,
+    tagOptions,
+  } = useRecordListFilterOptions({ userId, enabled: isOpen });
 
-  const periodMode: PeriodMode = draft.month ? "month" : draft.env ? "env" : "none";
+  const periodMode: PeriodMode = draft.month
+    ? "month"
+    : draft.env
+      ? "env"
+      : draft.season
+        ? "season"
+        : draft.mark
+          ? "mark"
+          : "none";
   const keywordValid = isValidRecordListKeyword(keyword.trim());
   const typeDisabled = tab === "tonamel" || tab === "unofficial";
   const draftTagIds = recordListTagIds(draft);
@@ -171,11 +194,18 @@ export default function RecordListFilterSheet({
 
   const update = (patch: Partial<RecordListFilter>) => setDraft((prev) => ({ ...prev, ...patch }));
 
+  // 期間はどれか1つだけ。切り替えるとほかの選び方の値は外す
   const changePeriodMode = (mode: PeriodMode) => {
-    if (mode === "none") update({ month: "", env: "" });
-    // 年月は当月、対戦環境はいまの環境(新しい順の先頭)から始める
-    if (mode === "month") update({ month: draft.month || currentYearMonth(), env: "" });
-    if (mode === "env") update({ month: "", env: draft.env || environmentOptions[0]?.id || "" });
+    if (mode === "none") update(EMPTY_PERIOD);
+    // 年月は当月、対戦環境・シーズン・レギュレーションはいまのもの(取れなければ新しい順の先頭)から始める
+    if (mode === "month") update({ ...EMPTY_PERIOD, month: draft.month || currentYearMonth() });
+    if (mode === "env") update({ ...EMPTY_PERIOD, env: draft.env || environmentOptions[0]?.id || "" });
+    if (mode === "season") {
+      update({ ...EMPTY_PERIOD, season: draft.season || currentSeason || seasonOptions[0]?.value || "" });
+    }
+    if (mode === "mark") {
+      update({ ...EMPTY_PERIOD, mark: draft.mark || currentMark || markOptions[0]?.id || "" });
+    }
   };
 
   const apply = () => {
@@ -254,7 +284,8 @@ export default function RecordListFilterSheet({
               </Section>
 
               <Section title="期間">
-                <div className="flex gap-2">
+                {/* 5つは狭い画面の1行に収まらないので折り返す(行の数は選択によらず同じ) */}
+                <div className="flex flex-wrap gap-2">
                   <OptionChip selected={periodMode === "none"} onPress={() => changePeriodMode("none")}>
                     指定なし
                   </OptionChip>
@@ -267,6 +298,20 @@ export default function RecordListFilterSheet({
                     isDisabled={environmentOptions.length === 0}
                   >
                     対戦環境
+                  </OptionChip>
+                  <OptionChip
+                    selected={periodMode === "season"}
+                    onPress={() => changePeriodMode("season")}
+                    isDisabled={seasonOptions.length === 0}
+                  >
+                    シーズン
+                  </OptionChip>
+                  <OptionChip
+                    selected={periodMode === "mark"}
+                    onPress={() => changePeriodMode("mark")}
+                    isDisabled={markOptions.length === 0}
+                  >
+                    レギュレーションマーク
                   </OptionChip>
                 </div>
                 {/* 「指定なし」でも欄は出したままにする(切り替えでシートの高さと下の項目の位置が変わらないように) */}
@@ -301,6 +346,47 @@ export default function RecordListFilterSheet({
                     ))}
                   </NativeSelect>
                 )}
+                {periodMode === "season" && (
+                  <NativeSelect name="シーズン" value={draft.season} onChange={(season) => update({ season })}>
+                    {/* 選択肢に無いシーズンが URL から来たときも、選択中の値を保つ */}
+                    {!seasonOptions.some((option) => option.value === draft.season) && (
+                      <option value={draft.season}>{recordListSeasonLabel(draft.season)}</option>
+                    )}
+                    {seasonOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                )}
+                {periodMode === "mark" && (
+                  <NativeSelect name="レギュレーションマーク" value={draft.mark} onChange={(mark) => update({ mark })}>
+                    {/* 選択肢に無いレギュレーションマークが URL から来たときも、選択中の値を保つ */}
+                    {!markOptions.some((mark) => mark.id === draft.mark) && (
+                      <option value={draft.mark}>{recordListMarkFallbackLabel(draft.mark)}</option>
+                    )}
+                    {markOptions.map((mark) => (
+                      <option key={mark.id} value={mark.id}>
+                        『{mark.marks}』
+                      </option>
+                    ))}
+                  </NativeSelect>
+                )}
+              </Section>
+
+              <Section title="レギュレーション">
+                <div className="flex flex-wrap gap-2">
+                  {RECORD_LIST_REGULATION_OPTIONS.map((option) => (
+                    <OptionChip
+                      key={option.value}
+                      selected={draft.reg === option.value}
+                      // もう一度押すと外す
+                      onPress={() => update({ reg: draft.reg === option.value ? "" : option.value })}
+                    >
+                      {option.label}
+                    </OptionChip>
+                  ))}
+                </div>
               </Section>
 
               <Section title="使用デッキ">

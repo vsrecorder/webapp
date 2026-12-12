@@ -33,6 +33,16 @@ vi.mock("@app/components/organisms/Record/Filter/useRecordListFilterOptions", ()
       { id: "m3", title: "ムニキスゼロ", from_date: "2026-11-27T00:00:00+09:00" },
       { id: "m2a", title: "MEGAドリームex", from_date: "2026-10-31T00:00:00+09:00" },
     ],
+    seasonOptions: [
+      { value: "2027", label: "チャンピオンシップシリーズ2027" },
+      { value: "2026", label: "チャンピオンシップシリーズ2026" },
+    ],
+    currentSeason: "2027",
+    markOptions: [
+      { id: "HIJ", marks: "H・I・J", from_date: "2026-01-23T00:00:00+09:00", to_date: "2027-01-21T00:00:00+09:00" },
+      { id: "GHIJ", marks: "G・H・I・J", from_date: "2025-12-19T00:00:00+09:00", to_date: "2026-01-22T00:00:00+09:00" },
+    ],
+    currentMark: "HIJ",
     deckOptions: [
       { id: "01KDECK0000000000000000002", name: "サーナイトex" },
       { id: "01KDECK0000000000000000001", name: "ドラパルトex" },
@@ -180,6 +190,55 @@ describe("RecordListFilterBar", () => {
     fireEvent.change(env, { target: { value: "m2a" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "この条件で表示" }));
     expect(onChange).toHaveBeenCalledWith({ ...EMPTY_RECORD_LIST_FILTER, env: "m2a" });
+  });
+
+  it("シーズン・レギュレーションマークでも選べる。いまのものから始め、ほかの期間の値は外す", async () => {
+    const onChange = renderBar({ ...EMPTY_RECORD_LIST_FILTER, env: "m3" });
+    const dialog = await openSheet();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "シーズン" }));
+    expect(within(dialog).queryByRole("combobox", { name: "対戦環境" })).toBeNull();
+    const season = within(dialog).getByRole("combobox", { name: "シーズン" }) as HTMLSelectElement;
+    expect(season.value).toBe("2027");
+    fireEvent.change(season, { target: { value: "2026" } });
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "レギュレーションマーク" }));
+    const reg = within(dialog).getByRole("combobox", { name: "レギュレーションマーク" }) as HTMLSelectElement;
+    expect(reg.value).toBe("HIJ");
+    expect(reg.selectedOptions[0]?.textContent).toBe("『H・I・J』");
+    fireEvent.change(reg, { target: { value: "GHIJ" } });
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "この条件で表示" }));
+    expect(onChange).toHaveBeenCalledWith({ ...EMPTY_RECORD_LIST_FILTER, mark: "GHIJ" });
+  });
+
+  it("シーズン・レギュレーションマークのチップを出し、× で外す", () => {
+    const onChange = renderBar({ ...EMPTY_RECORD_LIST_FILTER, season: "2026" });
+    fireEvent.click(screen.getByRole("button", { name: "シーズン2026の条件を外す" }));
+    expect(onChange).toHaveBeenLastCalledWith(EMPTY_RECORD_LIST_FILTER);
+    cleanup();
+
+    const onChange2 = renderBar({ ...EMPTY_RECORD_LIST_FILTER, mark: "HIJ" });
+    fireEvent.click(screen.getByRole("button", { name: "『H・I・J』の条件を外す" }));
+    expect(onChange2).toHaveBeenLastCalledWith(EMPTY_RECORD_LIST_FILTER);
+  });
+
+  it("レギュレーションは期間と一緒に選べ、もう一度押すと外れる。チップの × でも外す", async () => {
+    const onChange = renderBar({ ...EMPTY_RECORD_LIST_FILTER, season: "2026" });
+    const dialog = await openSheet();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "殿堂" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "エクストラ" }));
+    expect(within(dialog).getByRole("button", { name: "エクストラ" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(dialog).getByRole("button", { name: "殿堂" }).getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(within(dialog).getByRole("button", { name: "この条件で表示" }));
+    expect(onChange).toHaveBeenCalledWith({ ...EMPTY_RECORD_LIST_FILTER, season: "2026", reg: "2" });
+    cleanup();
+
+    const onChange2 = renderBar({ ...EMPTY_RECORD_LIST_FILTER, reg: "2", q: "幕張" });
+    expect(screen.getByRole("button", { name: "絞り込み(2件の条件)" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "エクストラの条件を外す" }));
+    expect(onChange2).toHaveBeenLastCalledWith({ ...EMPTY_RECORD_LIST_FILTER, q: "幕張" });
   });
 
   it("タグは複数選べる。選んだ順に渡し、もう一度押すとそのタグだけ外れる", async () => {

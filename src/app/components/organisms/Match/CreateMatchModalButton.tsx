@@ -25,10 +25,13 @@ import { readSessionStorage, writeSessionStorage } from "@app/utils/sessionStora
  */
 export function useCreateMatchModal({
   record,
+  matches,
   setMatches,
   autoOpenReady,
 }: {
   record: RecordGetByIdResponseType | null;
+  // 開いたときの「予選/本戦」の初期値を決めるのに使う(CreateMatchModal)
+  matches: MatchGetResponseType[] | null;
   setMatches: Dispatch<SetStateAction<MatchGetResponseType[] | null>>;
   /*
    * 他の画面からの「開いて」の指示(下の効果)に応えてよいか。
@@ -84,6 +87,7 @@ export function useCreateMatchModal({
   const modal = (
     <CreateMatchModal
       record={record}
+      matches={matches}
       setMatches={(update) => {
         addedRef.current = true;
         setMatches(update);

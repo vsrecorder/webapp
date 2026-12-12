@@ -248,14 +248,19 @@ function DeckCodePostCard({
             aria-label="いいねした人を見る"
             className="flex min-w-0 items-center gap-1.5 active:opacity-70"
           >
+            {/* recent_likers は新しい順。重ねたアイコンはそのままだと後ろの要素(古いいいね)が
+                上に描かれ、最新の人が隠れるので、新しい人ほど前面に来るよう z-index を付ける。
+                Avatar の根元は z-0 を持つため、クラスではなく style で上書きする。isolate で重なりを
+                この中に閉じ込め、スクロール時に固定バーの上へ出ないようにする */}
             {stacked.length > 0 && (
-              <span className="flex">
+              <span className="isolate flex">
                 {stacked.map((liker, index) => (
                   <Avatar
                     key={liker.id}
                     src={liker.image_url || undefined}
                     name={liker.name}
                     imgProps={{ loading: imageLoading }}
+                    style={{ zIndex: stacked.length - index }}
                     className={`h-6 w-6 shrink-0 text-[0.5rem] ring-2 ring-content1 ${index === 0 ? "" : "-ml-2"}`}
                   />
                 ))}

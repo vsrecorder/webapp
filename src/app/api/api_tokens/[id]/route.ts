@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { apiTokenAbsentResponse, isUpstreamNotFound } from "@app/utils/apiTokenServer";
+import {
+  API_TOKEN_UPSTREAM_TIMEOUT_MS,
+  apiTokenAbsentResponse,
+  apiTokenTimeoutResponse,
+  isUpstreamNotFound,
+  isUpstreamTimeout,
+} from "@app/utils/apiTokenServer";
 import { fetchUpstream, upstreamErrorResponse, upstreamUrl } from "@app/utils/upstream";
 import { requireUpstreamToken } from "@app/utils/upstreamToken";
 
@@ -29,12 +35,16 @@ export async function DELETE(
         Authorization: "Bearer " + token,
         Accept: "application/json",
       },
+      // 上流が応答しないときに、画面が諦めたあとも待ち続けない(utils/apiTokenServer.ts)
+      signal: AbortSignal.timeout(API_TOKEN_UPSTREAM_TIMEOUT_MS),
     });
 
     return new NextResponse(null, { status: 204 });
   } catch (error) {
     // 上流がまだこの機能を持たない版(utils/apiTokenServer.ts)
     if (isUpstreamNotFound(error)) return apiTokenAbsentResponse();
+    // 上流が時間内に応答しなかった
+    if (isUpstreamTimeout(error)) return apiTokenTimeoutResponse();
 
     return upstreamErrorResponse(error);
   }

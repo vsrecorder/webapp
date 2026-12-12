@@ -230,6 +230,31 @@ describe("CreateMatchModal", () => {
     expect(setMatches).toHaveBeenCalledTimes(1);
   });
 
+  it("記録の対戦結果が上限に達していたら(409)、英語の文言ではなく、どうすればよいかを出す", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { posts } = stubFetch(
+      () => new Response(JSON.stringify({ message: "too many matches" }), { status: 409, headers: json }),
+    );
+    const onClose = vi.fn();
+    const setMatches = vi.fn();
+    const { container } = renderModal({ onClose, setMatches });
+
+    await submitDefaultVictory();
+
+    await waitFor(() => expect(toastTitles()).toContain("対戦結果の追加に失敗"));
+    expect(posts()).toBe(1);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(setMatches).not.toHaveBeenCalled();
+
+    const failed = toasts().find((t) => t.title === "対戦結果の追加に失敗");
+    const { container: toastBody } = render(<>{failed?.description as React.ReactNode}</>, {
+      container: container.ownerDocument.body.appendChild(document.createElement("div")),
+    });
+    expect(toastBody.textContent).toContain("上限に達しています");
+    expect(toastBody.textContent).toContain("新しい記録を作って");
+    expect(toastBody.textContent).not.toContain("too many matches");
+  });
+
   it("使用デッキ対相手の勝率が取れたら、完了トーストの代わりにシートを重ね、フォームは閉じない", async () => {
     fetchOpponentMatchup.mockResolvedValue({
       count: 3,

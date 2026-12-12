@@ -3,9 +3,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { ApiTokenCreateResponseType } from "@app/types/api_token";
 
 import {
+  API_TOKEN_UPSTREAM_TIMEOUT_MS,
   apiTokenAbsentResponse,
+  apiTokenTimeoutResponse,
   fetchApiTokens,
   isUpstreamNotFound,
+  isUpstreamTimeout,
 } from "@app/utils/apiTokenServer";
 import { readJsonBody } from "@app/utils/requestBody";
 import {
@@ -60,6 +63,8 @@ export async function POST(request: NextRequest) {
           Accept: "application/json",
         },
         body: JSON.stringify({ name: body.name, expires_in_days: body.expires_in_days }),
+        // 上流が応答しないときに、画面が諦めたあとも待ち続けない(utils/apiTokenServer.ts)
+        signal: AbortSignal.timeout(API_TOKEN_UPSTREAM_TIMEOUT_MS),
       },
     );
 
@@ -67,6 +72,8 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     // 上流がまだこの機能を持たない版(utils/apiTokenServer.ts)
     if (isUpstreamNotFound(error)) return apiTokenAbsentResponse();
+    // 上流が時間内に応答しなかった
+    if (isUpstreamTimeout(error)) return apiTokenTimeoutResponse();
 
     return upstreamErrorResponse(error);
   }

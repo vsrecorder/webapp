@@ -30,6 +30,33 @@ export function apiTokenAbsentResponse(): NextResponse {
   return NextResponse.json({ message: "api token is currently disabled" }, { status: 503 });
 }
 
+/*
+ * 発行・無効化を上流へ中継するときに待つ上限。
+ *
+ * 画面は API_TOKEN_REQUEST_TIMEOUT_MS(15 秒)で諦めるが、ここに上限が無いと、上流が応答しないとき、
+ * 画面が諦めたあともこのサーバが上流の応答を待ち続ける(接続と処理を持ったままになる)。
+ * 画面の上限より短くして、画面が自分の時間切れになる前に、理由の分かる応答(504)を返す。
+ */
+export const API_TOKEN_UPSTREAM_TIMEOUT_MS = 12_000;
+
+/** 待つ上限(AbortSignal.timeout)を超えた失敗か */
+export function isUpstreamTimeout(error: unknown): boolean {
+  return error instanceof Error && error.name === "TimeoutError";
+}
+
+/*
+ * 上流が時間内に応答しなかったときの、発行・無効化の応答。
+ *
+ * 届いていないとは限らない(上流が処理を終えていて、応答だけが遅れたのかもしれない)。
+ * 画面は失敗のあとに一覧を取り直すので、実は通っていた発行・無効化はそこで分かる。
+ */
+export function apiTokenTimeoutResponse(): NextResponse {
+  return NextResponse.json(
+    { error: "upstream timed out" },
+    { status: 504, headers: { "Cache-Control": "no-store" } },
+  );
+}
+
 // 上流の応答を、画面が前提にしている形へ揃える。項目が欠けた応答(古い版など)を
 // そのまま渡すと、api_tokens.map がレンダー中に投げてページごとエラー画面に落ちる
 function normalize(body: Partial<ApiTokenGetResponseType> | null): ApiTokenGetResponseType {

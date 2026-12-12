@@ -23,6 +23,7 @@ beforeAll(() => {
 });
 
 const { DELETE } = await import("@app/api/api_tokens/[id]/route");
+const { API_TOKEN_UPSTREAM_TIMEOUT_MS } = await import("@app/utils/apiTokenServer");
 
 const ID = "01KZNTTDTF88D814T7GQHGYNTX";
 
@@ -82,6 +83,20 @@ describe("DELETE /api/api_tokens/[id]", () => {
     const res = await del(ID);
 
     expect(res.status).toBe(500);
+  });
+
+  it("上流への中継に待ちの上限を付け、時間内に応答しなければ 504 で返す", async () => {
+    auth.mockResolvedValue({ user: { id: "u1" } });
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    fetchUpstream.mockRejectedValue(new DOMException("The operation timed out.", "TimeoutError"));
+
+    const res = await del(ID);
+
+    expect(timeout).toHaveBeenCalledWith(API_TOKEN_UPSTREAM_TIMEOUT_MS);
+    expect(fetchUpstream.mock.calls[0][1].signal).toBe(timeout.mock.results[0].value);
+    expect(res.status).toBe(504);
+
+    timeout.mockRestore();
   });
 
   it("上流がまだこの機能を持たない(404)なら、404 ではなく 503 で返す", async () => {

@@ -31,7 +31,7 @@ import {
 } from "@app/utils/apiToken";
 import { errorMessageOf, httpErrorMessage } from "@app/utils/httpError";
 import { scrollIntoViewAfterKeyboard } from "@app/utils/keyboard";
-import { holdPageReload } from "@app/utils/pageReloadHold";
+import { holdPageReload, PUSH_DEFERRED_MESSAGE_TYPE } from "@app/utils/pageReloadHold";
 import { timeoutSignal } from "@app/utils/timeoutSignal";
 import { UPSTREAM_UNAVAILABLE_HEADER } from "@app/utils/upstreamOutage";
 
@@ -133,9 +133,25 @@ export default function CreateApiTokenModal({
     };
     window.addEventListener("beforeunload", confirmLeave);
 
+    // push 通知のタップは、Service Worker がこの画面を避ける(holdPageReload が知らせている)。
+    // 開かずに見送ったとき(iOS のホーム画面アプリ)は、タップが効かなかったように見えるので知らせる
+    const onServiceWorkerMessage = (event: MessageEvent) => {
+      if (event.data?.type !== PUSH_DEFERRED_MESSAGE_TYPE) return;
+
+      addToast({
+        title: "通知はあとで開けます",
+        description: "キーを控えて閉じたあと、右上のベルから開いてください。",
+        color: "primary",
+        timeout: 8000,
+      });
+    };
+    const serviceWorker = "serviceWorker" in navigator ? navigator.serviceWorker : undefined;
+    serviceWorker?.addEventListener("message", onServiceWorkerMessage);
+
     return () => {
       release();
       window.removeEventListener("beforeunload", confirmLeave);
+      serviceWorker?.removeEventListener("message", onServiceWorkerMessage);
     };
   }, [showingKey]);
 
@@ -302,6 +318,17 @@ export default function CreateApiTokenModal({
                   value={name}
                   onValueChange={setName}
                   onFocus={(e) => scrollIntoViewAfterKeyboard(e.currentTarget)}
+                  // Enter で発行する(入力欄が1つのフォームで、Enter が何も起こさないのは不自然)。
+                  // かな漢字変換を確定する Enter では発行しない(isComposing。Safari は確定の
+                  // keydown で isComposing が false になるので、keyCode 229 も見る)。
+                  // 押しっぱなしの繰り返しも数えない。押せるかどうかは handleCreate が見る
+                  enterKeyHint="done"
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter" || e.repeat) return;
+                    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                    e.preventDefault();
+                    handleCreate();
+                  }}
                   className="w-full"
                 />
 

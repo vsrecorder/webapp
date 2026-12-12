@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { musePrompt } from "@app/utils/apiToken";
 import ApiTokenCard from "@app/components/organisms/User/ApiTokenCard";
@@ -591,6 +591,55 @@ describe("ApiTokenCard: 発行", () => {
     expect(sendGAEvent).toHaveBeenCalledWith("event", "api_token_create", { expires_in_days: 365 });
   });
 
+  it("名前の欄で Enter を押すと発行する", async () => {
+    const { calls } = renderCard(list(), issuing);
+
+    const input = await openForm();
+    fireEvent.change(input, { target: { value: "Muse" } });
+    fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
+
+    await screen.findByText("アクセスキーを発行しました");
+    expect(calls).toEqual([
+      { method: "POST", path: "/api/api_tokens", body: { name: "Muse", expires_in_days: 90 } },
+    ]);
+  });
+
+  it("名前の欄の Enter でも、発行できない状態では送らない", async () => {
+    let release: (response: Response) => void = () => {};
+    const { calls } = renderCard(list(), (method) =>
+      method === "POST"
+        ? new Promise<Response>((resolve) => {
+            release = resolve;
+          })
+        : undefined,
+    );
+
+    const input = await openForm();
+
+    // 名前が空
+    fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
+    // かな漢字変換を確定する Enter(isComposing。Safari は keyCode 229 だけが付く)
+    fireEvent.change(input, { target: { value: "みゅーず" } });
+    fireEvent.keyDown(input, { key: "Enter", code: "Enter", isComposing: true });
+    fireEvent.keyDown(input, { key: "Enter", code: "Enter", keyCode: 229 });
+    // 押しっぱなしの繰り返し
+    fireEvent.keyDown(input, { key: "Enter", code: "Enter", repeat: true });
+    // Enter 以外のキー
+    fireEvent.keyDown(input, { key: "a", code: "KeyA" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(calls).toEqual([]);
+
+    // 送ったあとの Enter(応答待ち)は、二重に送らない
+    fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
+    await waitFor(() => expect(calls).toHaveLength(1));
+    fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(calls).toHaveLength(1);
+
+    release(json({ ...token(), token: PLAINTEXT }, 201));
+    await screen.findByText("アクセスキーを発行しました");
+  });
+
   it("発行直後にだけキーを出し、閉じたあとは一覧にも入力の画面にも残さない", async () => {
     renderCard(list(), issuing);
 
@@ -911,6 +960,60 @@ describe("ApiTokenCard: 発行", () => {
     closeKeyWithoutCopying();
     await waitFor(() => expect(isPageReloadHeld()).toBe(false));
     expect(leave()).toBe(false);
+  });
+
+  describe("キーの表示中に push 通知がタップされたとき", () => {
+    // jsdom は navigator.serviceWorker を持たないので、知らせを受け取れるだけの代わりを置く
+    const listeners = new Set<(event: MessageEvent) => void>();
+    const deliver = (data: unknown) =>
+      act(() => listeners.forEach((listener) => listener(new MessageEvent("message", { data }))));
+
+    beforeEach(() => {
+      listeners.clear();
+      Object.defineProperty(navigator, "serviceWorker", {
+        configurable: true,
+        value: {
+          ready: new Promise(() => {}),
+          addEventListener: (_type: string, listener: (event: MessageEvent) => void) =>
+            listeners.add(listener),
+          removeEventListener: (_type: string, listener: (event: MessageEvent) => void) =>
+            listeners.delete(listener),
+        },
+      });
+    });
+
+    afterEach(() => {
+      Reflect.deleteProperty(navigator, "serviceWorker");
+    });
+
+    it("Service Worker が開かずに見送ったら、あとでベルから開けると知らせる", async () => {
+      renderCard(list(), issuing);
+      await issue();
+      await waitFor(() => expect(listeners.size).toBe(1));
+      addToast.mockClear();
+
+      deliver({ type: "something-else" });
+      expect(toasts()).toEqual([]);
+
+      deliver({ type: "vsrec:push-deferred" });
+      expect(toasts().map((t) => t.title)).toEqual(["通知はあとで開けます"]);
+      expect(String(toasts()[0].description)).toContain("ベル");
+      // キーは表示されたまま
+      expect(screen.getByLabelText("アクセスキー").textContent).toBe(PLAINTEXT);
+    });
+
+    it("キーを表示していない間(入力の段・閉じたあと)は、知らせを聞かない", async () => {
+      renderCard(list(), issuing);
+      fireEvent.change(await openForm(), { target: { value: "Muse" } });
+      expect(listeners.size).toBe(0);
+
+      submit();
+      await screen.findByText("アクセスキーを発行しました");
+      await waitFor(() => expect(listeners.size).toBe(1));
+
+      closeKeyWithoutCopying();
+      await waitFor(() => expect(listeners.size).toBe(0));
+    });
   });
 
   it("キーの表示中に一覧が「無効・キーなし」へ差し替わっても、モーダルごと消えない", async () => {

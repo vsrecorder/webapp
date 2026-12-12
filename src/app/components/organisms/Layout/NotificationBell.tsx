@@ -24,6 +24,7 @@ import { NotificationType, NotificationCategory } from "@app/types/notification"
 import { UserEnvironmentBadgeType } from "@app/types/environment_badge";
 import { onNotificationsRefreshRequested } from "@app/utils/notificationEvents";
 import { notificationLinkPath } from "@app/utils/notificationLink";
+import { NOTIFICATIONS_LIMIT } from "@app/utils/notificationList";
 import { rankInfoForName } from "@app/utils/designationRank";
 import { environmentBadgeImageUrl } from "@app/utils/badgeImage";
 import { formatJSTDateNumeric } from "@app/utils/date";
@@ -35,7 +36,6 @@ import {
   usesUnreadLayout,
 } from "@app/utils/notificationLayout";
 
-const NOTIFICATIONS_LIMIT = 30;
 const POLL_INTERVAL_MS = 60 * 1000;
 // 初回取得を待つ上限(アイドルが来なくてもこの時間で取る)と、requestIdleCallback が無い環境での待ち時間
 const INITIAL_FETCH_TIMEOUT_MS = 3000;
@@ -106,11 +106,20 @@ function formatRelativeTime(iso: string): string {
 
 type Props = {
   userId: string;
+  // サーバ(ヘッダー)が取って渡した通知一覧。取れなかったときは undefined(ベルが自分で取る)。
+  // 渡されると、最初の描画(サーバの HTML)から未読の印が出る。以前はマウント後に取るまで
+  // 印が無く、ページを読み直すたびに数秒消えていた(utils/headerNotificationsServer)
+  initialNotifications?: NotificationType[];
 };
 
-export default function NotificationBell({ userId }: Props) {
+export default function NotificationBell({ userId, initialNotifications }: Props) {
   const router = useRouter();
-  const [notifications, setNotifications] = useState<NotificationType[]>([]);
+  const [notifications, setNotifications] = useState<NotificationType[]>(
+    initialNotifications ?? [],
+  );
+  // マウント時に一覧を受け取っていたか。受け取っていれば最初の取得を省く
+  // (ヘッダーはレイアウトにあり、画面を移動しても描き直されないので、途中で変わる値ではない)
+  const [seeded] = useState(initialNotifications !== undefined);
   const [environmentBadges, setEnvironmentBadges] = useState<UserEnvironmentBadgeType[]>(
     [],
   );
@@ -184,7 +193,9 @@ export default function NotificationBell({ userId }: Props) {
     let cancelled = false;
     const fetchAll = () => {
       if (cancelled) return;
-      fetchNotifications();
+      // 通知一覧は、サーバが渡していれば取り直さない(同じものをもう1回取るだけになる)。
+      // そのあとはポーリングが追う
+      if (!seeded) fetchNotifications();
       fetchEnvironmentBadges();
     };
     const idleId =
@@ -209,7 +220,7 @@ export default function NotificationBell({ userId }: Props) {
       clearInterval(timer);
       unsubscribe();
     };
-  }, [fetchNotifications, fetchEnvironmentBadges]);
+  }, [fetchNotifications, fetchEnvironmentBadges, seeded]);
 
   const markAsRead = (id: string) => {
     setNotifications((prev) =>

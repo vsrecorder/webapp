@@ -471,6 +471,14 @@ export default function CreateMatchModal({
         body: JSON.stringify(match),
       });
 
+      // 1つの記録に入れられる対戦結果の上限(core-apiserver の MaxMatchesPerRecord)に達している。
+      // 対戦結果の追加が 409 を返すのは、この場合だけ
+      if (res.status === 409) {
+        throw new Error(
+          "この記録に追加できる対戦結果の上限に達しています。続きは、新しい記録を作って追加してください",
+        );
+      }
+
       if (!res.ok) {
         throw new Error(await httpErrorMessage(res));
       }

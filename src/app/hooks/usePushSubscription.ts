@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { isAndroid, isIOS, isIOSPWA, isStandalonePWA } from "@app/utils/platform";
 
@@ -191,11 +191,14 @@ export function usePushSubscription() {
   const [permission, setPermission] = useState<PushPermission>("unsupported");
   const [subscribed, setSubscribed] = useState(false);
   const [busy, setBusy] = useState(false);
+  // マウント時の確認(下の effect)の全体。表示が決まったあとも、サーバへの再送が裏で続く。
+  // オン・オフの操作は、これが終わるのを待ってから始める(subscribe / unsubscribe を参照)
+  const initialSyncRef = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
     let cancelled = false;
 
-    (async () => {
+    initialSyncRef.current = (async () => {
       const detected = detectSupport();
       if (detected !== "supported") {
         if (!cancelled) {
@@ -203,6 +206,18 @@ export function usePushSubscription() {
           setReady(true);
         }
         return;
+      }
+
+      // 許諾がまだ(未選択・拒否)なら、購読の有無によらず「オフ」と決まる。Service Worker の準備を
+      // 待たずに表示を決める。初めて開いた端末は Service Worker の登録から始まるので、待つと
+      // そのあいだ(長いと数秒、登録に失敗すると SERVICE_WORKER_READY_TIMEOUT_MS まで)カードが
+      // 骨格のままになる。Service Worker が使えるかの確認は下で続け、使えなければ非対応へ切り替える
+      const permissionAtMount = Notification.permission;
+      if (permissionAtMount !== "granted" && !cancelled) {
+        setSupport(detected);
+        setPermission(permissionAtMount);
+        setSubscribed(false);
+        setReady(true);
       }
 
       try {
@@ -236,6 +251,13 @@ export function usePushSubscription() {
         }
 
         if (!subscription) return;
+
+        // ここで表示は決まった(購読あり)。この先はサーバへの再送で、通信を待つ。
+        // 以前は再送が終わるまで ready を立てなかったので、端末の状態は分かっているのに、
+        // カードはその通信のあいだ骨格(初めて開いた端末)や前回の形のままだった。
+        // 再送は裏で続ける。その結果で表示が変わるのは、サーバ側で失効していて作り直しにも
+        // 失敗したときだけ(下の setSubscribed(false))。
+        setReady(true);
 
         // 1日1回だけサーバへ再送して同期する(失敗しても表示には影響させない)
         const today = todayJST();
@@ -283,6 +305,15 @@ export function usePushSubscription() {
     };
   }, []);
 
+  // マウント時の確認が裏で続いていれば、終わるのを待つ。
+  //
+  // 表示が決まった時点で ready を立てるので、サーバへの再送の途中でもボタンは押せる。
+  // 待たずに始めると、たとえば「オフ」の処理のあとに裏の再送が終わって再同期の日付
+  // (RESYNC_KEY)を書き戻し、次に開いたときの自動復旧で、オフにしたはずの通知が復活する。
+  const waitForInitialSync = useCallback(async () => {
+    await initialSyncRef.current?.catch(() => {});
+  }, []);
+
   // 許諾を求め、許可されたら購読してサーバへ登録する。成功したら true。
   // 必ずユーザー操作(ボタン押下)を起点に呼ぶこと。
   const subscribe = useCallback(async (): Promise<boolean> => {
@@ -296,9 +327,14 @@ export function usePushSubscription() {
 
     setBusy(true);
     try {
+      // 許諾を求める前には待たない。待つと、ボタンを押してから許諾の問い合わせまでに間が空き、
+      // ブラウザが「利用者の操作の中での呼び出し」と見なさなくなる(Safari は問い合わせを出さない)。
+      // 許諾がまだのときは、裏で続いている処理はそもそも無い(再送は許諾済みのときだけ走る)
       const result = await Notification.requestPermission();
       setPermission(result);
       if (result !== "granted") return false;
+
+      await waitForInitialSync();
 
       const registration = await serviceWorkerReady();
       const subscription =
@@ -320,7 +356,7 @@ export function usePushSubscription() {
     } finally {
       setBusy(false);
     }
-  }, [support]);
+  }, [support, waitForInitialSync]);
 
   // この端末の購読を解除し、サーバ側も revoke する。
   const unsubscribe = useCallback(async (): Promise<boolean> => {
@@ -328,6 +364,8 @@ export function usePushSubscription() {
 
     setBusy(true);
     try {
+      await waitForInitialSync();
+
       const registration = await serviceWorkerReady();
       const subscription = await registration.pushManager.getSubscription();
       if (subscription) {
@@ -352,7 +390,7 @@ export function usePushSubscription() {
     } finally {
       setBusy(false);
     }
-  }, [support]);
+  }, [support, waitForInitialSync]);
 
   return { ready, support, permission, subscribed, busy, subscribe, unsubscribe };
 }

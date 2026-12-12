@@ -27,6 +27,8 @@ beforeAll(() => {
 });
 
 const { GET, POST } = await import("@app/api/api_tokens/route");
+const { API_TOKEN_UPSTREAM_TIMEOUT_MS } = await import("@app/utils/apiTokenServer");
+const { API_TOKEN_REQUEST_TIMEOUT_MS } = await import("@app/utils/apiToken");
 
 const PLAINTEXT = "vsr_pat_" + "A".repeat(43);
 
@@ -169,6 +171,32 @@ describe("POST /api/api_tokens", () => {
 
     expect(res.status).toBe(status);
     expect(await res.json()).toEqual({ message: "upstream says no" });
+  });
+
+  it("上流への中継に、画面の上限より短い待ちの上限を付ける", async () => {
+    signedIn();
+    fetchUpstream.mockResolvedValue({ ...apiToken, token: PLAINTEXT });
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+
+    await post({ name: "Muse", expires_in_days: 90 });
+
+    expect(timeout).toHaveBeenCalledWith(API_TOKEN_UPSTREAM_TIMEOUT_MS);
+    expect(fetchUpstream.mock.calls[0][1].signal).toBe(timeout.mock.results[0].value);
+    // 画面が自分の時間切れになる前に、理由の分かる応答を返せる長さ
+    expect(API_TOKEN_UPSTREAM_TIMEOUT_MS).toBeLessThan(API_TOKEN_REQUEST_TIMEOUT_MS);
+
+    timeout.mockRestore();
+  });
+
+  it("上流が時間内に応答しなければ、500 にせず 504 で返し、保存させない", async () => {
+    signedIn();
+    fetchUpstream.mockRejectedValue(new DOMException("The operation timed out.", "TimeoutError"));
+
+    const res = await post({ name: "Muse", expires_in_days: 90 });
+
+    expect(res.status).toBe(504);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    await expect(res.json()).resolves.toEqual({ error: "upstream timed out" });
   });
 
   it("上流がまだこの機能を持たない(404)なら、404 ではなく 503 で返す", async () => {

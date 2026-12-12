@@ -290,6 +290,7 @@ export default function Matches({
   // 空状態のボタンが消えたときにモーダルごと破棄され、環境リターンが出なくなる
   const createMatch = useCreateMatchModal({
     record,
+    matches,
     setMatches,
     autoOpenReady: enableCreateMatchModalButton && !loading && !error,
   });

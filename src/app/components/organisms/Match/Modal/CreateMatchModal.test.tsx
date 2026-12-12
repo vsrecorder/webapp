@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import CreateMatchModal from "@app/components/organisms/Match/Modal/CreateMatchModal";
 
+import { MatchGetResponseType } from "@app/types/match";
 import { RecordGetByIdResponseType } from "@app/types/record";
 
 vi.mock("next-auth/react", () => ({
@@ -94,18 +95,45 @@ function stubFetch(respondToCreate: () => Response) {
   return { posts: () => posts };
 }
 
-const renderModal = (props: { onClose: () => void; setMatches: () => void }) =>
-  render(
-    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-      <CreateMatchModal
-        record={record}
-        setMatches={props.setMatches}
-        isOpen
-        onOpenChange={props.onClose}
-        onClose={props.onClose}
-      />
-    </SWRConfig>,
-  );
+const modalElement = (props: {
+  onClose: () => void;
+  setMatches: () => void;
+  matches?: MatchGetResponseType[] | null;
+  isOpen?: boolean;
+}) => (
+  <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+    <CreateMatchModal
+      record={record}
+      matches={props.matches ?? null}
+      setMatches={props.setMatches}
+      isOpen={props.isOpen ?? true}
+      onOpenChange={props.onClose}
+      onClose={props.onClose}
+    />
+  </SWRConfig>
+);
+
+const renderModal = (props: Parameters<typeof modalElement>[0]) => render(modalElement(props));
+
+// 予選/本戦だけを持つ対戦(開いたときの初期値の判定に使う項目だけ)
+const stagedMatch = (
+  id: string,
+  createdAt: string,
+  stage: { q?: boolean; f?: boolean },
+): MatchGetResponseType =>
+  ({
+    id,
+    record_id: RECORD_ID,
+    created_at: createdAt as unknown as Date,
+    qualifying_round_flg: stage.q ?? false,
+    final_tournament_flg: stage.f ?? false,
+    games: [],
+    pokemon_sprites: [],
+    tags: [],
+  }) as unknown as MatchGetResponseType;
+
+const stageBox = (name: "🎯 予選" | "🏆 本戦") =>
+  screen.getByRole("checkbox", { name }) as HTMLInputElement;
 
 const submitButton = () => screen.getByRole("button", { name: "作成" });
 const isDisabled = (el: HTMLElement) =>
@@ -236,6 +264,7 @@ describe("CreateMatchModal", () => {
       <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
         <CreateMatchModal
           record={{ ...record, ignore_stats_flg: true }}
+          matches={null}
           setMatches={vi.fn()}
           isOpen
           onOpenChange={onClose}
@@ -249,5 +278,99 @@ describe("CreateMatchModal", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(fetchOpponentMatchup).not.toHaveBeenCalled();
     expect(toastTitles()).toContain("対戦結果の追加が完了");
+  });
+
+  describe("予選/本戦の初期値", () => {
+    it("開いたとき、最後に追加した対戦の予選/本戦が選ばれている", async () => {
+      renderModal({
+        onClose: vi.fn(),
+        setMatches: vi.fn(),
+        // 一覧では本戦が先に並んでいても、最後に追加したのは本戦
+        matches: [
+          stagedMatch("m2", "2026-12-12T15:00:00+09:00", { f: true }),
+          stagedMatch("m1", "2026-12-12T10:00:00+09:00", { q: true }),
+        ],
+      });
+
+      await screen.findByRole("checkbox", { name: "🏆 本戦" });
+      expect(stageBox("🏆 本戦").checked).toBe(true);
+      expect(stageBox("🎯 予選").checked).toBe(false);
+    });
+
+    it("対戦が無ければ何も選ばれていない", async () => {
+      renderModal({ onClose: vi.fn(), setMatches: vi.fn(), matches: [] });
+
+      await screen.findByRole("checkbox", { name: "🎯 予選" });
+      expect(stageBox("🎯 予選").checked).toBe(false);
+      expect(stageBox("🏆 本戦").checked).toBe(false);
+    });
+
+    it("開き直すと、そのときの最後の対戦から選び直す(閉じる前の選択は残さない)", async () => {
+      const onClose = vi.fn();
+      const setMatches = vi.fn();
+      const first = [stagedMatch("m1", "2026-12-12T10:00:00+09:00", { q: true })];
+      const { rerender } = renderModal({ onClose, setMatches, matches: first });
+
+      await screen.findByRole("checkbox", { name: "🎯 予選" });
+      expect(stageBox("🎯 予選").checked).toBe(true);
+
+      // 本戦に切り替えたが、登録せずに閉じる
+      fireEvent.click(stageBox("🎯 予選"));
+      fireEvent.click(stageBox("🏆 本戦"));
+      rerender(modalElement({ onClose, setMatches, matches: first, isOpen: false }));
+
+      rerender(modalElement({ onClose, setMatches, matches: first, isOpen: true }));
+      await screen.findByRole("checkbox", { name: "🎯 予選" });
+      expect(stageBox("🎯 予選").checked).toBe(true);
+      expect(stageBox("🏆 本戦").checked).toBe(false);
+
+      // 別の画面で本戦の対戦が足されたあとに開けば、本戦が選ばれる
+      const second = [...first, stagedMatch("m2", "2026-12-12T15:00:00+09:00", { f: true })];
+      rerender(modalElement({ onClose, setMatches, matches: second, isOpen: false }));
+      rerender(modalElement({ onClose, setMatches, matches: second, isOpen: true }));
+      await screen.findByRole("checkbox", { name: "🏆 本戦" });
+      expect(stageBox("🏆 本戦").checked).toBe(true);
+      expect(stageBox("🎯 予選").checked).toBe(false);
+    });
+
+    it("登録後に開いたまま続けて入力するときは、登録した予選/本戦を残す", async () => {
+      fetchOpponentMatchup.mockResolvedValue({
+        count: 1,
+        wins: 1,
+        losses: 0,
+        draws: 0,
+        winRate: 1,
+        winStreak: 1,
+        environmentTitle: "現環境",
+      });
+      let body: { qualifying_round_flg?: boolean; final_tournament_flg?: boolean } = {};
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string, init?: RequestInit) => {
+          if (String(url) === MATCHES && init?.method === "POST") {
+            body = JSON.parse(String(init.body));
+            return new Response(JSON.stringify(createdMatch), { status: 201, headers: json });
+          }
+          return new Response("[]", { headers: json });
+        }),
+      );
+      const onClose = vi.fn();
+      renderModal({ onClose, setMatches: vi.fn(), matches: [] });
+
+      fireEvent.click(await screen.findByRole("checkbox", { name: "🎯 予選" }));
+      await submitDefaultVictory();
+
+      await screen.findByText("使用デッキとこの相手の相性");
+      expect(body.qualifying_round_flg).toBe(true);
+      expect(body.final_tournament_flg).toBe(false);
+      // 背後のフォームはリセットされているが、予選は選ばれたまま
+      // (シートが重なっているあいだ背後は aria-hidden になるので hidden も含めて引く)
+      expect(onClose).not.toHaveBeenCalled();
+      const behind = (role: string, name: string) =>
+        screen.getByRole(role, { name, hidden: true }) as HTMLInputElement;
+      expect(behind("switch", "不戦勝").checked).toBe(false);
+      expect(behind("checkbox", "🎯 予選").checked).toBe(true);
+      expect(behind("checkbox", "🏆 本戦").checked).toBe(false);
+    });
   });
 });

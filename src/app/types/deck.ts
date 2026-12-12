@@ -21,9 +21,10 @@ export type DeckData = {
   tags: TagType[];
 };
 
-// 本人の記録で使ったデッキ(GET /api/decks/used の1件)。記録一覧の絞り込みの使用デッキの候補。
+// 記録一覧の絞り込みで使用デッキに選べるデッキ(GET /api/decks/selectable の1件)。本人のデッキすべて
+// (利用中・アーカイブ済み。記録の無いデッキも含む)と、記録に残っている削除済みのデッキ。
 // archived は利用中でないこと(アーカイブ済み・削除済み)。pokemon_sprites はデッキのいまのスプライト
-export type UsedDeckType = {
+export type SelectableDeckType = {
   id: string;
   name: string;
   archived: boolean;

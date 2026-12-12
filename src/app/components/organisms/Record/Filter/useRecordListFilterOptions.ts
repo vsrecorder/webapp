@@ -7,7 +7,7 @@ import useSWR from "swr";
 import useOldestRecordEventDate from "@app/hooks/useOldestRecordEventDate";
 
 import { ChampionshipSeriesType } from "@app/types/championship_series";
-import { UsedDeckType } from "@app/types/deck";
+import { SelectableDeckType } from "@app/types/deck";
 import { EnvironmentType } from "@app/types/environment";
 import { StandardRegulationType } from "@app/types/standard_regulation";
 import { DeckPokemonSpriteType } from "@app/types/pokemon_sprite";
@@ -93,17 +93,17 @@ export function useRecordListFilterOptions({
   );
 
   /*
-   * 使用デッキの候補は、本人の記録で使ったデッキ(/api/decks/used)。アーカイブ済み・削除済みのデッキも
-   * 入る(古い記録を探すときほど要る)。対戦の有無は問わない。デッキの使用状況(deck-usage)は対戦から
-   * 数えるので、対戦を入れていない記録でしか使っていないデッキが出ず、候補には使わない。
-   * 記録の無いデッキは出さない(選んでも何も出ないため)。利用中かどうか(archived)も API が返す。
+   * 使用デッキの候補は、本人のデッキすべて(利用中・アーカイブ済み。記録の無いデッキも含む)と、記録に
+   * 残っている削除済みのデッキ(/api/decks/selectable)。利用中かどうか(archived)も API が返す。
+   * デッキの使用状況(deck-usage)は対戦から数えるので、記録の無いデッキや対戦の無い記録のデッキが出ず、
+   * 候補には使わない。記録の無いデッキを選ぶと「条件に合う記録はありません」になる(運営者の判断で出す)。
    *
    * ほかの選択肢と違い10分は持ち置かない。記録を作ったりデッキをアーカイブしたりして変わるので、
    * ページを開き直せば取り直す(一度開いたシートを開き閉じしても、キーは変わらないので取り直さない)。
    */
-  const { data: usedDecks, isLoading: isDecksLoading } = useSWR<UsedDeckType[]>(
-    active || needDecks ? "/api/decks/used" : null,
-    fetchArray<UsedDeckType>,
+  const { data: selectableDecks, isLoading: isDecksLoading } = useSWR<SelectableDeckType[]>(
+    active || needDecks ? "/api/decks/selectable" : null,
+    fetchArray<SelectableDeckType>,
     { revalidateOnFocus: false },
   );
 
@@ -163,14 +163,14 @@ export function useRecordListFilterOptions({
   // デッキの名前(チップに出す)
   const deckNames = useMemo(() => {
     const names = new Map<string, string>();
-    for (const deck of usedDecks ?? []) names.set(deck.id, deck.name);
+    for (const deck of selectableDecks ?? []) names.set(deck.id, deck.name);
     return names;
-  }, [usedDecks]);
+  }, [selectableDecks]);
 
   // ID(ULID)の新しい順に並べる(統計画面のデッキの選択と同じ。API もこの順で返す)
   const deckOptions = useMemo<RecordListDeckOption[]>(
     () =>
-      (usedDecks ?? [])
+      (selectableDecks ?? [])
         .map((deck) => ({
           id: deck.id,
           name: deck.name,
@@ -178,7 +178,7 @@ export function useRecordListFilterOptions({
           sprites: deck.pokemon_sprites ?? [],
         }))
         .sort((a, b) => b.id.localeCompare(a.id)),
-    [usedDecks],
+    [selectableDecks],
   );
 
   // 同じタグが両方に入っていても1つにする

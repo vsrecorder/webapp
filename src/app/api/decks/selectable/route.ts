@@ -5,11 +5,11 @@ import { auth } from "@app/auth";
 import { fetchUpstream, upstreamErrorResponse, upstreamUrl } from "@app/utils/upstream";
 import { signUpstreamToken } from "@app/utils/upstreamToken";
 
-import { UsedDeckType } from "@app/types/deck";
+import { SelectableDeckType } from "@app/types/deck";
 
-// 本人の記録で使ったデッキ(記録一覧の絞り込みの使用デッキの候補)
-async function getUsedDecks(token: string): Promise<UsedDeckType[]> {
-  return await fetchUpstream<UsedDeckType[]>(upstreamUrl`/api/v1beta/decks/used`, {
+// 記録一覧の絞り込みで使用デッキに選べるデッキ(本人のデッキすべてと、記録に残っている削除済みのデッキ)
+async function getSelectableDecks(token: string): Promise<SelectableDeckType[]> {
+  return await fetchUpstream<SelectableDeckType[]>(upstreamUrl`/api/v1beta/decks/selectable`, {
     method: "GET",
     headers: {
       Authorization: "Bearer " + token,
@@ -27,7 +27,7 @@ export async function GET() {
   const token = signUpstreamToken(session.user.id);
 
   try {
-    const decks = await getUsedDecks(token);
+    const decks = await getSelectableDecks(token);
 
     return NextResponse.json(decks, { status: 200 });
   } catch (error) {

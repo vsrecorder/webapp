@@ -18,11 +18,6 @@ import RegulationSegmentedControl from "@app/components/molecules/RegulationSegm
 import { ChampionshipSeriesType } from "@app/types/championship_series";
 import { OpponentDeckUsageStatType } from "@app/types/opponent_deck_usage_stat";
 import {
-  DeckUsageItemType,
-  DeckUsageStatType,
-  deckIdentitySprites,
-} from "@app/types/deck_usage_stat";
-import {
   seasonOptionsFromChampionshipSeries,
   currentSeasonValue,
 } from "@app/utils/season";
@@ -36,15 +31,12 @@ import OpponentDeckDistributionChart, {
 import { CHART_BOX_NORMAL } from "@app/components/organisms/DeckUsage/pieChartLayout";
 import FetchError from "@app/components/molecules/FetchError";
 import useOldestRecordEventDate from "@app/hooks/useOldestRecordEventDate";
-import PokemonSprite from "@app/components/atoms/PokemonSprite";
+import TabbedDeckPicker from "@app/components/molecules/TabbedDeckPicker";
+import { useSelectableDecks } from "@app/hooks/useSelectableDecks";
 import { getDeckSpriteBySlot } from "@app/utils/deckSprite";
 import { EXCLUDE_DEFAULT_MATCHES_QUERY } from "@app/utils/excludeDefaultMatches";
 
 type FilterMode = "month" | "environment" | "season" | "regulation";
-
-// 使用デッキセレクタに添えるスプライトの枠(px)。ADR pokemon-sprite-size-and-gap の
-// 「デッキ選択(選択済み)」に合わせる。
-const OWN_DECK_SPRITE_SIZE = 28;
 
 type Props = {
   userId: string;
@@ -84,7 +76,17 @@ export default function OpponentDeckUsagePanel({
   const [stat, setStat] = useState<OpponentDeckUsageStatType | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [ownDeckId, setOwnDeckId] = useState<string>("");
-  const [ownDecks, setOwnDecks] = useState<DeckUsageItemType[]>([]);
+  /*
+   * 「自分のデッキ」セレクタの候補は、本人のデッキすべて(利用中・アーカイブ済み。記録の無いデッキも含む)を
+   * 利用中/アーカイブ済みのタブで分けて出す(記録一覧の絞り込みと同じ。hooks/useSelectableDecks)。
+   * 期間には左右されないので、期間を変えても選んでいるデッキはそのまま。その期間に対戦が無ければ空になる
+   */
+  const {
+    decks: ownDecks,
+    isLoading: isOwnDecksLoading,
+    isError: isOwnDecksError,
+    retry: retryOwnDecks,
+  } = useSelectableDecks(true);
   // 取得に失敗したか。失敗時は集計を捨ててエラー表示に切り替える
   // (前の期間の数字が新しい期間ラベルのまま残ると、別の期間の集計として読めてしまう)
   const [isError, setIsError] = useState(false);
@@ -169,84 +171,14 @@ export default function OpponentDeckUsagePanel({
     reloadKey,
   ]);
 
-  // 期間フィルタが変わるたびに、その期間で実際に使用したデッキ一覧を取得し
-  // 「自分のデッキ」セレクタの選択肢にする（未使用デッキを候補に出さないため）
-  useEffect(() => {
-    let cancelled = false;
-
-    async function fetchOwnDecks() {
-      try {
-        const params = new URLSearchParams();
-        params.set("regulation_id", String(regulationId));
-        if (filterMode === "month" && yearMonth) {
-          params.set("year_month", yearMonth);
-        } else if (filterMode === "environment" && environmentId) {
-          params.set("environment_id", environmentId);
-        } else if (filterMode === "season" && season) {
-          params.set("season", season);
-        } else if (filterMode === "regulation" && standardRegulationId) {
-          params.set("standard_regulation_id", standardRegulationId);
-        }
-
-        const res = await fetch(`/api/users/${userId}/deck-usage?${params.toString()}`, {
-          cache: "no-store",
-        });
-
-        if (!res.ok) return;
-
-        const data: DeckUsageStatType = await res.json();
-        // deck_id は ULID のため文字列降順に並べると新しいデッキが先頭にくる
-        const sortedDecks = [...(data.decks ?? [])].sort((a, b) =>
-          a.deck_id < b.deck_id ? 1 : a.deck_id > b.deck_id ? -1 : 0,
-        );
-        if (!cancelled) setOwnDecks(sortedDecks);
-      } catch (e) {
-        console.error(e);
-      }
-    }
-
-    fetchOwnDecks();
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    userId,
-    filterMode,
-    yearMonth,
-    environmentId,
-    season,
-    standardRegulationId,
-    regulationId,
-  ]);
-
-  // 期間フィルタが変わったら「自分のデッキ」の絞り込みは解除する(前の期間のデッキが残らないように)。
-  // effect で解除すると前の絞り込みでの描画が一度挟まるので、前回の条件を控えて描画中に解除する
-  const filterKey = [
-    userId,
-    filterMode,
-    yearMonth,
-    environmentId,
-    season,
-    standardRegulationId,
-    regulationId,
-  ].join("|");
-  const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
-  if (prevFilterKey !== filterKey) {
-    setPrevFilterKey(filterKey);
-    setOwnDeckId("");
-  }
-
   const decks = useMemo(() => stat?.decks ?? [], [stat]);
-  // 使用デッキを絞り込んでいるときは、どのデッキを選んでいるかスプライトでも示す。
+  // 使用デッキを絞り込んでいるときは、どのデッキを選んでいるかシェア画像でもスプライトで示す。
   // 円グラフのバッジ(OpponentDeckDistributionChart の deckSpriteUrls)と同じ扱いにし、
   // 1体でも登録があれば position でスロットを固定して2枠表示、1体も無いデッキでは
   // 何も出さない(モンスターボール2つはデッキの手掛かりにならないため)。
-  const selectedOwnDeck = ownDeckId
-    ? ownDecks.find((d) => d.deck_id === ownDeckId)
-    : undefined;
-  // 出すのはいまのデッキのスプライト(デッキ一覧と同じもの)。行の pokemon_sprites は期間中に
-  // 使ったバージョンのもので、期間を変えるたびに同じデッキのアイコンが入れ替わってしまう
-  const ownDeckSprites = deckIdentitySprites(selectedOwnDeck);
+  const selectedOwnDeck = ownDeckId ? ownDecks.find((d) => d.id === ownDeckId) : undefined;
+  // 出すのはいまのデッキのスプライト(デッキ一覧と同じもの)。期間を変えても入れ替わらない
+  const ownDeckSprites = selectedOwnDeck?.sprites ?? [];
   const ownDeckSprite1 = getDeckSpriteBySlot(ownDeckSprites, 1);
   const ownDeckSprite2 = getDeckSpriteBySlot(ownDeckSprites, 2);
   const hasOwnDeckSprite = Boolean(ownDeckSprite1 || ownDeckSprite2);
@@ -359,8 +291,9 @@ export default function OpponentDeckUsagePanel({
           onPress={() => setShareOpen(true)}
         />
       </div>
-      <Card>
-        <CardBody className="gap-4 p-4">
+      {/* 広い画面ではデッキの候補をパネルの下へ重ねて出すので、切り抜かない(TabbedDeckPicker) */}
+      <Card className="lg:overflow-visible">
+        <CardBody className="gap-4 p-4 lg:overflow-visible">
           {/* レギュレーション区分の絞り込み(期間の絞り込みとは独立に効く) */}
           <RegulationSegmentedControl
             regulationId={regulationId}
@@ -441,36 +374,17 @@ export default function OpponentDeckUsagePanel({
             </span>
           </div>
 
-          {/* 自分のデッキセレクタ（対面相性の勝率は使用デッキによって変わるため）。
-              ネイティブの <select> には画像を入れられないため、選択中デッキのスプライトは
-              セレクタの左に並べて示す（未選択＝全デッキ集計のときは表示しない） */}
-          <div className="flex items-center gap-2">
-            {hasOwnDeckSprite && (
-              <div className="flex items-center gap-0 shrink-0">
-                <PokemonSprite id={ownDeckSprite1?.id} size={OWN_DECK_SPRITE_SIZE} />
-                <PokemonSprite id={ownDeckSprite2?.id} size={OWN_DECK_SPRITE_SIZE} />
-              </div>
-            )}
-            {/* 期間セレクタより一段小さくし、月毎の勝率推移パネルのデッキセレクタと寸法を揃える */}
-            <div className="relative flex-1 min-w-0">
-              <select
-                name="opponent-deck-usage-own-deck"
-                value={ownDeckId}
-                onChange={(e) => setOwnDeckId(e.target.value)}
-                className="w-full appearance-none rounded-lg border border-default-200 bg-default-100 pl-3 pr-7 py-1.5 text-xs font-bold text-default-700 focus:outline-none focus:ring-2 focus:ring-primary/50"
-              >
-                <option value="">使用したすべてのデッキで集計</option>
-                {ownDecks.map((deck) => (
-                  <option key={deck.deck_id} value={deck.deck_id}>
-                    {deck.name}
-                  </option>
-                ))}
-              </select>
-              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-default-400 text-[0.625rem]">
-                ▼
-              </span>
-            </div>
-          </div>
+          {/* 自分のデッキセレクタ(対面相性の勝率は使用デッキによって変わるため)。月毎の勝率推移パネルと同じ。
+              利用中/アーカイブ済みのタブで分けた候補から選び、候補と欄にスプライトを出す */}
+          <TabbedDeckPicker
+            value={ownDeckId}
+            onChange={setOwnDeckId}
+            decks={ownDecks}
+            isLoading={isOwnDecksLoading}
+            isError={isOwnDecksError}
+            onRetry={retryOwnDecks}
+            allLabel="使用したすべてのデッキで集計"
+          />
 
           {/* 期間ラベル */}
           <p className="text-center text-xs text-default-400 -mt-2">

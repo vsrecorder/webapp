@@ -5,12 +5,11 @@ import { useMemo, useState } from "react";
 import useSWR from "swr";
 
 import useOldestRecordEventDate from "@app/hooks/useOldestRecordEventDate";
+import { useSelectableDecks } from "@app/hooks/useSelectableDecks";
 
 import { ChampionshipSeriesType } from "@app/types/championship_series";
-import { SelectableDeckType } from "@app/types/deck";
 import { EnvironmentType } from "@app/types/environment";
 import { StandardRegulationType } from "@app/types/standard_regulation";
-import { DeckPokemonSpriteType } from "@app/types/pokemon_sprite";
 import { TagType } from "@app/types/tag";
 import { todayJSTDateString, toJSTDateString } from "@app/utils/date";
 import { currentSeasonValue, seasonOptionsFromChampionshipSeries } from "@app/utils/season";
@@ -36,13 +35,6 @@ async function fetchArray<T>(url: string): Promise<T[]> {
 // ほとんど変わらない一覧なので、フォーカス復帰では取り直さない
 const STATIC_OPTIONS = { revalidateOnFocus: false, dedupingInterval: 1000 * 60 * 10 };
 
-// archived は利用中でないデッキ(アーカイブ済み・削除済み)。sprites はいまのデッキのスプライト(デッキ一覧と同じもの)
-export type RecordListDeckOption = {
-  id: string;
-  name: string;
-  archived: boolean;
-  sprites: DeckPokemonSpriteType[];
-};
 
 type Params = {
   userId: string;
@@ -92,20 +84,14 @@ export function useRecordListFilterOptions({
     STATIC_OPTIONS,
   );
 
-  /*
-   * 使用デッキの候補は、本人のデッキすべて(利用中・アーカイブ済み。記録の無いデッキも含む)と、記録に
-   * 残っている削除済みのデッキ(/api/decks/selectable)。利用中かどうか(archived)も API が返す。
-   * デッキの使用状況(deck-usage)は対戦から数えるので、記録の無いデッキや対戦の無い記録のデッキが出ず、
-   * 候補には使わない。記録の無いデッキを選ぶと「条件に合う記録はありません」になる(運営者の判断で出す)。
-   *
-   * ほかの選択肢と違い10分は持ち置かない。記録を作ったりデッキをアーカイブしたりして変わるので、
-   * ページを開き直せば取り直す(一度開いたシートを開き閉じしても、キーは変わらないので取り直さない)。
-   */
-  const { data: selectableDecks, isLoading: isDecksLoading } = useSWR<SelectableDeckType[]>(
-    active || needDecks ? "/api/decks/selectable" : null,
-    fetchArray<SelectableDeckType>,
-    { revalidateOnFocus: false },
-  );
+  // 使用デッキの候補(本人のデッキすべてと、記録に残っている削除済みのデッキ。hooks/useSelectableDecks)。
+  // 記録の無いデッキを選ぶと「条件に合う記録はありません」になる(運営者の判断で出す)
+  const {
+    decks: deckOptions,
+    isLoading: isDecksLoading,
+    isError: isDecksError,
+    retry: retryDecks,
+  } = useSelectableDecks(active || needDecks);
 
   // 記録に付けられるタグ(大会順位のプリセットと、自分のタグ)
   const { data: myTags } = useSWR<TagType[]>(
@@ -161,25 +147,7 @@ export function useRecordListFilterOptions({
   }, [markOptions]);
 
   // デッキの名前(チップに出す)
-  const deckNames = useMemo(() => {
-    const names = new Map<string, string>();
-    for (const deck of selectableDecks ?? []) names.set(deck.id, deck.name);
-    return names;
-  }, [selectableDecks]);
-
-  // ID(ULID)の新しい順に並べる(統計画面のデッキの選択と同じ。API もこの順で返す)
-  const deckOptions = useMemo<RecordListDeckOption[]>(
-    () =>
-      (selectableDecks ?? [])
-        .map((deck) => ({
-          id: deck.id,
-          name: deck.name,
-          archived: deck.archived,
-          sprites: deck.pokemon_sprites ?? [],
-        }))
-        .sort((a, b) => b.id.localeCompare(a.id)),
-    [selectableDecks],
-  );
+  const deckNames = useMemo(() => new Map(deckOptions.map((deck) => [deck.id, deck.name])), [deckOptions]);
 
   // 同じタグが両方に入っていても1つにする
   const tagOptions = useMemo(() => {
@@ -201,6 +169,8 @@ export function useRecordListFilterOptions({
     deckOptions,
     deckNames,
     isDecksLoading,
+    isDecksError,
+    retryDecks,
     tagOptions,
   };
 }

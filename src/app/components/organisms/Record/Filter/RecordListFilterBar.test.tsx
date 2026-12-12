@@ -15,6 +15,13 @@ import { currentYearMonth } from "@app/utils/yearMonth";
  * - キーワードは空白を詰めて渡し、語が多すぎるときは表示させない
  */
 
+// jsdom は ResizeObserver を持たない(バーを貼り付ける useFixedBarAlignment が使う)
+globalThis.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
+
 // 選択肢の取得はここでは確かめない(固定の選択肢を返す)
 vi.mock("@app/components/organisms/Record/Filter/useRecordListFilterOptions", () => ({
   useRecordListFilterOptions: () => ({
@@ -61,6 +68,14 @@ describe("RecordListFilterBar", () => {
     expect(screen.getByRole("button", { name: "絞り込み" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /の条件を外す$/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "すべて解除" })).toBeNull();
+  });
+
+  it("スクロールしても見えるよう、タブの直下に position:fixed で貼り付く", () => {
+    renderBar();
+
+    const bar = screen.getByRole("button", { name: "絞り込み" }).closest<HTMLElement>(".app-dot-bg-plain");
+    expect(bar?.style.position).toBe("fixed");
+    expect(bar?.className).toContain("top-25");
   });
 
   it("効いている条件をチップで出し、× でその条件だけ外す", () => {

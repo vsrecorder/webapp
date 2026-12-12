@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   EMPTY_RECORD_LIST_FILTER,
+  RECORD_LIST_TAG_MAX_COUNT,
   countRecordListFilter,
+  joinRecordListTagIds,
+  recordListTagIds,
   isRecordListFilterEmpty,
   isValidRecordListKeyword,
   parseRecordListFilter,
@@ -35,6 +38,21 @@ describe("parseRecordListFilter", () => {
 
   it("形の合わない値は捨てる(手で書き換えられた URL でもページを壊さない)", () => {
     expect(fromParams("month=2026-13&deck=abc&tag=x&type=5&env=M7!")).toEqual(EMPTY_RECORD_LIST_FILTER);
+  });
+
+  it("タグはカンマ区切りで複数読む。形の合わない ID と重複は捨て、上限を超えたぶんは落とす", () => {
+    const TAG2 = "01M11HEQG0XAGJ76V8SSGJ8E20";
+    expect(fromParams(`tag=${TAG},x,${TAG2},${TAG}`).tag).toBe(`${TAG},${TAG2}`);
+    expect(recordListTagIds(fromParams(`tag=${TAG},${TAG2}`))).toEqual([TAG, TAG2]);
+    expect(recordListTagIds(EMPTY_RECORD_LIST_FILTER)).toEqual([]);
+
+    const many = Array.from({ length: 12 }, (_, i) => `01M11HEQG0XAGJ76V8SSGJ8E${String(i).padStart(2, "0")}`);
+    expect(recordListTagIds(fromParams(`tag=${many.join(",")}`))).toEqual(many.slice(0, RECORD_LIST_TAG_MAX_COUNT));
+  });
+
+  it("タグは1つずつ条件の数に数える(バーのチップの数と同じ)", () => {
+    const TAG2 = "01M11HEQG0XAGJ76V8SSGJ8E20";
+    expect(countRecordListFilter({ ...EMPTY_RECORD_LIST_FILTER, tag: joinRecordListTagIds([TAG, TAG2]), q: "ジム" })).toBe(3);
   });
 
   it("年月と対戦環境が両方あれば年月を採る", () => {

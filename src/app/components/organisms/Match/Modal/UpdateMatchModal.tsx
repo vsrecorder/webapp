@@ -625,6 +625,17 @@ export default function UpdateMatchModal({
               isInvalid={!isValidedFlg}
               errorMessage="予選と本戦は同時に選択できません"
               orientation="horizontal"
+              // 選択状態はグループの value で持たせる。グループの中では各 Checkbox の isSelected は
+              // 無視され、グループの内部状態だけで表示が決まる。そのままだと、予選や本戦の付いた
+              // 対戦を開いても未選択に見え、外すのに2回押す必要があった
+              value={[
+                ...(qualifyingRoundFlg ? ["qualifying_round"] : []),
+                ...(finalTournamentFlg ? ["final_tournament"] : []),
+              ]}
+              onValueChange={(values) => {
+                setQualifyingRoundFlg(values.includes("qualifying_round"));
+                setFinalTournamentFlg(values.includes("final_tournament"));
+              }}
               classNames={{
                 base: "w-full",
                 // 2枚のカードを等幅で並べ、タップ領域を広く取る
@@ -635,10 +646,6 @@ export default function UpdateMatchModal({
                 name="update-match-round-type"
                 value="qualifying_round"
                 color="warning"
-                isSelected={qualifyingRoundFlg}
-                onChange={(e) => {
-                  setQualifyingRoundFlg(e.target.checked);
-                }}
                 classNames={{
                   // チェックマークは表示せず、カード全体の枠線・背景で選択状態を示す
                   wrapper: "hidden",
@@ -652,10 +659,6 @@ export default function UpdateMatchModal({
                 name="update-match-round-type"
                 value="final_tournament"
                 color="warning"
-                isSelected={finalTournamentFlg}
-                onChange={(e) => {
-                  setFinalTournamentFlg(e.target.checked);
-                }}
                 classNames={{
                   wrapper: "hidden",
                   base: "inline-flex max-w-full w-full m-0 items-center justify-center cursor-pointer rounded-xl gap-0 p-3 border-2 border-default-200 bg-default-50 data-[selected=true]:border-warning data-[selected=true]:bg-warning/10",

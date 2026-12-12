@@ -60,15 +60,14 @@ import ArchiveDeckModal from "@app/components/organisms/Deck/Modal/ArchiveDeckMo
 import UnarchiveDeckModal from "@app/components/organisms/Deck/Modal/UnarchiveDeckModal";
 
 import { useDeckCodes, getDeckCodeVersionNumber } from "@app/hooks/useDeckCodes";
+import { useDeckUsageAllTime } from "@app/hooks/useDeckUsageStats";
 import { useClientValue } from "@app/hooks/useClientValue";
 import { useSeededResource } from "@app/hooks/useSeededResource";
 import { useSyncOnChange } from "@app/hooks/useSyncOnChange";
 
 import { DeckGetByIdResponseType } from "@app/types/deck";
 import { DeckCodeType } from "@app/types/deck_code";
-import { DeckUsageItemType, DeckUsageStatType } from "@app/types/deck_usage_stat";
 import { formatJSTDate, formatJSTDateWithWeekday, isZeroDate } from "@app/utils/date";
-import { DECK_USAGE_ALL_TIME_QUERY } from "@app/utils/excludeDefaultMatches";
 
 type RecordTabKey = "all" | "official" | "tonamel" | "unofficial";
 
@@ -129,30 +128,6 @@ async function fetchDeckById(id: string): Promise<DeckGetByIdResponseType> {
   return res.json();
 }
 
-// このデッキの全期間の対戦数・勝率・先攻/後攻情報を取得する。
-// deck-usage は全デッキ分をまとめて返すため、対象デッキ分だけ抜き出す。
-// 対戦記録が無いデッキは結果に含まれないため null を返す。
-async function fetchDeckUsageStat(
-  userId: string,
-  deckId: string,
-): Promise<DeckUsageItemType | null> {
-  try {
-    const res = await fetch(`/api/users/${userId}/deck-usage?${DECK_USAGE_ALL_TIME_QUERY}`, {
-      cache: "no-store",
-      method: "GET",
-      headers: { Accept: "application/json" },
-    });
-
-    if (!res.ok) return null;
-
-    const stat: DeckUsageStatType = await res.json();
-
-    return stat.decks.find((d) => d.deck_id === deckId) ?? null;
-  } catch {
-    return null;
-  }
-}
-
 type Props = {
   id: string;
   // 施策E-3「価値メーター＋暫定値の環境補完」の表示可否（サーバーから props で受け取る）。
@@ -161,7 +136,7 @@ type Props = {
 
 export default function DeckById({ id, valueMeterEnabled = false }: Props) {
   const router = useRouter();
-  const { data: session } = useSession();
+  const { data: session, status: sessionStatus } = useSession();
   const userId = session?.user?.id;
 
   // デッキモーダルの「詳細」から遷移してきた場合、バック遷移で戻ったときだけ
@@ -190,11 +165,37 @@ export default function DeckById({ id, valueMeterEnabled = false }: Props) {
   useSyncOnChange({ deck }, () => {
     setDeckCode(deck?.latest_deck_code ?? null);
   });
-  const [usageStat, setUsageStat] = useState<DeckUsageItemType | null>(null);
+  /*
+   * このデッキの全期間の対戦数・勝率・先攻/後攻情報。デッキ一覧と同じ取得(SWR)を使う。
+   * 全デッキ分がまとめて返るので、このデッキ分だけ抜き出す。
+   *
+   * 対戦記録が無いデッキは結果に含まれず null になる。null だけでは「まだ取得していない」
+   * 「取得に失敗した」と見分けられず、以前はどちらも「まだ対戦記録がありません」と
+   * 出していた(開いた直後に一瞬出る・失敗すると出たままになる)。取得中と失敗を別に受け取り、
+   * 記録が無いと言えるのは取得できたときだけにする。
+   * デッキ一覧から来たときはキャッシュがあるので、取得を待たずに出る。
+   */
+  const {
+    stats: usageStats,
+    isLoading: usageFetching,
+    failed: usageFailed,
+    isRetrying: usageRetrying,
+    retry: retryUsage,
+  } = useDeckUsageAllTime(userId);
+  const usageStat = deck ? (usageStats.get(deck.id) ?? null) : null;
+  // セッションの確認中は取得も始まっていないので、取得中に含める
+  const usageLoading = sessionStatus === "loading" || usageFetching;
+  // 対戦成績について何か言える状態か(取得できた。記録が無い場合も含む)
+  const usageReady = !usageLoading && !usageFailed;
 
   // 施策E-3: 同デッキの先週の環境平均勝率（0〜1）。価値メーターの「借りて→返す」で
   // 個人勝率の錨として併記する。環境データが引けない・圏外なら null のまま。
-  const [deckEnvWinRate, setDeckEnvWinRate] = useState<number | null>(null);
+  // どのデッキについての結果かを一緒に持ち、「まだ引いていない」と「引けなかった(null)」を分ける。
+  const [deckEnv, setDeckEnv] = useState<{ deckId: string; winRate: number | null } | null>(
+    null,
+  );
+  const deckEnvReady = !!deck && deckEnv?.deckId === deck.id;
+  const deckEnvWinRate = deckEnvReady ? (deckEnv?.winRate ?? null) : null;
 
   const [recordTab, setRecordTab] = useState<RecordTabKey>("all");
 
@@ -241,30 +242,20 @@ export default function DeckById({ id, valueMeterEnabled = false }: Props) {
   const { deckcodes } = useDeckCodes(deck?.id, deckcode?.id);
   const versionCount = deckcodes?.length ?? null;
 
-  // 対戦成績（勝率など）は userId とデッキ確定後に取得する。
-  useEffect(() => {
-    if (!userId || !deck) return;
-    let cancelled = false;
-
-    fetchDeckUsageStat(userId, deck.id).then((stat) => {
-      if (!cancelled) setUsageStat(stat);
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [userId, deck]);
-
   // 施策E-3: 自分のデッキのスプライトから、先週の環境での立ち位置（環境平均勝率）を引く。
   // 価値メーターが有効なときだけ取得する。圏外・データ無しは null のまま（環境併記を出さない）。
   useEffect(() => {
     if (!valueMeterEnabled || !deck) return;
     let cancelled = false;
+    const deckId = deck.id;
 
-    fetchDeckEnv(deck.pokemon_sprites.map((s) => s.id)).then((env) => {
-      if (cancelled) return;
-      setDeckEnvWinRate(env?.position?.row.win_rate ?? null);
-    });
+    fetchDeckEnv(deck.pokemon_sprites.map((s) => s.id))
+      // 引けなくても価値メーターは出す(環境併記が無いだけ)。待ちのまま止めない
+      .catch(() => null)
+      .then((env) => {
+        if (cancelled) return;
+        setDeckEnv({ deckId, winRate: env?.position?.row.win_rate ?? null });
+      });
 
     return () => {
       cancelled = true;
@@ -359,12 +350,15 @@ export default function DeckById({ id, valueMeterEnabled = false }: Props) {
         <button
           type="button"
           onClick={() => setShareOpen(true)}
+          // 対戦成績が出そろうまでは押せなくする。シェア画像は開いた時点の内容で作るので、
+          // 取得前・失敗時に開くと、記録があるのに「まだ対戦記録がありません」の画像になる
+          disabled={!usageReady}
           aria-label="このデッキをシェアする"
           /* 左の BackLink と同じ大きさ・同じ浮きにする。あちらが使う bg-content1 は
              ダークでだけ 1px の境界線を持ち(実測: ライト 32px / ダーク 34px)、
              その白い縁と影で浮いて見える。こちらも同じ境界線(実測 rgba(255,255,255,0.3))と
              shadow-small を置いて揃える */
-          className="inline-flex items-center gap-1 rounded-full border-white/30 bg-primary/10 py-1.5 pl-2 pr-3.5 text-sm font-bold text-primary shadow-small active:opacity-70 dark:border"
+          className="inline-flex items-center gap-1 rounded-full border-white/30 bg-primary/10 py-1.5 pl-2 pr-3.5 text-sm font-bold text-primary shadow-small active:opacity-70 disabled:opacity-50 dark:border"
         >
           <LuShare2 className="shrink-0 text-base" />
           <span className="truncate">シェア</span>
@@ -511,7 +505,25 @@ export default function DeckById({ id, valueMeterEnabled = false }: Props) {
           <span className="font-bold text-medium">対戦成績</span>
         </CardHeader>
         <CardBody className="px-3 pt-1 pb-3 flex flex-col gap-3">
-          {hasStats ? (
+          {usageLoading ? (
+            // 取得が終わるまでは勝率リング＋戦績の形だけを出す
+            <div className="flex items-center gap-4" aria-busy="true">
+              <span className="sr-only">対戦成績を読み込み中</span>
+              <div className="h-20 w-20 shrink-0 animate-pulse rounded-full bg-default-200" />
+              <div className="flex flex-col gap-2">
+                <div className="h-6 w-16 animate-pulse rounded-full bg-default-200" />
+                <div className="h-3 w-20 animate-pulse rounded-full bg-default-100" />
+              </div>
+            </div>
+          ) : usageFailed ? (
+            // 取得できなかったときは「記録が無い」とは言わず、その場で取り直せるようにする
+            <FetchError
+              message="対戦成績を取得できませんでした"
+              onRetry={retryUsage}
+              isRetrying={usageRetrying}
+              compact
+            />
+          ) : hasStats ? (
             <>
               <div className="flex items-center gap-4">
                 {/* 勝率リング */}
@@ -706,7 +718,11 @@ export default function DeckById({ id, valueMeterEnabled = false }: Props) {
       {/* 施策E-3「価値メーター＋暫定値の環境補完」。勝率パネルの直下・きずなの直前に置き、
         「あと◯件で勝率が"参考になる"精度に解錠」＋件数が少ないうちの環境平均併記で、
         後払いの報酬を"見える距離"に変える。件数十分・環境データ無しなら自身で非表示にする。 */}
-      {valueMeterEnabled && (
+      {/* 対戦成績と環境平均の両方が出そろってから出す。取得前に出すと、件数 0 として
+          「あと10戦」と一瞬出るうえ、表示時に1回だけ送る計測(value_meter_impression)が
+          実際の対戦数・環境データの有無と無関係に「0戦・環境なし」で送られてしまう。
+          対戦成績が取れなかったときは出さない(0戦として案内することになるため) */}
+      {valueMeterEnabled && usageReady && deckEnvReady && (
         <DeckValueMeter
           count={usageStat?.count ?? 0}
           winRate={winRate}

@@ -37,6 +37,36 @@ describe("useDeckUsageAllTime", () => {
     expect(result.current.failed).toBe(false);
   });
 
+  it("結果が出るまでは isLoading で、戦績が無いデッキと区別できる", async () => {
+    let resolve: (res: Response) => void = () => {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>((r) => (resolve = r))),
+    );
+
+    const { result } = renderHook(() => useDeckUsageAllTime("u1"), { wrapper });
+
+    // 空の Map だけ見ると「対戦記録が無い」と同じになる。取得中であることを別に伝える
+    await waitFor(() => expect(result.current.isLoading).toBe(true));
+    expect(result.current.stats.size).toBe(0);
+    expect(result.current.failed).toBe(false);
+
+    await act(async () => {
+      resolve({ ok: true, json: async () => ({ decks: [] }) } as Response);
+    });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.failed).toBe(false);
+  });
+
+  it("userId が無いあいだは取得しないので isLoading にしない", () => {
+    vi.stubGlobal("fetch", vi.fn());
+
+    const { result } = renderHook(() => useDeckUsageAllTime(null), { wrapper });
+
+    expect(result.current.isLoading).toBe(false);
+  });
+
   it("失敗したら空にせず failed で伝える", async () => {
     vi.stubGlobal(
       "fetch",
@@ -48,6 +78,7 @@ describe("useDeckUsageAllTime", () => {
     // 空の Map のまま黙ると、デッキカードは「まだ使っていないデッキ」と同じ見た目になる
     await waitFor(() => expect(result.current.failed).toBe(true));
     expect(result.current.stats.size).toBe(0);
+    expect(result.current.isLoading).toBe(false);
   });
 
   it("retry で取り直す", async () => {

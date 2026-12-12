@@ -1,0 +1,134 @@
+"use client";
+
+import { useDisclosure } from "@heroui/react";
+
+import { LuSlidersHorizontal, LuX } from "react-icons/lu";
+
+import RecordListFilterSheet from "@app/components/organisms/Record/Filter/RecordListFilterSheet";
+import { useRecordListFilterOptions } from "@app/components/organisms/Record/Filter/useRecordListFilterOptions";
+
+import { RecordsTab } from "@app/utils/recordListPrefs";
+import {
+  EMPTY_RECORD_LIST_FILTER,
+  RecordListFilter,
+  countRecordListFilter,
+  officialEventTypeLabel,
+  recordListEnvironmentFallbackLabel,
+  recordListMonthLabel,
+} from "@app/utils/recordListFilter";
+
+const CHIP_BASE = "flex h-8 shrink-0 items-center rounded-full text-xs font-bold";
+
+type ChipItem = { key: keyof RecordListFilter | "period"; label: string; clear: Partial<RecordListFilter> };
+
+type Props = {
+  userId: string;
+  filter: RecordListFilter;
+  tab: RecordsTab;
+  onChange: (filter: RecordListFilter) => void;
+};
+
+/*
+ * 記録一覧の絞り込みのバー。左に「絞り込み」(シートを開く)、右に効いている条件のチップ。
+ * チップの × でその条件だけ外せる。条件が2つ以上なら末尾に「すべて解除」を出す。
+ */
+export default function RecordListFilterBar({ userId, filter, tab, onChange }: Props) {
+  const { isOpen, onOpen, onOpenChange, onClose } = useDisclosure();
+
+  // チップに名前を出すため、URL から来た条件の項目だけ選択肢を取る(シートを開く前でも)
+  const { environmentOptions, deckOptions, tagOptions } = useRecordListFilterOptions({
+    userId,
+    enabled: false,
+    needEnvironments: filter.env !== "",
+    needDecks: filter.deck !== "",
+    needTags: filter.tag !== "",
+  });
+
+  const count = countRecordListFilter(filter);
+
+  const chips: ChipItem[] = [];
+  if (filter.month) {
+    chips.push({ key: "period", label: recordListMonthLabel(filter.month), clear: { month: "" } });
+  } else if (filter.env) {
+    const env = environmentOptions.find((option) => option.id === filter.env);
+    chips.push({
+      key: "period",
+      label: env ? `『${env.title}』` : recordListEnvironmentFallbackLabel(filter.env),
+      clear: { env: "" },
+    });
+  }
+  if (filter.deck) {
+    const deck = deckOptions.find((option) => option.id === filter.deck);
+    chips.push({ key: "deck", label: deck?.name ?? "使用デッキ", clear: { deck: "" } });
+  }
+  if (filter.type) {
+    chips.push({ key: "type", label: officialEventTypeLabel(filter.type), clear: { type: "" } });
+  }
+  if (filter.tag) {
+    const tag = tagOptions.find((option) => option.id === filter.tag);
+    chips.push({ key: "tag", label: tag?.name ?? "タグ", clear: { tag: "" } });
+  }
+  if (filter.q) {
+    chips.push({ key: "q", label: `「${filter.q}」`, clear: { q: "" } });
+  }
+
+  return (
+    <>
+      <div className="flex items-center gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={count > 0 ? `絞り込み(${count}件の条件)` : "絞り込み"}
+          className={`${CHIP_BASE} gap-1.5 px-3 active:opacity-70 ${
+            count > 0 ? "bg-primary text-white" : "bg-default-100 text-default-600"
+          }`}
+        >
+          <LuSlidersHorizontal className="text-sm" />
+          絞り込み
+          {count > 0 && (
+            <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-1 text-[10px] text-primary">
+              {count}
+            </span>
+          )}
+        </button>
+
+        {chips.map((chip) => (
+          <span
+            key={chip.key}
+            className={`${CHIP_BASE} max-w-[14rem] gap-1 bg-primary/10 pl-3 pr-1 text-primary`}
+          >
+            <span className="truncate">{chip.label}</span>
+            <button
+              type="button"
+              aria-label={`${chip.label}の条件を外す`}
+              onClick={() => onChange({ ...filter, ...chip.clear })}
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full active:bg-primary/20"
+            >
+              <LuX className="text-sm" />
+            </button>
+          </span>
+        ))}
+
+        {chips.length >= 2 && (
+          <button
+            type="button"
+            onClick={() => onChange(EMPTY_RECORD_LIST_FILTER)}
+            className={`${CHIP_BASE} px-3 text-default-500 underline underline-offset-2 active:opacity-70`}
+          >
+            すべて解除
+          </button>
+        )}
+      </div>
+
+      <RecordListFilterSheet
+        isOpen={isOpen}
+        onOpenChange={onOpenChange}
+        onClose={onClose}
+        userId={userId}
+        filter={filter}
+        tab={tab}
+        onApply={onChange}
+      />
+    </>
+  );
+}

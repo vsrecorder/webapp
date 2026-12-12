@@ -3,6 +3,7 @@ import { NextResponse, NextRequest } from "next/server";
 import { auth } from "@app/auth";
 
 import { fetchRecordsPageWithDetails } from "@app/utils/recordListServer";
+import { parseRecordListFilter } from "@app/utils/recordListFilter";
 import { fetchUpstream, upstreamErrorResponse, upstreamUrl } from "@app/utils/upstream";
 import { readJsonBody } from "@app/utils/requestBody";
 import { signUpstreamToken } from "@app/utils/upstreamToken";
@@ -26,10 +27,14 @@ export async function GET(request: NextRequest) {
     const eventType = searchParams.get("event_type") ?? "";
     const cursor = searchParams.get("cursor") ?? "";
 
+    // 記録一覧の絞り込み(期間・使用デッキ・タグ・種別・キーワード)。ページの URL と同じキーで受ける
+    const filter = parseRecordListFilter((key) => searchParams.get(key));
+
     const records = await fetchRecordsPageWithDetails(session.user.id, {
       eventType,
       deckId,
       cursor,
+      filter,
     });
 
     return NextResponse.json(records, { status: 200 });

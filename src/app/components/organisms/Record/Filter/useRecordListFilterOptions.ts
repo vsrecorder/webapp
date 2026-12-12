@@ -46,6 +46,11 @@ type Params = {
   needMarks?: boolean;
   needDecks?: boolean;
   needTags?: boolean;
+  /*
+   * デッキが決まっている一覧(デッキの記録一覧モーダル)なら、そのデッキの ID。
+   * 使用デッキの選択肢は取らず、年月の選択肢はそのデッキの最も古い記録から作る。
+   */
+  deckId?: string;
 };
 
 export function useRecordListFilterOptions({
@@ -56,6 +61,7 @@ export function useRecordListFilterOptions({
   needMarks = false,
   needDecks = false,
   needTags = false,
+  deckId,
 }: Params) {
   /*
    * 一度シートを開いたら、閉じても取得の対象から外さない。
@@ -91,7 +97,7 @@ export function useRecordListFilterOptions({
     isLoading: isDecksLoading,
     isError: isDecksError,
     retry: retryDecks,
-  } = useSelectableDecks(active || needDecks);
+  } = useSelectableDecks((active || needDecks) && !deckId);
 
   // 記録に付けられるタグ(大会順位のプリセットと、自分のタグ)
   const { data: myTags } = useSWR<TagType[]>(
@@ -106,7 +112,7 @@ export function useRecordListFilterOptions({
   );
 
   // 年月の起点は、記録のいちばん古い対戦の月(取れなければ直近12か月)
-  const oldestEventDate = useOldestRecordEventDate(active ? userId : null);
+  const oldestEventDate = useOldestRecordEventDate(active ? userId : null, deckId || null);
 
   const monthOptions = useMemo(
     () => generateYearMonthOptions(oldestEventDate ?? undefined),

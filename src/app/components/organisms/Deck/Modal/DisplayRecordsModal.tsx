@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Tabs, Tab } from "@heroui/react";
 import { ModalContent, ModalHeader, ModalBody } from "@heroui/react";
 
 import { Modal } from "@app/components/atoms/AppModal";
 import Records from "@app/components/organisms/Record/Records";
+import RecordListFilterBar from "@app/components/organisms/Record/Filter/RecordListFilterBar";
 
 import { DeckGetByIdResponseType } from "@app/types/deck";
 
@@ -12,12 +13,35 @@ import { useModalDragToClose } from "@app/hooks/useModalDragToClose";
 import { useModalEntered } from "@app/hooks/useModalEntered";
 import { closingPassthroughClassNames } from "@app/utils/modal";
 import { isZeroDate } from "@app/utils/date";
+import {
+  EMPTY_RECORD_LIST_FILTER,
+  RecordListFilter,
+  parseRecordListFilter,
+  recordListFilterKey,
+} from "@app/utils/recordListFilter";
 
 type TabKey = "all" | "official" | "tonamel" | "unofficial";
+
+const TAB_KEYS: TabKey[] = ["all", "official", "tonamel", "unofficial"];
+
+// 本文の上端で、タブ(本文の上に浮いている)と絞り込みのバーに隠れる高さ(px)。
+// 貼り付けた枠の pt-12(48) + バーの場所 h-10(40) に、カードとの間の 8px を足したもの。
+// 再開時に対象カードを戻す予備の位置に使う(Records の scrollContainerTopInset)
+const BODY_TOP_INSET = 96;
 
 // 記録一覧ページと同様に、選択タブを sessionStorage に保存・復元する。
 // 詳細ページから戻った際、遷移前に選択していたタブを復元するために使う。
 const SELECTED_TAB_STORAGE_KEY = "deckRecordsModalSelectedTab";
+
+// 絞り込みの条件も同じく保存・復元する(記録一覧ページの URL と同じ形の文字列。recordListFilterKey)
+const FILTER_STORAGE_KEY = "deckRecordsModalFilter";
+
+function resolveRestoredFilter(): RecordListFilter {
+  const saved = typeof window !== "undefined" ? sessionStorage.getItem(FILTER_STORAGE_KEY) : null;
+  if (!saved) return EMPTY_RECORD_LIST_FILTER;
+  const params = new URLSearchParams(saved);
+  return parseRecordListFilter((key) => params.get(key));
+}
 
 function resolveRestoredTab(): TabKey {
   const savedTab =
@@ -64,12 +88,56 @@ export default function DisplayRecordsModal({
     () => new Set<TabKey>([selectedKey]),
   );
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  // いま選んでいるタブ。シートを閉じ終えてから呼ばれる条件の反映が、呼ばれた時点のタブを見るために持つ
+  const selectedKeyRef = useRef<TabKey>(selectedKey);
+  useEffect(() => {
+    selectedKeyRef.current = selectedKey;
+  }, [selectedKey]);
+
+  /*
+   * 絞り込みの条件(記録一覧ページと同じ。デッキはこのデッキに決まっているので使用デッキの条件は無い)。
+   * 全タブに共通。記録一覧ページと違って URL には書かず、このモーダルの中だけで持つ(閉じると外す)。
+   * 詳細から戻ってモーダルを開き直すとき(再開)だけ、タブと同じく遷移前の条件を復元する。
+   */
+  const [filter, setFilter] = useState<RecordListFilter>(() => {
+    if (typeof window === "undefined") return EMPTY_RECORD_LIST_FILTER;
+    const isReopen = sessionStorage.getItem("reopenModalRecordId") !== null;
+    return isReopen ? resolveRestoredFilter() : EMPTY_RECORD_LIST_FILTER;
+  });
+  const filterKey = recordListFilterKey(filter);
+
+  /*
+   * このデッキに記録があるか(null は未判定)。無ければ絞り込みのバーを出さない(絞り込む対象が無い)。
+   * 一覧が読み込み終えた結果で決める(Records の onHasRecordsChange。読み込み中は何も知らせてこない)。
+   * どのタブでも1件あれば「ある」。「すべて」タブに無ければ「無い」。ほかのタブに無いだけでは決めない。
+   * 判定がつくまでは出さない(記録の無いデッキで、バーが一瞬出て消えないように)。バーの場所は最初から
+   * 空けてあるので、出ても一覧は動かない。条件付きで開き直したときは、条件を外せるよう判定を待たずに出す。
+   */
+  const [hasRecords, setHasRecords] = useState<boolean | null>(null);
+  const hasRecordsHandlers = useMemo(
+    () =>
+      Object.fromEntries(
+        TAB_KEYS.map((tab) => [
+          tab,
+          (has: boolean) => {
+            if (has) setHasRecords(true);
+            else if (tab === "all") setHasRecords(false);
+          },
+        ]),
+      ) as Record<TabKey, (has: boolean) => void>,
+    [],
+  );
 
   // 現在の選択タブを保存しておき、次回の再開時に遷移前のタブを復元できるようにする。
   // 既定の "すべて" のままでも保存されるため、戻り時に誤って別タブへ復元されない。
   useEffect(() => {
     sessionStorage.setItem(SELECTED_TAB_STORAGE_KEY, selectedKey);
   }, [selectedKey]);
+
+  // 条件も同じく保存しておく(条件なしは空文字。戻り時に前の条件が誤って復元されない)
+  useEffect(() => {
+    sessionStorage.setItem(FILTER_STORAGE_KEY, filterKey);
+  }, [filterKey]);
 
   // モーダルを閉じたとき（開→閉の遷移時）に既定の "すべて" へ戻す。
   // DisplayRecordsModal は閉じても再マウントされず state が残るため、
@@ -82,6 +150,9 @@ export default function DisplayRecordsModal({
       // 次に開いたときは「すべて」から始まるので、マウント済みの記憶もそこへ戻す
       // (残したままだと閉じている間も4タブぶんの一覧を抱え続ける)
       setMountedTabs(new Set<TabKey>(["all"]));
+      // 絞り込みも外す(次に開いたときは条件なしから)
+      setFilter(EMPTY_RECORD_LIST_FILTER);
+      setHasRecords(null);
     }
     prevIsOpenRef.current = isOpen;
   }, [isOpen]);
@@ -93,6 +164,22 @@ export default function DisplayRecordsModal({
     tonamel: 0,
     unofficial: 0,
   });
+
+  /*
+   * 条件を変える。一覧は先頭から取り直しになるので、表示中のタブだけをマウントし直し
+   * (見ていないタブの取り直しを走らせない)、スクロール位置も先頭へ戻す。
+   */
+  const applyFilter = useCallback(
+    (next: RecordListFilter) => {
+      if (recordListFilterKey(next) === filterKey) return;
+      setFilter(next);
+      setMountedTabs(new Set<TabKey>([selectedKeyRef.current]));
+      for (const tab of TAB_KEYS) scrollPositions.current[tab] = 0;
+      bodyRef.current?.scrollTo({ top: 0, behavior: "auto" });
+    },
+    [filterKey],
+  );
+  const clearFilter = useCallback(() => applyFilter(EMPTY_RECORD_LIST_FILTER), [applyFilter]);
 
   const handleSelectionChange = (key: React.Key) => {
     // 切り替え前のスクロール位置を保存
@@ -205,64 +292,52 @@ export default function DisplayRecordsModal({
               ref={bodyRef}
               className="px-2 py-2 flex flex-col overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] scrollbar-none"
             >
+              {/*
+                絞り込みのバー。本文のスクロールに対して上端(タブの下)に貼り付ける(sticky)。
+                タブは本文の上に浮いている(absolute)ので、その高さぶんの余白(pt-12)ごと貼り付け、
+                不透明な地色で下を流れるカードを隠す。
+                バーの場所(h-10)は、バーを出さないときも空けておく。記録があるかは一覧を読み込むまで
+                分からず、分かってから場所を作ると一覧が上下に動くため
+              */}
+              <div className="sticky -top-2 z-40 -mx-2 -mt-2 bg-content1 px-3 pt-12">
+                <div className="h-10">
+                  {deck && (hasRecords === true || filterKey !== "") && (
+                    <RecordListFilterBar
+                      userId={deck.user_id}
+                      filter={filter}
+                      tab={selectedKey}
+                      onChange={applyFilter}
+                      placement="inline"
+                      deckId={deck.id}
+                    />
+                  )}
+                </div>
+              </div>
+
               {/* 表示中のタブだけをマウントする(mountedTabs)。4タブ分を一度にマウントすると、
                   そのコミットの重さで入場アニメーションが引っかかり、一覧 API も4本走る。
                   着地(parentReady)までは holdSkeleton で実体化を待たせ、入場を妨げない。 */}
-              <div hidden={selectedKey !== "all"} className="pt-12">
-                {mountedTabs.has("all") && (
-                  <Records
-                    event_type={"all"}
-                    deck_id={deck ? deck.id : ""}
-                    isActive={selectedKey === "all"}
-                    parentReady={parentReady}
-                    holdSkeleton={!parentReady}
-                    nestedInModal
-                    scrollContainerRef={bodyRef}
-                  />
-                )}
-              </div>
-
-              <div hidden={selectedKey !== "official"} className="pt-12">
-                {mountedTabs.has("official") && (
-                  <Records
-                    event_type={"official"}
-                    deck_id={deck ? deck.id : ""}
-                    isActive={selectedKey === "official"}
-                    parentReady={parentReady}
-                    holdSkeleton={!parentReady}
-                    nestedInModal
-                    scrollContainerRef={bodyRef}
-                  />
-                )}
-              </div>
-
-              <div hidden={selectedKey !== "tonamel"} className="pt-12">
-                {mountedTabs.has("tonamel") && (
-                  <Records
-                    event_type={"tonamel"}
-                    deck_id={deck ? deck.id : ""}
-                    isActive={selectedKey === "tonamel"}
-                    parentReady={parentReady}
-                    holdSkeleton={!parentReady}
-                    nestedInModal
-                    scrollContainerRef={bodyRef}
-                  />
-                )}
-              </div>
-
-              <div hidden={selectedKey !== "unofficial"} className="pt-12">
-                {mountedTabs.has("unofficial") && (
-                  <Records
-                    event_type={"unofficial"}
-                    deck_id={deck ? deck.id : ""}
-                    isActive={selectedKey === "unofficial"}
-                    parentReady={parentReady}
-                    holdSkeleton={!parentReady}
-                    nestedInModal
-                    scrollContainerRef={bodyRef}
-                  />
-                )}
-              </div>
+              {TAB_KEYS.map((tab) => (
+                <div key={tab} hidden={selectedKey !== tab} className="pt-2">
+                  {mountedTabs.has(tab) && (
+                    <Records
+                      // 条件が変わったら作り直す(読み込んだページ・カーソルを持ち越さない)
+                      key={filterKey}
+                      event_type={tab}
+                      deck_id={deck ? deck.id : ""}
+                      isActive={selectedKey === tab}
+                      parentReady={parentReady}
+                      holdSkeleton={!parentReady}
+                      nestedInModal
+                      scrollContainerRef={bodyRef}
+                      scrollContainerTopInset={BODY_TOP_INSET}
+                      filter={filter}
+                      onClearFilter={clearFilter}
+                      onHasRecordsChange={hasRecordsHandlers[tab]}
+                    />
+                  )}
+                </div>
+              ))}
             </ModalBody>
           </>
         )}

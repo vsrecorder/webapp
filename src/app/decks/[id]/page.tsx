@@ -1,3 +1,5 @@
+import { notFound } from "next/navigation";
+
 import { auth } from "@app/auth";
 import { redirectToSignIn, type SearchParams } from "@app/utils/signInReturnServer";
 
@@ -25,6 +27,11 @@ export default async function Page({ params, searchParams }: Props) {
   // クライアントで取ると、ばらばらに届くたびに対戦成績まわりの高さが変わって下がずれる。
   // 取れなければクライアントが取り直す
   const initial = await getDeckDetailInitialData(session.user.id, id, valueMeterEnabled);
+
+  // 他人のデッキ・削除済み・存在しない ID は「このデッキは表示できません」(not-found.tsx)
+  if (initial.deckUnavailable) {
+    notFound();
+  }
 
   return (
     <TemplateDeckById

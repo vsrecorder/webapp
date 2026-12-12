@@ -172,6 +172,7 @@ const LAST_WEEK = lastWeekValue();
 const initialData = (renderId: string): DeckDetailInitialDataType =>
   ({
     renderId,
+    deckUnavailable: false,
     deck: { ...DECK, pokemon_sprites: [{ id: "s1", position: 1 }] },
     kizuna: { user_id: "u1", max_level: 255, decks: [] },
     usage: USAGE,
@@ -462,5 +463,51 @@ describe("DeckById の対戦成績", () => {
     );
 
     expect(html).toContain("https://vsrecorder.example/decks/d1");
+  });
+});
+
+/*
+ * 見せられないデッキ。ふつうはサーバの notFound() で止まるが、戻る操作やサーバ側の取得失敗の
+ * あとにクライアントが取り直した結果でも、「表示できません」を出す(取得の失敗とは分ける)。
+ */
+describe("DeckById の見せられないデッキ", () => {
+  function stubDeck(response: () => Response) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string) => {
+        const url = String(input);
+        if (url === "/api/decks/d1") return response();
+        if (url.includes("/deck-usage")) return Response.json(USAGE);
+        if (url.includes("/kizuna")) return Response.json({ decks: [] });
+        if (url.includes("/deckcodes")) return Response.json([]);
+        return new Response("{}", { status: 404 });
+      }),
+    );
+  }
+
+  it.each([403, 404])("取得が %i なら、再読み込みではなく「表示できません」を出す", async (status) => {
+    stubDeck(() => Response.json({ message: "x" }, { status }));
+    renderDeck();
+
+    await screen.findByText("このデッキは表示できません");
+    expect(screen.queryByText("再読み込み")).toBeNull();
+  });
+
+  it("他人のデッキ(公開デッキ)は取れても出さない", async () => {
+    stubDeck(() => Response.json({ ...DECK, user_id: "someone-else" }));
+    renderDeck();
+
+    await screen.findByText("このデッキは表示できません");
+    expect(screen.queryByText("テストのデッキ")).toBeNull();
+    expect(screen.queryByText("記録する")).toBeNull();
+    expect(sendGAEvent).not.toHaveBeenCalled();
+  });
+
+  it("本人のデッキは出す", async () => {
+    stubDeck(() => Response.json({ ...DECK, user_id: "u1" }));
+    renderDeck();
+
+    await screen.findByText("テストのデッキ");
+    expect(screen.queryByText("このデッキは表示できません")).toBeNull();
   });
 });

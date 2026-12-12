@@ -67,6 +67,9 @@ export type DecksInitialDataType = {
 export type DeckDetailInitialDataType = {
   // このサーバ描画を識別する値(DecksInitialDataType の renderId と同じ使い方)
   renderId: string;
+  // 開いた人に見せられないデッキか(他人のデッキ・削除済み・存在しない ID)。true ならページは
+  // notFound() で「このデッキは表示できません」を出す
+  deckUnavailable: boolean;
   deck: DeckGetByIdResponseType | null;
   // 全デッキのきずなLv.(このデッキ分だけ抜き出して使う)
   kizuna: KizunaType | null;

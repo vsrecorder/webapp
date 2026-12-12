@@ -48,6 +48,7 @@ import KizunaDeckSprites from "@app/components/molecules/KizunaDeckSprites";
 import DeckCodeCard from "@app/components/organisms/Deck/DeckCodeCard";
 import DeckCardDetailRow from "@app/components/organisms/Deck/DeckCardDetailRow";
 import DeckOpponentAnalysisPanel from "@app/components/organisms/Deck/DeckOpponentAnalysisPanel";
+import DeckUnavailable from "@app/components/organisms/Deck/DeckUnavailable";
 import Records from "@app/components/organisms/Record/Records";
 import FetchError from "@app/components/molecules/FetchError";
 
@@ -118,12 +119,18 @@ function readLocationOrigin(): string {
 }
 
 // デッキ本体を取得する。
-async function fetchDeckById(id: string): Promise<DeckGetByIdResponseType> {
+// 開いた人に見せられないデッキ(他人の非公開デッキ・削除済み・存在しない ID)なら null を返す。
+// 再読み込みしても変わらないので、取得の失敗(FetchError)とは分けて「表示できません」を出す
+async function fetchDeckById(id: string): Promise<DeckGetByIdResponseType | null> {
   const res = await fetch(`/api/decks/${id}`, {
     cache: "no-store",
     method: "GET",
     headers: { Accept: "application/json" },
   });
+
+  if (res.status === 400 || res.status === 403 || res.status === 404) {
+    return null;
+  }
 
   if (!res.ok) {
     throw new Error("Failed to fetch");
@@ -324,8 +331,11 @@ export default function DeckById({
     return <FetchError onRetry={loadDeck} />;
   }
 
-  if (!deck) {
-    return null;
+  // 見せられないデッキ(取得の結果が null)と、他人のデッキ。公開デッキは他人でも取れて
+  // しまうが、デッキ詳細は持ち主だけのページなので出さない(ふつうはサーバの notFound() で
+  // 止まり、ここに来るのは戻る操作やサーバ側の取得失敗のあとに取り直したときだけ)
+  if (!deck || (userId && deck.user_id && deck.user_id !== userId)) {
+    return <DeckUnavailable />;
   }
 
   const createdDate = formatJSTDateWithWeekday(deck.created_at);

@@ -52,6 +52,7 @@ function Harness({
 }) {
   const createMatch = useCreateMatchModal({
     record: target,
+    matches: null,
     setMatches: vi.fn(),
     autoOpenReady,
   });

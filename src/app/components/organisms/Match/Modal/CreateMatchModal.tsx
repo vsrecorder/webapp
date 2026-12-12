@@ -33,6 +33,10 @@ import PrizeCardsStepper from "@app/components/molecules/PrizeCardsStepper";
 import PokemonSpriteModal from "@app/components/organisms/Match/Modal/PokemonSpriteModal";
 import TagSelectorAccordion from "@app/components/organisms/Tag/TagSelectorAccordion";
 import BO3GamesInput from "@app/components/organisms/Match/BO3GamesInput";
+import {
+  latestMatchStage,
+  type MatchStage,
+} from "@app/components/organisms/Match/latestMatchStage";
 import EnvironmentReturnModal from "@app/components/organisms/Record/Modal/EnvironmentReturnModal";
 
 import { RecordGetByIdResponseType } from "@app/types/record";
@@ -114,6 +118,8 @@ function CardDeckName({ text }: { text: string }) {
 
 type Props = {
   record: RecordGetByIdResponseType | null;
+  // この記録の対戦一覧。開いたときの「予選/本戦」の初期値を、最後に追加した対戦から決めるのに使う
+  matches: MatchGetResponseType[] | null;
   setMatches: Dispatch<SetStateAction<MatchGetResponseType[] | null>>;
   isOpen: boolean;
   onOpenChange: () => void;
@@ -122,6 +128,7 @@ type Props = {
 
 export default function CreateMatchModal({
   record,
+  matches,
   setMatches,
   isOpen,
   onOpenChange,
@@ -143,6 +150,20 @@ export default function CreateMatchModal({
 
   const [qualifyingRoundFlg, setQualifyingRoundFlg] = useState(false);
   const [finalTournamentFlg, setFinalTournamentFlg] = useState(false);
+
+  // 開いたときは、この記録で最後に追加した対戦と同じ「予選/本戦」を選んでおく(latestMatchStage)。
+  // 大会では予選・本戦をそれぞれ続けて記録するので、毎回選び直さずに済む。
+  // effect で整えると未選択の描画が一度挟まるので、前回の開閉を控えて描画中に整える
+  const [prevIsOpen, setPrevIsOpen] = useState(false);
+  if (prevIsOpen !== isOpen) {
+    setPrevIsOpen(isOpen);
+
+    if (isOpen) {
+      const stage = latestMatchStage(matches);
+      setQualifyingRoundFlg(stage.qualifyingRoundFlg);
+      setFinalTournamentFlg(stage.finalTournamentFlg);
+    }
+  }
 
   const [opponentsDeckInfo, setOpponentsDeckInfo] = useState<string>("");
 
@@ -227,11 +248,15 @@ export default function CreateMatchModal({
     onOpenChange: onOpenChangeForPokemonSpriteModal,
   } = useDisclosure();
 
-  const resetForm = () => {
+  // stage は「予選/本戦」をリセット後にどうするか。閉じるときは未選択に戻し(次に開いたときに
+  // 最後の対戦から選び直す)、開いたまま続けて入力させるときは直前に登録した値を残す
+  const resetForm = (
+    stage: MatchStage = { qualifyingRoundFlg: false, finalTournamentFlg: false },
+  ) => {
     setSelectedTab("bo1");
 
-    setQualifyingRoundFlg(false);
-    setFinalTournamentFlg(false);
+    setQualifyingRoundFlg(stage.qualifyingRoundFlg);
+    setFinalTournamentFlg(stage.finalTournamentFlg);
 
     setOpponentsDeckInfo("");
 
@@ -504,7 +529,9 @@ export default function CreateMatchModal({
           draw: drawFlg,
         });
         setReturnOpen(true);
-        resetForm();
+        // 背後のフォームは開いたままなので、開き直しでの初期化は走らない。
+        // 「続けて追加」で次の対戦に同じ予選/本戦が選ばれているよう、登録した値を残す
+        resetForm({ qualifyingRoundFlg, finalTournamentFlg });
       } else {
         addToast({
           title: "対戦結果の追加が完了",
@@ -579,6 +606,17 @@ export default function CreateMatchModal({
               isInvalid={!isValidedFlg}
               errorMessage="予選と本戦は同時に選択できません"
               orientation="horizontal"
+              // 選択状態はグループの value で持たせる。グループの中では各 Checkbox の isSelected は
+              // 無視され、グループの内部状態だけで表示が決まる。そのままだと、開いたときに
+              // 最後の対戦から選んだ予選/本戦(やリセット)が画面に出ない
+              value={[
+                ...(qualifyingRoundFlg ? ["qualifying_round"] : []),
+                ...(finalTournamentFlg ? ["final_tournament"] : []),
+              ]}
+              onValueChange={(values) => {
+                setQualifyingRoundFlg(values.includes("qualifying_round"));
+                setFinalTournamentFlg(values.includes("final_tournament"));
+              }}
               classNames={{
                 base: "w-full",
                 // 2枚のカードを等幅で並べ、タップ領域を広く取る
@@ -589,10 +627,6 @@ export default function CreateMatchModal({
                 name="create-match-round-type"
                 value="qualifying_round"
                 color="warning"
-                isSelected={qualifyingRoundFlg}
-                onChange={(e) => {
-                  setQualifyingRoundFlg(e.target.checked);
-                }}
                 classNames={{
                   // チェックマークは表示せず、カード全体の枠線・背景で選択状態を示す
                   wrapper: "hidden",
@@ -606,10 +640,6 @@ export default function CreateMatchModal({
                 name="create-match-round-type"
                 value="final_tournament"
                 color="warning"
-                isSelected={finalTournamentFlg}
-                onChange={(e) => {
-                  setFinalTournamentFlg(e.target.checked);
-                }}
                 classNames={{
                   wrapper: "hidden",
                   base: "inline-flex max-w-full w-full m-0 items-center justify-center cursor-pointer rounded-xl gap-0 p-3 border-2 border-default-200 bg-default-50 data-[selected=true]:border-warning data-[selected=true]:bg-warning/10",
@@ -896,7 +926,7 @@ export default function CreateMatchModal({
         isKeyboardDismissDisabled={isSubmitting}
         isOpen={isOpen}
         onOpenChange={onOpenChange}
-        onClose={resetForm}
+        onClose={() => resetForm()}
         hideCloseButton
         /*
          * --visual-viewport-height は HeroUI が wrapper に付ける「実際に見えている高さ」。

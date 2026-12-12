@@ -29,14 +29,15 @@ import {
   recordListMonthLabel,
   recordListMarkFallbackLabel,
   recordListSeasonLabel,
+  recordListYearLabel,
   splitRecordListKeywords,
 } from "@app/utils/recordListFilter";
 import { currentYearMonth } from "@app/utils/yearMonth";
 
-type PeriodMode = "none" | "month" | "env" | "season" | "mark";
+type PeriodMode = "none" | "year" | "month" | "env" | "season" | "mark";
 
-// 期間の選び方のうち、指定する4つ(どれか1つだけ効く)。mark はレギュレーションマーク
-const EMPTY_PERIOD = { month: "", env: "", season: "", mark: "" } as const;
+// 期間の選び方のうち、指定する5つ(どれか1つだけ効く)。mark はレギュレーションマーク
+const EMPTY_PERIOD = { month: "", year: "", env: "", season: "", mark: "" } as const;
 
 // 選択肢のチップ(種別・タグ・期間の切り替え)。選択中は塗りで示す
 function OptionChip({
@@ -160,6 +161,7 @@ export default function RecordListFilterSheet({
 
   const {
     monthOptions,
+    yearOptions,
     environmentOptions,
     seasonOptions,
     currentSeason,
@@ -172,7 +174,9 @@ export default function RecordListFilterSheet({
 
   const periodMode: PeriodMode = draft.month
     ? "month"
-    : draft.env
+    : draft.year
+      ? "year"
+      : draft.env
       ? "env"
       : draft.season
         ? "season"
@@ -198,6 +202,7 @@ export default function RecordListFilterSheet({
   const changePeriodMode = (mode: PeriodMode) => {
     if (mode === "none") update(EMPTY_PERIOD);
     // 年月は当月、対戦環境・シーズン・レギュレーションはいまのもの(取れなければ新しい順の先頭)から始める
+    if (mode === "year") update({ ...EMPTY_PERIOD, year: draft.year || currentYearMonth().slice(0, 4) });
     if (mode === "month") update({ ...EMPTY_PERIOD, month: draft.month || currentYearMonth() });
     if (mode === "env") update({ ...EMPTY_PERIOD, env: draft.env || environmentOptions[0]?.id || "" });
     if (mode === "season") {
@@ -266,7 +271,6 @@ export default function RecordListFilterSheet({
                   aria-label="キーワード"
                   value={keyword}
                   onValueChange={setKeyword}
-                  placeholder="例: サーナイト 幕張"
                   maxLength={RECORD_LIST_KEYWORD_MAX_LENGTH}
                   startContent={<LuSearch className="text-default-400" />}
                   isClearable
@@ -284,10 +288,13 @@ export default function RecordListFilterSheet({
               </Section>
 
               <Section title="期間">
-                {/* 5つは狭い画面の1行に収まらないので折り返す(行の数は選択によらず同じ) */}
+                {/* 6つは狭い画面の1行に収まらないので折り返す(行の数は選択によらず同じ) */}
                 <div className="flex flex-wrap gap-2">
                   <OptionChip selected={periodMode === "none"} onPress={() => changePeriodMode("none")}>
                     指定なし
+                  </OptionChip>
+                  <OptionChip selected={periodMode === "year"} onPress={() => changePeriodMode("year")}>
+                    年
                   </OptionChip>
                   <OptionChip selected={periodMode === "month"} onPress={() => changePeriodMode("month")}>
                     年月
@@ -318,6 +325,19 @@ export default function RecordListFilterSheet({
                 {periodMode === "none" && (
                   <NativeSelect name="期間" value="" onChange={() => {}} isDisabled>
                     <option value="">すべての期間</option>
+                  </NativeSelect>
+                )}
+                {periodMode === "year" && (
+                  <NativeSelect name="年" value={draft.year} onChange={(year) => update({ year })}>
+                    {/* 起点より前の年が URL から来たときも、選択中の値として出す */}
+                    {!yearOptions.includes(draft.year) && (
+                      <option value={draft.year}>{recordListYearLabel(draft.year)}</option>
+                    )}
+                    {yearOptions.map((year) => (
+                      <option key={year} value={year}>
+                        {recordListYearLabel(year)}
+                      </option>
+                    ))}
                   </NativeSelect>
                 )}
                 {periodMode === "month" && (

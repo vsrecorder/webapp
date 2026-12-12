@@ -75,6 +75,7 @@ vi.mock("@app/components/atoms/Floating/FloatingButtonClearance", () => ({ defau
 vi.mock("@app/components/organisms/Record/Filter/useRecordListFilterOptions", () => ({
   useRecordListFilterOptions: () => ({
     monthOptions: [],
+    yearOptions: [],
     environmentOptions: [],
     seasonOptions: [],
     currentSeason: "",

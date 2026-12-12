@@ -7,9 +7,13 @@ import { Button, Input, ModalBody, ModalContent, ModalFooter, ModalHeader } from
 import { LuSearch } from "react-icons/lu";
 
 import { Modal } from "@app/components/atoms/AppModal";
+import DeckStatusToggle from "@app/components/molecules/DeckStatusToggle";
 import { useModalDragToClose } from "@app/hooks/useModalDragToClose";
 import { scrollEdgeFadeStyle, useScrollEdges } from "@app/hooks/useScrollEdges";
 
+import RecordListDeckPicker, {
+  RECORD_LIST_DECK_ALL,
+} from "@app/components/organisms/Record/Filter/RecordListDeckPicker";
 import { useRecordListFilterOptions } from "@app/components/organisms/Record/Filter/useRecordListFilterOptions";
 
 import { navigateAfterModalClose } from "@app/utils/modalHistory";
@@ -21,6 +25,7 @@ import {
   RECORD_LIST_KEYWORD_MAX_LENGTH,
   RECORD_LIST_KEYWORD_MAX_WORDS,
   RECORD_LIST_TAG_MAX_COUNT,
+  RecordListDeckStatus,
   RecordListFilter,
   isValidRecordListKeyword,
   joinRecordListTagIds,
@@ -33,6 +38,14 @@ import {
   splitRecordListKeywords,
 } from "@app/utils/recordListFilter";
 import { currentYearMonth } from "@app/utils/yearMonth";
+
+type DeckTab = RecordListDeckStatus;
+
+// 側を選んで「すべて」のときの選択肢の名前
+const DECK_ALL_LABEL: Record<DeckTab, string> = {
+  inuse: "利用中のすべてのデッキ",
+  archived: "アーカイブ済みのすべてのデッキ",
+};
 
 type PeriodMode = "none" | "year" | "month" | "env" | "season" | "mark";
 
@@ -141,6 +154,8 @@ export default function RecordListFilterSheet({
   const [draft, setDraft] = useState<RecordListFilter>(filter);
   // キーワードは入力中の文字列をそのまま持つ(下書きに入れるときに空白を詰める)
   const [keyword, setKeyword] = useState(filter.q);
+  // 使用デッキのタブ。null は「条件から決める」(開いた直後はこれ)
+  const [deckTabChoice, setDeckTabChoice] = useState<DeckTab | null>(null);
 
   // 開くたびに、いま効いている条件から下書きを作り直す(閉じる前の未適用の選択は残さない)。
   // effect で整えると前回の下書きでの描画が一度挟まるので、開閉を控えて描画中に整える
@@ -150,6 +165,7 @@ export default function RecordListFilterSheet({
     if (isOpen) {
       setDraft(filter);
       setKeyword(filter.q);
+      setDeckTabChoice(null);
     }
   }
 
@@ -186,6 +202,32 @@ export default function RecordListFilterSheet({
   const keywordValid = isValidRecordListKeyword(keyword.trim());
   const typeDisabled = tab === "tonamel" || tab === "unofficial";
   const draftTagIds = recordListTagIds(draft);
+
+  /*
+   * 使用デッキは、利用中・アーカイブ済みのタブで分けた候補から選ぶ(既定は利用中)。
+   * 選択欄の先頭は「指定なし」(デッキで絞らない)、次が「(その側の)すべてのデッキ」、その下に個々のデッキ。
+   * 両方を交えた「すべてのデッキ」は無い。タブを切り替えると、デッキの条件は切り替えた先の「すべて」にする
+   * (指定なしのときは指定なしのまま)。
+   * 開いた直後のタブは条件から決める。デッキを選んでいれば、そのデッキのいまの側を出す(URL の decks より
+   * 優先する。絞り込んだあとでデッキをアーカイブすると、URL の側は古いままになるため)。デッキを選んで
+   * いなければ URL の側(decks)、それも無ければ利用中
+   */
+  const selectedDeck = deckOptions.find((deck) => deck.id === draft.deck);
+  const deckTab: DeckTab =
+    deckTabChoice ??
+    (selectedDeck ? (selectedDeck.archived ? "archived" : "inuse") : (draft.decks as DeckTab) || "inuse");
+  const visibleDeckOptions = deckOptions.filter((deck) => deck.archived === (deckTab === "archived"));
+  const deckSelectValue = draft.deck || (draft.decks ? RECORD_LIST_DECK_ALL : "");
+  const changeDeckTab = (tab: DeckTab) => {
+    setDeckTabChoice(tab);
+    if (tab !== deckTab && (draft.deck || draft.decks)) update({ decks: tab, deck: "" });
+  };
+  const changeDeck = (value: string) => {
+    if (value === "") update({ decks: "", deck: "" });
+    else if (value === RECORD_LIST_DECK_ALL) update({ decks: deckTab, deck: "" });
+    else update({ decks: deckTab, deck: value });
+  };
+
   const tagLimitReached = draftTagIds.length >= RECORD_LIST_TAG_MAX_COUNT;
 
   // タグは押すたびに足す・外す(選んだ順に並べる)
@@ -293,11 +335,11 @@ export default function RecordListFilterSheet({
                   <OptionChip selected={periodMode === "none"} onPress={() => changePeriodMode("none")}>
                     指定なし
                   </OptionChip>
-                  <OptionChip selected={periodMode === "year"} onPress={() => changePeriodMode("year")}>
-                    年
-                  </OptionChip>
                   <OptionChip selected={periodMode === "month"} onPress={() => changePeriodMode("month")}>
-                    年月
+                    月別
+                  </OptionChip>
+                  <OptionChip selected={periodMode === "year"} onPress={() => changePeriodMode("year")}>
+                    年別
                   </OptionChip>
                   <OptionChip
                     selected={periodMode === "env"}
@@ -410,18 +452,15 @@ export default function RecordListFilterSheet({
               </Section>
 
               <Section title="使用デッキ">
-                <NativeSelect name="使用デッキ" value={draft.deck} onChange={(deck) => update({ deck })}>
-                  <option value="">すべてのデッキ</option>
-                  {/* 候補を読み込む前・候補に無いデッキが URL から来たときも、選択中の値を保つ */}
-                  {draft.deck && !deckOptions.some((deck) => deck.id === draft.deck) && (
-                    <option value={draft.deck}>{isDecksLoading ? "読み込み中…" : "選択中のデッキ"}</option>
-                  )}
-                  {deckOptions.map((deck) => (
-                    <option key={deck.id} value={deck.id}>
-                      {deck.name}
-                    </option>
-                  ))}
-                </NativeSelect>
+                {/* 横幅いっぱいに出す(左右を等分する) */}
+                <DeckStatusToggle value={deckTab} onChange={changeDeckTab} />
+                <RecordListDeckPicker
+                  value={deckSelectValue}
+                  allLabel={DECK_ALL_LABEL[deckTab]}
+                  options={visibleDeckOptions}
+                  isLoading={isDecksLoading}
+                  onChange={changeDeck}
+                />
               </Section>
 
               <Section

@@ -7,9 +7,10 @@ import useSWR from "swr";
 import useOldestRecordEventDate from "@app/hooks/useOldestRecordEventDate";
 
 import { ChampionshipSeriesType } from "@app/types/championship_series";
+import { UsedDeckType } from "@app/types/deck";
 import { EnvironmentType } from "@app/types/environment";
 import { StandardRegulationType } from "@app/types/standard_regulation";
-import { DeckUsageStatType } from "@app/types/deck_usage_stat";
+import { DeckPokemonSpriteType } from "@app/types/pokemon_sprite";
 import { TagType } from "@app/types/tag";
 import { todayJSTDateString, toJSTDateString } from "@app/utils/date";
 import { currentSeasonValue, seasonOptionsFromChampionshipSeries } from "@app/utils/season";
@@ -32,16 +33,16 @@ async function fetchArray<T>(url: string): Promise<T[]> {
   return data as T[];
 }
 
-async function fetchDeckUsage(url: string): Promise<DeckUsageStatType> {
-  const res = await fetch(url, { headers: { Accept: "application/json" } });
-  if (!res.ok) throw new Error("Failed to fetch");
-  return res.json();
-}
-
 // ほとんど変わらない一覧なので、フォーカス復帰では取り直さない
 const STATIC_OPTIONS = { revalidateOnFocus: false, dedupingInterval: 1000 * 60 * 10 };
 
-export type RecordListDeckOption = { id: string; name: string };
+// archived は利用中でないデッキ(アーカイブ済み・削除済み)。sprites はいまのデッキのスプライト(デッキ一覧と同じもの)
+export type RecordListDeckOption = {
+  id: string;
+  name: string;
+  archived: boolean;
+  sprites: DeckPokemonSpriteType[];
+};
 
 type Params = {
   userId: string;
@@ -92,17 +93,18 @@ export function useRecordListFilterOptions({
   );
 
   /*
-   * 使用デッキの候補は、全期間のデッキ使用状況に出るデッキ(対戦を1件でも入れた記録か、
-   * 集計対象外の記録で使ったデッキ)。アーカイブ済みのデッキも入る(古い記録を探すときほど要る)。
-   * デッキ一覧(/api/decks/all)はアーカイブ済みを含まず、記録の無いデッキを選んでも何も出ないので使わない。
+   * 使用デッキの候補は、本人の記録で使ったデッキ(/api/decks/used)。アーカイブ済み・削除済みのデッキも
+   * 入る(古い記録を探すときほど要る)。対戦の有無は問わない。デッキの使用状況(deck-usage)は対戦から
+   * 数えるので、対戦を入れていない記録でしか使っていないデッキが出ず、候補には使わない。
+   * 記録の無いデッキは出さない(選んでも何も出ないため)。利用中かどうか(archived)も API が返す。
    *
-   * 対戦を1件も入れていない記録でしか使っていないデッキは、候補に出ない(使用状況は対戦から数えるため)。
-   * その記録は、条件なしの一覧やキーワードなどほかの条件では出る。
+   * ほかの選択肢と違い10分は持ち置かない。記録を作ったりデッキをアーカイブしたりして変わるので、
+   * ページを開き直せば取り直す(一度開いたシートを開き閉じしても、キーは変わらないので取り直さない)。
    */
-  const { data: deckUsage, isLoading: isDecksLoading } = useSWR<DeckUsageStatType>(
-    active || needDecks ? `/api/users/${userId}/deck-usage?all_time=true` : null,
-    fetchDeckUsage,
-    STATIC_OPTIONS,
+  const { data: usedDecks, isLoading: isDecksLoading } = useSWR<UsedDeckType[]>(
+    active || needDecks ? "/api/decks/used" : null,
+    fetchArray<UsedDeckType>,
+    { revalidateOnFocus: false },
   );
 
   // 記録に付けられるタグ(大会順位のプリセットと、自分のタグ)
@@ -158,18 +160,26 @@ export function useRecordListFilterOptions({
     return (markOptions.find((mark) => today <= toJSTDateString(mark.to_date)) ?? markOptions[0])?.id ?? "";
   }, [markOptions]);
 
-  // デッキ使用状況は行がデッキごと(同じデッキが複数行になることは無い前提だが、念のため ID で重複を除く)。
-  // ID(ULID)の新しい順に並べる(統計画面のデッキの選択と同じ)
-  const deckOptions = useMemo<RecordListDeckOption[]>(() => {
-    const seen = new Set<string>();
-    const options: RecordListDeckOption[] = [];
-    for (const deck of deckUsage?.decks ?? []) {
-      if (!deck.deck_id || seen.has(deck.deck_id)) continue;
-      seen.add(deck.deck_id);
-      options.push({ id: deck.deck_id, name: deck.name });
-    }
-    return options.sort((a, b) => b.id.localeCompare(a.id));
-  }, [deckUsage]);
+  // デッキの名前(チップに出す)
+  const deckNames = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const deck of usedDecks ?? []) names.set(deck.id, deck.name);
+    return names;
+  }, [usedDecks]);
+
+  // ID(ULID)の新しい順に並べる(統計画面のデッキの選択と同じ。API もこの順で返す)
+  const deckOptions = useMemo<RecordListDeckOption[]>(
+    () =>
+      (usedDecks ?? [])
+        .map((deck) => ({
+          id: deck.id,
+          name: deck.name,
+          archived: deck.archived,
+          sprites: deck.pokemon_sprites ?? [],
+        }))
+        .sort((a, b) => b.id.localeCompare(a.id)),
+    [usedDecks],
+  );
 
   // 同じタグが両方に入っていても1つにする
   const tagOptions = useMemo(() => {
@@ -189,6 +199,7 @@ export function useRecordListFilterOptions({
     markOptions,
     currentMark,
     deckOptions,
+    deckNames,
     isDecksLoading,
     tagOptions,
   };

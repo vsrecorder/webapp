@@ -25,6 +25,7 @@ import {
   officialEventTypeLabel,
   recordListEnvironmentFallbackLabel,
   recordListMonthLabel,
+  recordListDeckStatusLabel,
   recordListMarkFallbackLabel,
   recordListRegulationLabel,
   recordListSeasonLabel,
@@ -59,7 +60,7 @@ export default function RecordListFilterBar({ userId, filter, tab, onChange }: P
   const [rowRef, rowEdges] = useScrollEdges<HTMLDivElement>("x");
 
   // チップに名前を出すため、URL から来た条件の項目だけ選択肢を取る(シートを開く前でも)
-  const { environmentOptions, markOptions, deckOptions, tagOptions } = useRecordListFilterOptions({
+  const { environmentOptions, markOptions, deckNames, tagOptions } = useRecordListFilterOptions({
     userId,
     enabled: false,
     needEnvironments: filter.env !== "",
@@ -96,9 +97,11 @@ export default function RecordListFilterBar({ userId, filter, tab, onChange }: P
   if (filter.reg) {
     chips.push({ key: "reg", label: recordListRegulationLabel(filter.reg), clear: { reg: "" } });
   }
+  // 使用デッキは、選んだデッキか、利用中・アーカイブ済みのすべてのデッキのどちらか。× で両方外す
   if (filter.deck) {
-    const deck = deckOptions.find((option) => option.id === filter.deck);
-    chips.push({ key: "deck", label: deck?.name ?? "使用デッキ", clear: { deck: "" } });
+    chips.push({ key: "deck", label: deckNames.get(filter.deck) ?? "使用デッキ", clear: { deck: "", decks: "" } });
+  } else if (filter.decks) {
+    chips.push({ key: "deck", label: recordListDeckStatusLabel(filter.decks), clear: { decks: "" } });
   }
   if (filter.type) {
     chips.push({ key: "type", label: officialEventTypeLabel(filter.type), clear: { type: "" } });

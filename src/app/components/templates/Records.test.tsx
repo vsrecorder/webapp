@@ -82,6 +82,7 @@ vi.mock("@app/components/organisms/Record/Filter/useRecordListFilterOptions", ()
     markOptions: [],
     currentMark: "",
     deckOptions: [],
+    deckNames: new Map(),
     isDecksLoading: false,
     tagOptions: [],
   }),

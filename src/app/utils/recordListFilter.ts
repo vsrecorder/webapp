@@ -16,7 +16,8 @@ export type RecordListFilter = {
   env: string;
   // 使用デッキの ID
   deck: string;
-  // 記録に付いているタグの ID
+  // 記録に付いているタグの ID。複数はカンマ区切り(選んだ順。recordListTagIds で配列にする)。
+  // 大会順位のタグどうしは「いずれか」、それ以外は「すべて」が付いた記録に当たる(上流が判定する)
   tag: string;
   // 公式イベントの種別(official_events.type_id)。空文字なら絞らない
   type: string;
@@ -40,6 +41,8 @@ export const RECORD_LIST_FILTER_KEYS = ["month", "env", "deck", "tag", "type", "
 // 超えると上流が 400 を返すので、入力欄でも同じ上限で止める
 export const RECORD_LIST_KEYWORD_MAX_LENGTH = 100;
 export const RECORD_LIST_KEYWORD_MAX_WORDS = 5;
+// 上流と同じ上限(core の entity.RecordListTagMaxCount)
+export const RECORD_LIST_TAG_MAX_COUNT = 10;
 
 /*
  * 公式イベントの種別。値は official_events.type_id、名前は公式サイトの種別名
@@ -85,6 +88,16 @@ export function isValidRecordListKeyword(q: string): boolean {
   );
 }
 
+// 条件のタグを配列にする(空の要素は除く)
+export function recordListTagIds(filter: Pick<RecordListFilter, "tag">): string[] {
+  return filter.tag.split(",").filter(Boolean);
+}
+
+// タグの配列を条件の形(カンマ区切り)にする
+export function joinRecordListTagIds(ids: readonly string[]): string {
+  return ids.join(",");
+}
+
 /*
  * URL(または BFF のクエリ)から条件を読む。形の合わない値は黙って捨てる(URL は手で書き換えられるので、
  * 壊れた値でページごと失敗させない)。month と env が両方あれば month を採る。
@@ -107,7 +120,10 @@ export function parseRecordListFilter(get: (key: string) => string | null | unde
     month: validMonth,
     env: !validMonth && ENVIRONMENT_ID_PATTERN.test(env) ? env : "",
     deck: ULID_PATTERN.test(deck) ? deck : "",
-    tag: ULID_PATTERN.test(tag) ? tag : "",
+    // 形の合わない ID と重複は捨て、上限を超えたぶんは落とす(全体は捨てない)
+    tag: joinRecordListTagIds(
+      [...new Set(tag.split(",").filter((id) => ULID_PATTERN.test(id)))].slice(0, RECORD_LIST_TAG_MAX_COUNT),
+    ),
     type: OFFICIAL_EVENT_TYPE_OPTIONS.some((option) => option.value === type) ? type : "",
     q: isValidRecordListKeyword(q) ? q : "",
   };
@@ -141,10 +157,13 @@ export function isRecordListFilterEmpty(filter: RecordListFilter): boolean {
   return recordListFilterKey(filter) === "";
 }
 
-// 効いている条件の数(絞り込みボタンのバッジ)。期間は年月・環境のどちらでも1つと数える
+// 効いている条件の数(絞り込みボタンのバッジ)。期間は年月・環境のどちらでも1つ、タグは1つずつ数える
+// (バーのチップの数と同じ)
 export function countRecordListFilter(filter: RecordListFilter): number {
-  return [filter.month || filter.env, filter.deck, filter.tag, filter.type, filter.q].filter(Boolean)
-    .length;
+  return (
+    [filter.month || filter.env, filter.deck, filter.type, filter.q].filter(Boolean).length +
+    recordListTagIds(filter).length
+  );
 }
 
 /*

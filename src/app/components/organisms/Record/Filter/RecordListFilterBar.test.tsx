@@ -31,7 +31,11 @@ vi.mock("@app/components/organisms/Record/Filter/useRecordListFilterOptions", ()
       { id: "01KDECK0000000000000000001", name: "ドラパルトex" },
     ],
     isDecksLoading: false,
-    tagOptions: [{ id: "01KTAG00000000000000000001", name: "優勝" }],
+    tagOptions: [
+      { id: "01KTAG00000000000000000001", name: "優勝" },
+      { id: "01KTAG00000000000000000002", name: "準優勝" },
+      { id: "01KTAG00000000000000000003", name: "ボムあり" },
+    ],
   }),
 }));
 
@@ -144,6 +148,11 @@ describe("RecordListFilterBar", () => {
     const onChange = renderBar();
     const dialog = await openSheet();
 
+    // 「指定なし」でも欄は出したまま(切り替えでシートの高さが変わらない)。操作はできない
+    const none = within(dialog).getByRole("combobox", { name: "期間" }) as HTMLSelectElement;
+    expect(none.disabled).toBe(true);
+    expect(none.selectedOptions[0]?.textContent).toBe("すべての期間");
+
     fireEvent.click(within(dialog).getByRole("button", { name: "年月" }));
     const month = within(dialog).getByRole("combobox", { name: "年月" }) as HTMLSelectElement;
     expect(month.value).toBe(currentYearMonth());
@@ -156,6 +165,33 @@ describe("RecordListFilterBar", () => {
     fireEvent.change(env, { target: { value: "m2a" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "この条件で表示" }));
     expect(onChange).toHaveBeenCalledWith({ ...EMPTY_RECORD_LIST_FILTER, env: "m2a" });
+  });
+
+  it("タグは複数選べる。選んだ順に渡し、もう一度押すとそのタグだけ外れる", async () => {
+    const onChange = renderBar();
+    const dialog = await openSheet();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "準優勝" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "優勝" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "ボムあり" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "準優勝" }));
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "この条件で表示" }));
+    expect(onChange).toHaveBeenCalledWith({
+      ...EMPTY_RECORD_LIST_FILTER,
+      tag: "01KTAG00000000000000000001,01KTAG00000000000000000003",
+    });
+  });
+
+  it("複数のタグは1つずつチップにし、× でそのタグだけ外す", () => {
+    const onChange = renderBar({
+      ...EMPTY_RECORD_LIST_FILTER,
+      tag: "01KTAG00000000000000000001,01KTAG00000000000000000002",
+    });
+
+    expect(screen.getByRole("button", { name: "絞り込み(2件の条件)" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "優勝の条件を外す" }));
+    expect(onChange).toHaveBeenLastCalledWith({ ...EMPTY_RECORD_LIST_FILTER, tag: "01KTAG00000000000000000002" });
   });
 
   it("キーワードの語が多すぎるときは表示させない", async () => {

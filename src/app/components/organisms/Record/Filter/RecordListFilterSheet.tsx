@@ -8,6 +8,7 @@ import { LuSearch } from "react-icons/lu";
 
 import { Modal } from "@app/components/atoms/AppModal";
 import { useModalDragToClose } from "@app/hooks/useModalDragToClose";
+import { scrollEdgeFadeStyle, useScrollEdges } from "@app/hooks/useScrollEdges";
 
 import { useRecordListFilterOptions } from "@app/components/organisms/Record/Filter/useRecordListFilterOptions";
 
@@ -18,8 +19,11 @@ import {
   OFFICIAL_EVENT_TYPE_OPTIONS,
   RECORD_LIST_KEYWORD_MAX_LENGTH,
   RECORD_LIST_KEYWORD_MAX_WORDS,
+  RECORD_LIST_TAG_MAX_COUNT,
   RecordListFilter,
   isValidRecordListKeyword,
+  joinRecordListTagIds,
+  recordListTagIds,
   recordListEnvironmentFallbackLabel,
   recordListMonthLabel,
   splitRecordListKeywords,
@@ -72,19 +76,22 @@ function NativeSelect({
   name,
   value,
   onChange,
+  isDisabled = false,
   children,
 }: {
   name: string;
   value: string;
   onChange: (value: string) => void;
+  isDisabled?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className="relative">
+    <div className={`relative ${isDisabled ? "opacity-50" : ""}`}>
       <select
         name={name}
         aria-label={name}
         value={value}
+        disabled={isDisabled}
         onChange={(e) => onChange(e.target.value)}
         className="w-full appearance-none rounded-xl border border-default-200 bg-default-100 px-4 py-2.5 pr-10 text-sm font-bold text-default-700 focus:outline-none focus:ring-2 focus:ring-primary/50"
       >
@@ -141,12 +148,26 @@ export default function RecordListFilterSheet({
 
   const attachHeader = useModalDragToClose(onClose);
 
+  // 本文はシートの高さに収まらないとスクロールする。先がある側の端をフェードさせ、
+  // 下に続きがあるときはボタンの上に影を付けて、まだ項目があることを見せる
+  const [bodyRef, bodyEdges] = useScrollEdges<HTMLDivElement>("y");
+
   const { monthOptions, environmentOptions, deckOptions, isDecksLoading, tagOptions } =
     useRecordListFilterOptions({ userId, enabled: isOpen });
 
   const periodMode: PeriodMode = draft.month ? "month" : draft.env ? "env" : "none";
   const keywordValid = isValidRecordListKeyword(keyword.trim());
   const typeDisabled = tab === "tonamel" || tab === "unofficial";
+  const draftTagIds = recordListTagIds(draft);
+  const tagLimitReached = draftTagIds.length >= RECORD_LIST_TAG_MAX_COUNT;
+
+  // タグは押すたびに足す・外す(選んだ順に並べる)
+  const toggleTag = (tagId: string) => {
+    const next = draftTagIds.includes(tagId)
+      ? draftTagIds.filter((id) => id !== tagId)
+      : [...draftTagIds, tagId];
+    update({ tag: joinRecordListTagIds(next) });
+  };
 
   const update = (patch: Partial<RecordListFilter>) => setDraft((prev) => ({ ...prev, ...patch }));
 
@@ -185,6 +206,12 @@ export default function RecordListFilterSheet({
       placement="bottom"
       scrollBehavior="inside"
       hideCloseButton
+      /*
+       * 高さは中身によらず固定する(画面の高さから上の余白を引いた高さ。大きな画面では 52rem まで)。
+       * 中身で決めると、期間の欄の出し入れや、タグの選択肢が後から届いたときにシートの高さが変わる。
+       * スマホでは中身がこの高さを超えるので、固定しても空白はほぼ出ない。
+       */
+      className="h-[min(calc(100%_-_8rem),52rem)]"
     >
       <ModalContent>
         {() => (
@@ -203,7 +230,7 @@ export default function RecordListFilterSheet({
               </div>
             </ModalHeader>
 
-            <ModalBody className="flex flex-col gap-5 pb-4">
+            <ModalBody ref={bodyRef} style={scrollEdgeFadeStyle("y", bodyEdges, 40)} className="flex flex-col gap-5 pb-4">
               <Section title="キーワード" note="大会名・会場・相手デッキ・対戦のメモ">
                 <Input
                   aria-label="キーワード"
@@ -242,6 +269,12 @@ export default function RecordListFilterSheet({
                     対戦環境
                   </OptionChip>
                 </div>
+                {/* 「指定なし」でも欄は出したままにする(切り替えでシートの高さと下の項目の位置が変わらないように) */}
+                {periodMode === "none" && (
+                  <NativeSelect name="期間" value="" onChange={() => {}} isDisabled>
+                    <option value="">すべての期間</option>
+                  </NativeSelect>
+                )}
                 {periodMode === "month" && (
                   <NativeSelect name="年月" value={draft.month} onChange={(month) => update({ month })}>
                     {/* 起点より前の月が URL から来たときも、選択中の値として出す */}
@@ -304,23 +337,35 @@ export default function RecordListFilterSheet({
               </Section>
 
               {tagOptions.length > 0 && (
-                <Section title="タグ">
+                <Section title="タグ" note={`${RECORD_LIST_TAG_MAX_COUNT}個まで`}>
                   <div className="flex flex-wrap gap-2">
-                    {tagOptions.map((tag) => (
-                      <OptionChip
-                        key={tag.id}
-                        selected={draft.tag === tag.id}
-                        onPress={() => update({ tag: draft.tag === tag.id ? "" : tag.id })}
-                      >
-                        {tag.name}
-                      </OptionChip>
-                    ))}
+                    {tagOptions.map((tag) => {
+                      const selected = draftTagIds.includes(tag.id);
+                      return (
+                        <OptionChip
+                          key={tag.id}
+                          selected={selected}
+                          onPress={() => toggleTag(tag.id)}
+                          isDisabled={!selected && tagLimitReached}
+                        >
+                          {tag.name}
+                        </OptionChip>
+                      );
+                    })}
                   </div>
+                  {/* 選んだ数で出し入れするとシートの高さが変わるので、常に出す */}
+                  <p className="text-tiny text-default-400">
+                    複数選ぶと、順位のタグはいずれか、それ以外のタグはすべてが付いた記録に絞ります
+                  </p>
                 </Section>
               )}
             </ModalBody>
 
-            <ModalFooter className="pt-2">
+            <ModalFooter
+              className={`pt-2 transition-shadow ${
+                bodyEdges.end ? "shadow-[0_-10px_12px_-10px_rgba(0,0,0,0.18)]" : ""
+              }`}
+            >
               <Button
                 color="primary"
                 radius="full"

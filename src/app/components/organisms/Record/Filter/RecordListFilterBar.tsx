@@ -7,19 +7,23 @@ import { LuSlidersHorizontal, LuX } from "react-icons/lu";
 import RecordListFilterSheet from "@app/components/organisms/Record/Filter/RecordListFilterSheet";
 import { useRecordListFilterOptions } from "@app/components/organisms/Record/Filter/useRecordListFilterOptions";
 
+import { scrollEdgeFadeStyle, useScrollEdges } from "@app/hooks/useScrollEdges";
+
 import { RecordsTab } from "@app/utils/recordListPrefs";
 import {
   EMPTY_RECORD_LIST_FILTER,
   RecordListFilter,
   countRecordListFilter,
+  joinRecordListTagIds,
   officialEventTypeLabel,
   recordListEnvironmentFallbackLabel,
   recordListMonthLabel,
+  recordListTagIds,
 } from "@app/utils/recordListFilter";
 
 const CHIP_BASE = "flex h-8 shrink-0 items-center rounded-full text-xs font-bold";
 
-type ChipItem = { key: keyof RecordListFilter | "period"; label: string; clear: Partial<RecordListFilter> };
+type ChipItem = { key: string; label: string; clear: Partial<RecordListFilter> };
 
 type Props = {
   userId: string;
@@ -34,6 +38,9 @@ type Props = {
  */
 export default function RecordListFilterBar({ userId, filter, tab, onChange }: Props) {
   const { isOpen, onOpen, onOpenChange, onClose } = useDisclosure();
+
+  // チップが画面の幅に収まらないと横にスクロールする。先がある側の端をフェードさせる
+  const [rowRef, rowEdges] = useScrollEdges<HTMLDivElement>("x");
 
   // チップに名前を出すため、URL から来た条件の項目だけ選択肢を取る(シートを開く前でも)
   const { environmentOptions, deckOptions, tagOptions } = useRecordListFilterOptions({
@@ -64,9 +71,15 @@ export default function RecordListFilterBar({ userId, filter, tab, onChange }: P
   if (filter.type) {
     chips.push({ key: "type", label: officialEventTypeLabel(filter.type), clear: { type: "" } });
   }
-  if (filter.tag) {
-    const tag = tagOptions.find((option) => option.id === filter.tag);
-    chips.push({ key: "tag", label: tag?.name ?? "タグ", clear: { tag: "" } });
+  // タグは1つずつチップにする(× でそのタグだけ外す)
+  const tagIds = recordListTagIds(filter);
+  for (const tagId of tagIds) {
+    const tag = tagOptions.find((option) => option.id === tagId);
+    chips.push({
+      key: `tag:${tagId}`,
+      label: tag?.name ?? "タグ",
+      clear: { tag: joinRecordListTagIds(tagIds.filter((id) => id !== tagId)) },
+    });
   }
   if (filter.q) {
     chips.push({ key: "q", label: `「${filter.q}」`, clear: { q: "" } });
@@ -74,7 +87,11 @@ export default function RecordListFilterBar({ userId, filter, tab, onChange }: P
 
   return (
     <>
-      <div className="flex items-center gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div
+        ref={rowRef}
+        style={scrollEdgeFadeStyle("x", rowEdges, 28)}
+        className="flex items-center gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
         <button
           type="button"
           onClick={onOpen}

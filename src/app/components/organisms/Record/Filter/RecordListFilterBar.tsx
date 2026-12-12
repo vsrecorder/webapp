@@ -7,7 +7,14 @@ import { LuSlidersHorizontal, LuX } from "react-icons/lu";
 import RecordListFilterSheet from "@app/components/organisms/Record/Filter/RecordListFilterSheet";
 import { useRecordListFilterOptions } from "@app/components/organisms/Record/Filter/useRecordListFilterOptions";
 
+import { useFixedBarAlignment } from "@app/hooks/useFixedBarAlignment";
 import { scrollEdgeFadeStyle, useScrollEdges } from "@app/hooks/useScrollEdges";
+import {
+  RECORD_LIST_FILTER_BAR_BLEED,
+  RECORD_LIST_FILTER_BAR_BOX,
+  RECORD_LIST_FILTER_BAR_ROW,
+  RECORD_LIST_FILTER_BAR_SLOT,
+} from "@app/components/organisms/Record/Filter/recordListFilterBarLayout";
 
 import { RecordsTab } from "@app/utils/recordListPrefs";
 import {
@@ -35,9 +42,14 @@ type Props = {
 /*
  * 記録一覧の絞り込みのバー。左に「絞り込み」(シートを開く)、右に効いている条件のチップ。
  * チップの × でその条件だけ外せる。条件が2つ以上なら末尾に「すべて解除」を出す。
+ *
+ * タブの直下に貼り付き、一覧をスクロールしても見え続ける(寸法は recordListFilterBarLayout)。
  */
 export default function RecordListFilterBar({ userId, filter, tab, onChange }: Props) {
   const { isOpen, onOpen, onOpenChange, onClose } = useDisclosure();
+
+  // position:fixed で貼り付ける。横位置・横幅と、抜けたぶんの高さは流れの中の空き枠で合わせる
+  const { slotRef, barRef, slotHeight } = useFixedBarAlignment();
 
   // チップが画面の幅に収まらないと横にスクロールする。先がある側の端をフェードさせる
   const [rowRef, rowEdges] = useScrollEdges<HTMLDivElement>("x");
@@ -87,54 +99,66 @@ export default function RecordListFilterBar({ userId, filter, tab, onChange }: P
 
   return (
     <>
-      <div
-        ref={rowRef}
-        style={scrollEdgeFadeStyle("x", rowEdges, 28)}
-        className="flex items-center gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        <button
-          type="button"
-          onClick={onOpen}
-          aria-label={count > 0 ? `絞り込み(${count}件の条件)` : "絞り込み"}
-          className={`${CHIP_BASE} gap-1.5 px-3 active:opacity-70 ${
-            count > 0 ? "bg-primary text-white" : "bg-default-100 text-default-600"
-          }`}
-        >
-          <LuSlidersHorizontal className="text-sm" />
-          絞り込み
-          {count > 0 && (
-            <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-1 text-[10px] text-primary">
-              {count}
-            </span>
-          )}
-        </button>
-
-        {chips.map((chip) => (
-          <span
-            key={chip.key}
-            className={`${CHIP_BASE} max-w-[14rem] gap-1 bg-primary/10 pl-3 pr-1 text-primary`}
+      <div className={RECORD_LIST_FILTER_BAR_BLEED}>
+        {/* 流れの中に残す空き枠。fixed で抜けたバーの高さを埋める(既定の高さは 0。
+            バーが fixed になるまではバー自身が流れの中で場所を取るため) */}
+        <div
+          ref={slotRef}
+          aria-hidden
+          className={RECORD_LIST_FILTER_BAR_SLOT}
+          style={{ height: slotHeight }}
+        />
+        <div ref={barRef} className={RECORD_LIST_FILTER_BAR_BOX}>
+          <div
+            ref={rowRef}
+            style={scrollEdgeFadeStyle("x", rowEdges, 28)}
+            className={`${RECORD_LIST_FILTER_BAR_ROW} overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}
           >
-            <span className="truncate">{chip.label}</span>
             <button
               type="button"
-              aria-label={`${chip.label}の条件を外す`}
-              onClick={() => onChange({ ...filter, ...chip.clear })}
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full active:bg-primary/20"
+              onClick={onOpen}
+              aria-label={count > 0 ? `絞り込み(${count}件の条件)` : "絞り込み"}
+              className={`${CHIP_BASE} gap-1.5 px-3 active:opacity-70 ${
+                count > 0 ? "bg-primary text-white" : "bg-default-100 text-default-600"
+              }`}
             >
-              <LuX className="text-sm" />
+              <LuSlidersHorizontal className="text-sm" />
+              絞り込み
+              {count > 0 && (
+                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-1 text-[10px] text-primary">
+                  {count}
+                </span>
+              )}
             </button>
-          </span>
-        ))}
 
-        {chips.length >= 2 && (
-          <button
-            type="button"
-            onClick={() => onChange(EMPTY_RECORD_LIST_FILTER)}
-            className={`${CHIP_BASE} px-3 text-default-500 underline underline-offset-2 active:opacity-70`}
-          >
-            すべて解除
-          </button>
-        )}
+            {chips.map((chip) => (
+              <span
+                key={chip.key}
+                className={`${CHIP_BASE} max-w-[14rem] gap-1 bg-primary/10 pl-3 pr-1 text-primary`}
+              >
+                <span className="truncate">{chip.label}</span>
+                <button
+                  type="button"
+                  aria-label={`${chip.label}の条件を外す`}
+                  onClick={() => onChange({ ...filter, ...chip.clear })}
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full active:bg-primary/20"
+                >
+                  <LuX className="text-sm" />
+                </button>
+              </span>
+            ))}
+
+            {chips.length >= 2 && (
+              <button
+                type="button"
+                onClick={() => onChange(EMPTY_RECORD_LIST_FILTER)}
+                className={`${CHIP_BASE} px-3 text-default-500 underline underline-offset-2 active:opacity-70`}
+              >
+                すべて解除
+              </button>
+            )}
+          </div>
+        </div>
       </div>
 
       <RecordListFilterSheet

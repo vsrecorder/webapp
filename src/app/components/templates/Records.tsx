@@ -12,11 +12,15 @@ import CreateRecordFloating from "@app/components/atoms/Floating/CreateRecordFlo
 
 import Records from "@app/components/organisms/Record/Records";
 import RecordListFilterBar from "@app/components/organisms/Record/Filter/RecordListFilterBar";
+import {
+  RECORD_LIST_FILTER_BAR_COLUMN,
+  RECORDS_TAB_BAR_POSITION,
+} from "@app/components/organisms/Record/Filter/recordListFilterBarLayout";
 
 import { RecordGetResponseType } from "@app/types/record";
 import { RECORDS_TABS, RecordsTab } from "@app/utils/recordListPrefs";
 import { writeRecordsSelectedTab } from "@app/utils/recordsSelectedTab";
-import { HEADER_BAR } from "@app/utils/headerBar";
+import { TOP_CHROME } from "@app/utils/headerBar";
 import {
   EMPTY_RECORD_LIST_FILTER,
   RECORD_LIST_FILTER_KEYS,
@@ -227,7 +231,7 @@ export default function TemplateRecords({
           size="md"
           selectedKey={selectedKey}
           onSelectionChange={handleSelectionChange}
-          className={`${HEADER_BAR} pl-1 pr-1`}
+          className={`fixed z-50 ${TOP_CHROME} ${RECORDS_TAB_BAR_POSITION} pl-1 pr-1`}
           classNames={{
             cursor: "",
             tab: "h-8",
@@ -243,7 +247,7 @@ export default function TemplateRecords({
 
       {/* 記録が1件も無い人には出さない(絞り込む対象が無い)。条件付きで開いたときは出す */}
       {(allEmpty !== true || filterKey !== "") && (
-        <div className="w-full pt-2 lg:max-w-4xl lg:mx-auto">
+        <div className={RECORD_LIST_FILTER_BAR_COLUMN}>
           <RecordListFilterBar userId={userId} filter={filter} tab={selectedKey} onChange={applyFilter} />
         </div>
       )}

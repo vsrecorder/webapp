@@ -33,6 +33,7 @@ describe("parseRecordListFilter", () => {
       season: "",
       mark: "",
       reg: "",
+      decks: "",
       deck: DECK,
       tag: TAG,
       type: "1",
@@ -148,6 +149,24 @@ describe("条件の書き出しと数え方", () => {
   });
 });
 
+describe("使用デッキの状態", () => {
+  it("利用中・アーカイブ済みだけを読み、デッキと一緒でも1つの条件に数える", () => {
+    expect(fromParams("decks=archived").decks).toBe("archived");
+    expect(fromParams("decks=all").decks).toBe("");
+    expect(countRecordListFilter({ ...EMPTY_RECORD_LIST_FILTER, decks: "inuse" })).toBe(1);
+    expect(countRecordListFilter({ ...EMPTY_RECORD_LIST_FILTER, decks: "inuse", deck: DECK })).toBe(1);
+  });
+
+  it("デッキを選んでいなければ deck_status で、選んでいればデッキだけで絞る", () => {
+    expect(toUpstreamRecordFilterQuery({ ...EMPTY_RECORD_LIST_FILTER, decks: "archived" })).toMatchObject({
+      deck_status: "archived",
+    });
+    expect(toUpstreamRecordFilterQuery({ ...EMPTY_RECORD_LIST_FILTER, decks: "archived", deck: DECK })).toMatchObject({
+      deck_status: "",
+    });
+  });
+});
+
 describe("toUpstreamRecordFilterQuery", () => {
   it("年月はその月の初日〜末日にする(うるう年の2月も)", () => {
     expect(toUpstreamRecordFilterQuery({ ...EMPTY_RECORD_LIST_FILTER, month: "2028-02" })).toMatchObject({
@@ -205,6 +224,7 @@ describe("toUpstreamRecordFilterQuery", () => {
       season: "",
       standard_regulation_id: "",
       regulation_id: "",
+      deck_status: "",
       keyword: "幕張",
       tag_id: TAG,
       official_type_id: "2",

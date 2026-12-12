@@ -45,9 +45,20 @@ vi.mock("@app/components/organisms/Record/Filter/useRecordListFilterOptions", ()
     ],
     currentMark: "HIJ",
     deckOptions: [
-      { id: "01KDECK0000000000000000002", name: "サーナイトex" },
-      { id: "01KDECK0000000000000000001", name: "ドラパルトex" },
+      { id: "01KDECK0000000000000000003", name: "タケルライコex", archived: false, sprites: [] },
+      {
+        id: "01KDECK0000000000000000002",
+        name: "サーナイトex",
+        archived: false,
+        sprites: [{ id: "0282", position: 1 }],
+      },
+      { id: "01KDECK0000000000000000001", name: "ドラパルトex", archived: true, sprites: [] },
     ],
+    deckNames: new Map([
+      ["01KDECK0000000000000000003", "タケルライコex"],
+      ["01KDECK0000000000000000002", "サーナイトex"],
+      ["01KDECK0000000000000000001", "ドラパルトex"],
+    ]),
     isDecksLoading: false,
     tagOptions: [
       { id: "01KTAG00000000000000000001", name: "優勝" },
@@ -70,6 +81,17 @@ const renderBar = (filter: RecordListFilter = EMPTY_RECORD_LIST_FILTER) => {
 const openSheet = async () => {
   fireEvent.click(screen.getByRole("button", { name: /^絞り込み/ }));
   return screen.findByRole("dialog");
+};
+
+// 使用デッキの欄(押すと候補が開くボタン)
+const deckButton = (dialog: HTMLElement) => within(dialog).getByRole("button", { name: /^使用デッキ: / });
+const deckOptionNames = (dialog: HTMLElement) =>
+  within(within(dialog).getByRole("listbox"))
+    .getAllByRole("option")
+    .map((option) => option.textContent);
+const pickDeck = (dialog: HTMLElement, name: string | RegExp) => {
+  fireEvent.click(deckButton(dialog));
+  fireEvent.click(within(dialog).getByRole("option", { name }));
 };
 
 describe("RecordListFilterBar", () => {
@@ -115,9 +137,8 @@ describe("RecordListFilterBar", () => {
 
     fireEvent.click(within(dialog).getByRole("button", { name: "シティリーグ" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "優勝" }));
-    fireEvent.change(within(dialog).getByRole("combobox", { name: "使用デッキ" }), {
-      target: { value: "01KDECK0000000000000000002" },
-    });
+    fireEvent.click(within(dialog).getByRole("radio", { name: "利用中" }));
+    pickDeck(dialog, /サーナイトex/);
     fireEvent.change(within(dialog).getByRole("textbox", { name: "キーワード" }), {
       target: { value: "  サーナイト　 幕張 " },
     });
@@ -128,6 +149,7 @@ describe("RecordListFilterBar", () => {
 
     expect(onChange).toHaveBeenCalledWith({
       ...EMPTY_RECORD_LIST_FILTER,
+      decks: "inuse",
       deck: "01KDECK0000000000000000002",
       tag: "01KTAG00000000000000000001",
       type: "2",
@@ -179,7 +201,7 @@ describe("RecordListFilterBar", () => {
     expect(none.disabled).toBe(true);
     expect(none.selectedOptions[0]?.textContent).toBe("すべての期間");
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "年月" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "月別" }));
     const month = within(dialog).getByRole("combobox", { name: "年月" }) as HTMLSelectElement;
     expect(month.value).toBe(currentYearMonth());
 
@@ -197,7 +219,7 @@ describe("RecordListFilterBar", () => {
     const onChange = renderBar({ ...EMPTY_RECORD_LIST_FILTER, env: "m3" });
     const dialog = await openSheet();
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "年" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "年別" }));
     const year = within(dialog).getByRole("combobox", { name: "年" }) as HTMLSelectElement;
     expect(year.value).toBe(currentYearMonth().slice(0, 4));
     fireEvent.change(year, { target: { value: "2025" } });
@@ -257,6 +279,120 @@ describe("RecordListFilterBar", () => {
     expect(screen.getByRole("button", { name: "絞り込み(2件の条件)" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "エクストラの条件を外す" }));
     expect(onChange2).toHaveBeenLastCalledWith({ ...EMPTY_RECORD_LIST_FILTER, q: "幕張" });
+  });
+
+  it("使用デッキは利用中のタブから始め、候補の先頭は指定なし。タブで候補を分ける", async () => {
+    const onChange = renderBar();
+    const dialog = await openSheet();
+
+    expect(within(dialog).getByRole("radio", { name: "利用中" }).getAttribute("aria-checked")).toBe("true");
+    expect(deckButton(dialog).textContent).toContain("指定なし");
+    // 候補は押すまで出さない
+    expect(within(dialog).queryByRole("listbox")).toBeNull();
+    fireEvent.click(deckButton(dialog));
+    expect(deckButton(dialog).getAttribute("aria-expanded")).toBe("true");
+    expect(deckOptionNames(dialog)).toEqual(["指定なし", "利用中のすべてのデッキ", "タケルライコex", "サーナイトex"]);
+    expect(within(dialog).getByRole("option", { name: "指定なし" }).getAttribute("aria-selected")).toBe("true");
+
+    // 指定なしのままタブを切り替えても、指定なしのまま
+    fireEvent.click(within(dialog).getByRole("radio", { name: "アーカイブ済み" }));
+    expect(deckOptionNames(dialog)).toEqual(["指定なし", "アーカイブ済みのすべてのデッキ", "ドラパルトex"]);
+    expect(deckButton(dialog).textContent).toContain("指定なし");
+
+    fireEvent.click(within(dialog).getByRole("option", { name: "アーカイブ済みのすべてのデッキ" }));
+    // 選ぶと候補を閉じる
+    expect(within(dialog).queryByRole("listbox")).toBeNull();
+    expect(deckButton(dialog).textContent).toContain("アーカイブ済みのすべてのデッキ");
+    fireEvent.click(within(dialog).getByRole("button", { name: "この条件で表示" }));
+    expect(onChange).toHaveBeenCalledWith({ ...EMPTY_RECORD_LIST_FILTER, decks: "archived" });
+  });
+
+  it("何も触らずに表示すれば、デッキで絞らない", async () => {
+    const onChange = renderBar();
+    const dialog = await openSheet();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "この条件で表示" }));
+    expect(onChange).toHaveBeenCalledWith(EMPTY_RECORD_LIST_FILTER);
+  });
+
+  it("候補にも選んだ欄にもデッキのスプライトを出す", async () => {
+    renderBar();
+    const dialog = await openSheet();
+
+    fireEvent.click(deckButton(dialog));
+    const option = within(dialog).getByRole("option", { name: /サーナイトex/ });
+    // 2枠(無い枠は unknown で埋める)
+    expect(option.querySelectorAll("img").length).toBe(2);
+    // 指定なし・すべてのデッキの行にはスプライトを出さない
+    expect(within(dialog).getByRole("option", { name: "指定なし" }).querySelectorAll("img").length).toBe(0);
+
+    expect(deckButton(dialog).querySelectorAll("img").length).toBe(0);
+    fireEvent.click(option);
+    expect(deckButton(dialog).textContent).toContain("サーナイトex");
+    expect(deckButton(dialog).querySelectorAll("img").length).toBe(2);
+  });
+
+  it("デッキを選ぶとその側も持つ。タブを切り替えると切り替えた先のすべてになる", async () => {
+    const onChange = renderBar();
+    const dialog = await openSheet();
+
+    pickDeck(dialog, /サーナイトex/);
+    fireEvent.click(within(dialog).getByRole("radio", { name: "アーカイブ済み" }));
+    expect(deckButton(dialog).textContent).toContain("アーカイブ済みのすべてのデッキ");
+    expect(deckButton(dialog).querySelectorAll("img").length).toBe(0);
+
+    fireEvent.click(within(dialog).getByRole("radio", { name: "利用中" }));
+    pickDeck(dialog, /タケルライコex/);
+    fireEvent.click(within(dialog).getByRole("button", { name: "この条件で表示" }));
+    expect(onChange).toHaveBeenCalledWith({ ...EMPTY_RECORD_LIST_FILTER, decks: "inuse", deck: "01KDECK0000000000000000003" });
+  });
+
+  it("アーカイブ済みのデッキで絞っているときは、開くとアーカイブ済みの側を出す(側を持たない URL でも)", async () => {
+    renderBar({ ...EMPTY_RECORD_LIST_FILTER, deck: "01KDECK0000000000000000001" });
+    const dialog = await openSheet();
+
+    expect(within(dialog).getByRole("radio", { name: "アーカイブ済み" }).getAttribute("aria-checked")).toBe("true");
+    expect(deckButton(dialog).textContent).toContain("ドラパルトex");
+    fireEvent.click(deckButton(dialog));
+    expect(within(dialog).getByRole("option", { name: /ドラパルトex/ }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("URL の側と食い違っていても、選んでいるデッキのいまの側を出す(絞ったあとでアーカイブしたデッキ)", async () => {
+    renderBar({ ...EMPTY_RECORD_LIST_FILTER, decks: "inuse", deck: "01KDECK0000000000000000001" });
+    const dialog = await openSheet();
+
+    expect(within(dialog).getByRole("radio", { name: "アーカイブ済み" }).getAttribute("aria-checked")).toBe("true");
+    expect(deckButton(dialog).textContent).toContain("ドラパルトex");
+  });
+
+  it("候補を開いたとき一覧を見える位置へ動かすのは1回だけ(再描画のたびに動かすと本文を送れない)", async () => {
+    const scrollIntoView = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoView;
+    try {
+      renderBar();
+      const dialog = await openSheet();
+
+      fireEvent.click(deckButton(dialog));
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      // タブの切り替え・種別の選択で再描画しても、動かし直さない
+      fireEvent.click(within(dialog).getByRole("radio", { name: "アーカイブ済み" }));
+      fireEvent.click(within(dialog).getByRole("button", { name: "シティリーグ" }));
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  it("使用デッキのチップ: デッキはその名前、側だけなら「利用中のデッキ」。× で両方外す", () => {
+    const onChange = renderBar({ ...EMPTY_RECORD_LIST_FILTER, decks: "archived", deck: "01KDECK0000000000000000001" });
+    fireEvent.click(screen.getByRole("button", { name: "ドラパルトexの条件を外す" }));
+    expect(onChange).toHaveBeenLastCalledWith(EMPTY_RECORD_LIST_FILTER);
+    cleanup();
+
+    const onChange2 = renderBar({ ...EMPTY_RECORD_LIST_FILTER, decks: "inuse" });
+    fireEvent.click(screen.getByRole("button", { name: "利用中のデッキの条件を外す" }));
+    expect(onChange2).toHaveBeenLastCalledWith(EMPTY_RECORD_LIST_FILTER);
   });
 
   it("タグは複数選べる。選んだ順に渡し、もう一度押すとそのタグだけ外れる", async () => {

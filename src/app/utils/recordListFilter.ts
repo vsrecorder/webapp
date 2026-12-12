@@ -21,6 +21,9 @@ export type RecordListFilter = {
   mark: string;
   // 記録のレギュレーション(regulations.id。スタンダード・エクストラ・殿堂・その他)。空文字なら絞らない
   reg: string;
+  // 使用デッキの状態("inuse" 利用中 / "archived" アーカイブ済み)。deck が空なら、その側のすべてのデッキで絞る。
+  // deck を選んでいるときも、そのデッキの側を入れておく(シートを開いたときに出す側を決める)
+  decks: string;
   // 使用デッキの ID
   deck: string;
   // 記録に付いているタグの ID。複数はカンマ区切り(選んだ順。recordListTagIds で配列にする)。
@@ -39,6 +42,7 @@ export const EMPTY_RECORD_LIST_FILTER: RecordListFilter = {
   season: "",
   mark: "",
   reg: "",
+  decks: "",
   deck: "",
   tag: "",
   type: "",
@@ -46,12 +50,16 @@ export const EMPTY_RECORD_LIST_FILTER: RecordListFilter = {
 };
 
 // URL・BFF のキー。並びは URL に書き出す順
-export const RECORD_LIST_FILTER_KEYS = ["month", "year", "env", "season", "mark", "reg", "deck", "tag", "type", "q"] as const;
+export const RECORD_LIST_FILTER_KEYS = ["month", "year", "env", "season", "mark", "reg", "decks", "deck", "tag", "type", "q"] as const;
 
 // 上流と同じ上限(core の entity.RecordListKeywordMaxLength・RecordListKeywordMaxWords)。
 // 超えると上流が 400 を返すので、入力欄でも同じ上限で止める
 export const RECORD_LIST_KEYWORD_MAX_LENGTH = 100;
 export const RECORD_LIST_KEYWORD_MAX_WORDS = 5;
+// 使用デッキの状態。値は上流の deck_status と同じ
+export const RECORD_LIST_DECK_STATUSES = ["inuse", "archived"] as const;
+export type RecordListDeckStatus = (typeof RECORD_LIST_DECK_STATUSES)[number];
+
 // 上流と同じ上限(core の entity.RecordListTagMaxCount)
 export const RECORD_LIST_TAG_MAX_COUNT = 10;
 
@@ -134,6 +142,7 @@ export function parseRecordListFilter(get: (key: string) => string | null | unde
   const season = read("season");
   const mark = read("mark");
   const reg = read("reg");
+  const decks = read("decks");
   const deck = read("deck");
   const tag = read("tag");
   const type = read("type");
@@ -155,6 +164,7 @@ export function parseRecordListFilter(get: (key: string) => string | null | unde
     season: validSeason,
     mark: validMark,
     reg: RECORD_LIST_REGULATION_OPTIONS.some((option) => option.value === reg) ? reg : "",
+    decks: (RECORD_LIST_DECK_STATUSES as readonly string[]).includes(decks) ? decks : "",
     deck: ULID_PATTERN.test(deck) ? deck : "",
     // 形の合わない ID と重複は捨て、上限を超えたぶんは落とす(全体は捨てない)
     tag: joinRecordListTagIds(
@@ -197,7 +207,7 @@ export function isRecordListFilterEmpty(filter: RecordListFilter): boolean {
 // (バーのチップの数と同じ)
 export function countRecordListFilter(filter: RecordListFilter): number {
   return (
-    [filter.month || filter.year || filter.env || filter.season || filter.mark, filter.reg, filter.deck, filter.type, filter.q].filter(Boolean).length +
+    [filter.month || filter.year || filter.env || filter.season || filter.mark, filter.reg, filter.deck || filter.decks, filter.type, filter.q].filter(Boolean).length +
     recordListTagIds(filter).length
   );
 }
@@ -233,6 +243,8 @@ export function toUpstreamRecordFilterQuery(filter: RecordListFilter): Record<st
     season: byDate || filter.env ? "" : filter.season,
     standard_regulation_id: byDate || filter.env || filter.season ? "" : filter.mark,
     regulation_id: filter.reg,
+    // デッキを選んでいれば deck_id だけで絞る(デッキの状態が後から変わっても当たるように)
+    deck_status: filter.deck ? "" : filter.decks,
     keyword: filter.q,
     tag_id: filter.tag,
     official_type_id: filter.type,
@@ -253,6 +265,13 @@ export function recordListSeasonLabel(season: string): string {
 // 選択肢に無い(一覧を取れていない)レギュレーションマークの表示
 export function recordListMarkFallbackLabel(mark: string): string {
   return `レギュレーションマーク(${mark})`;
+}
+
+// 使用デッキの状態の表示。チップと「すべてのデッキ」の選択肢に使う
+export function recordListDeckStatusLabel(decks: string): string {
+  if (decks === "inuse") return "利用中のデッキ";
+  if (decks === "archived") return "アーカイブ済みのデッキ";
+  return "";
 }
 
 export function recordListRegulationLabel(reg: string): string {

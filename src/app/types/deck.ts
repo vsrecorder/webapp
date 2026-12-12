@@ -21,6 +21,15 @@ export type DeckData = {
   tags: TagType[];
 };
 
+// 本人の記録で使ったデッキ(GET /api/decks/used の1件)。記録一覧の絞り込みの使用デッキの候補。
+// archived は利用中でないこと(アーカイブ済み・削除済み)。pokemon_sprites はデッキのいまのスプライト
+export type UsedDeckType = {
+  id: string;
+  name: string;
+  archived: boolean;
+  pokemon_sprites: DeckPokemonSpriteType[];
+};
+
 export type DeckType = {
   cursor: string;
   data: DeckData;

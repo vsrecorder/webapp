@@ -54,6 +54,12 @@ export type DeckUsageAllTime = {
   failed: boolean;
   // 取り直し中(エラーは出したままボタンだけ回す)
   isRetrying: boolean;
+  /*
+   * 取得中・裏での取り直し中か。キャッシュがあるときは古い値を先に出して裏で取り直すので、
+   * このあいだの stats は古いことがある(記録を付けてから戻った直後など)。
+   * 値をその場かぎりで送る処理(計測など)は、これが false になってから行う。
+   */
+  isValidating: boolean;
   retry: () => void;
 };
 
@@ -99,6 +105,7 @@ export function useDeckUsageAllTime(
     isLoading: !!userId && data === undefined && !error,
     failed,
     isRetrying: failed && isValidating,
+    isValidating,
     retry: () => {
       void mutate();
     },

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -37,8 +37,10 @@ import { navigateAfterModalClose } from "@app/utils/modalHistory";
 import DeckKizunaPanel from "@app/components/organisms/Deck/DeckKizunaPanel";
 import BackLink from "@app/components/molecules/BackLink";
 import PinnedBar from "@app/components/molecules/PinnedBar";
-import DeckValueMeter from "@app/components/organisms/Deck/DeckValueMeter";
-import { fetchDeckEnv } from "@app/utils/deckEnv";
+import PulseBar from "@app/components/atoms/PulseBar";
+import DeckValueMeter, {
+  DeckValueMeterSkeleton,
+} from "@app/components/organisms/Deck/DeckValueMeter";
 import CopyableDeckCode from "@app/components/atoms/CopyableDeckCode";
 import DeckSprites from "@app/components/molecules/DeckSprites";
 import { resolveVersionSprites } from "@app/utils/deckSprite";
@@ -61,11 +63,13 @@ import UnarchiveDeckModal from "@app/components/organisms/Deck/Modal/UnarchiveDe
 
 import { useDeckCodes, getDeckCodeVersionNumber } from "@app/hooks/useDeckCodes";
 import { useDeckUsageAllTime } from "@app/hooks/useDeckUsageStats";
+import { useDeckEnvWinRate } from "@app/hooks/useDeckEnvWinRate";
 import { useClientValue } from "@app/hooks/useClientValue";
 import { useSeededResource } from "@app/hooks/useSeededResource";
 import { useSyncOnChange } from "@app/hooks/useSyncOnChange";
+import { useIsFreshServerRender } from "@app/utils/serverRenderFreshness";
 
-import { DeckGetByIdResponseType } from "@app/types/deck";
+import { DeckDetailInitialDataType, DeckGetByIdResponseType } from "@app/types/deck";
 import { DeckCodeType } from "@app/types/deck_code";
 import { formatJSTDate, formatJSTDateWithWeekday, isZeroDate } from "@app/utils/date";
 
@@ -132,9 +136,17 @@ type Props = {
   id: string;
   // 施策E-3「価値メーター＋暫定値の環境補完」の表示可否（サーバーから props で受け取る）。
   valueMeterEnabled?: boolean;
+  /*
+   * サーバで取った初期データ(デッキ本体・戦績・きずな・環境平均)。
+   *
+   * これがあると最初の描画から中身が出そろう。クライアントで取ると、デッキ本体 → 戦績 →
+   * 環境平均 がばらばらに届き、届くたびに対戦成績・価値メーターの高さが変わって、
+   * 下のきずな以降が何度も押し下がる。無い・取れなかったものだけクライアントが取る。
+   */
+  initial?: DeckDetailInitialDataType;
 };
 
-export default function DeckById({ id, valueMeterEnabled = false }: Props) {
+export default function DeckById({ id, valueMeterEnabled = false, initial }: Props) {
   const router = useRouter();
   const { data: session, status: sessionStatus } = useSession();
   const userId = session?.user?.id;
@@ -142,6 +154,15 @@ export default function DeckById({ id, valueMeterEnabled = false }: Props) {
   // デッキモーダルの「詳細」から遷移してきた場合、バック遷移で戻ったときだけ
   // デッキモーダルを開き直せるよう、再開フラグをこのページで預かる。
   useReopenFlagsOnBack(DECK_MODAL_REOPEN_KEYS);
+
+  /*
+   * initial がこの描画で取られたものか(戻る操作で使い回された結果なら false)。
+   *
+   * 使い回しのときは古いかもしれない(このページで編集した・記録を付けてから戻った)ので、
+   * デッキ本体は初期値に使わず取り直し、戦績ときずなは先に出して裏で取り直す
+   * (各フックの isInitialFresh)。環境平均は週が変わるまで動かないのでそのまま使う。
+   */
+  const isInitialFresh = useIsFreshServerRender(initial?.renderId);
 
   // デッキ本体。失敗時は retry(FetchError のリロード)で取り直し、
   // 編集モーダルの結果(setDeck)で差し替える
@@ -151,10 +172,14 @@ export default function DeckById({ id, valueMeterEnabled = false }: Props) {
     loading,
     error: deckError,
     retry: loadDeck,
-  } = useSeededResource(id, fetchDeckById);
+  } = useSeededResource(
+    id,
+    fetchDeckById,
+    isInitialFresh ? (initial?.deck ?? undefined) : undefined,
+  );
 
   // きずな。灯の濃さ・スプライトの揺れ方と、きずなカードの表示に使う
-  const kizuna = useKizunaDeck(userId, id);
+  const kizuna = useKizunaDeck(userId, id, initial?.kizuna, isInitialFresh);
   const kizunaLevel = kizuna?.level ?? null;
 
   // 画面上部に表示する代表デッキコード（＝最新バージョン）。
@@ -178,10 +203,11 @@ export default function DeckById({ id, valueMeterEnabled = false }: Props) {
   const {
     stats: usageStats,
     isLoading: usageFetching,
+    isValidating: usageValidating,
     failed: usageFailed,
     isRetrying: usageRetrying,
     retry: retryUsage,
-  } = useDeckUsageAllTime(userId);
+  } = useDeckUsageAllTime(userId, initial?.usage, isInitialFresh);
   const usageStat = deck ? (usageStats.get(deck.id) ?? null) : null;
   // セッションの確認中は取得も始まっていないので、取得中に含める
   const usageLoading = sessionStatus === "loading" || usageFetching;
@@ -190,12 +216,14 @@ export default function DeckById({ id, valueMeterEnabled = false }: Props) {
 
   // 施策E-3: 同デッキの先週の環境平均勝率（0〜1）。価値メーターの「借りて→返す」で
   // 個人勝率の錨として併記する。環境データが引けない・圏外なら null のまま。
-  // どのデッキについての結果かを一緒に持ち、「まだ引いていない」と「引けなかった(null)」を分ける。
-  const [deckEnv, setDeckEnv] = useState<{ deckId: string; winRate: number | null } | null>(
-    null,
+  // ふつうはサーバで突き合わせ済みの値(initial.env)をそのまま使い、スプライトを編集した
+  // ときなど使えない場合だけクライアントが取る(useDeckEnvWinRate)。
+  // 価値メーターが有効なときだけ引く。
+  const { winRate: deckEnvWinRate, ready: deckEnvReady } = useDeckEnvWinRate(
+    valueMeterEnabled,
+    deck ? deck.pokemon_sprites.map((s) => s.id) : null,
+    initial?.env,
   );
-  const deckEnvReady = !!deck && deckEnv?.deckId === deck.id;
-  const deckEnvWinRate = deckEnvReady ? (deckEnv?.winRate ?? null) : null;
 
   const [recordTab, setRecordTab] = useState<RecordTabKey>("all");
 
@@ -241,26 +269,6 @@ export default function DeckById({ id, valueMeterEnabled = false }: Props) {
   // このデッキの全バージョン（デッキコード）。バージョン履歴と件数の表示に使う。
   const { deckcodes } = useDeckCodes(deck?.id, deckcode?.id);
   const versionCount = deckcodes?.length ?? null;
-
-  // 施策E-3: 自分のデッキのスプライトから、先週の環境での立ち位置（環境平均勝率）を引く。
-  // 価値メーターが有効なときだけ取得する。圏外・データ無しは null のまま（環境併記を出さない）。
-  useEffect(() => {
-    if (!valueMeterEnabled || !deck) return;
-    let cancelled = false;
-    const deckId = deck.id;
-
-    fetchDeckEnv(deck.pokemon_sprites.map((s) => s.id))
-      // 引けなくても価値メーターは出す(環境併記が無いだけ)。待ちのまま止めない
-      .catch(() => null)
-      .then((env) => {
-        if (cancelled) return;
-        setDeckEnv({ deckId, winRate: env?.position?.row.win_rate ?? null });
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [valueMeterEnabled, deck]);
 
   // 削除・アーカイブ操作の完了後はデッキ一覧へ戻す（このデッキはもう表示できないため）。
   // モーダルを閉じるときの履歴の巻き戻しを待ってから遷移する。待たずに遷移すると
@@ -506,13 +514,35 @@ export default function DeckById({ id, valueMeterEnabled = false }: Props) {
         </CardHeader>
         <CardBody className="px-3 pt-1 pb-3 flex flex-col gap-3">
           {usageLoading ? (
-            // 取得が終わるまでは勝率リング＋戦績の形だけを出す
-            <div className="flex items-center gap-4" aria-busy="true">
+            // 取得が終わるまでは、戦績があるときの形(勝率リング＋戦績＋先攻/後攻)を出す。
+            // 低い形にしておくと、届いたときにカードが伸びて下のきずな以降が押し下がる
+            // (詳細ページを開くのは記録のあるデッキが多いので、そちらの大きさに合わせる)
+            <div className="flex flex-col gap-3" aria-busy="true">
               <span className="sr-only">対戦成績を読み込み中</span>
-              <div className="h-20 w-20 shrink-0 animate-pulse rounded-full bg-default-200" />
-              <div className="flex flex-col gap-2">
-                <div className="h-6 w-16 animate-pulse rounded-full bg-default-200" />
-                <div className="h-3 w-20 animate-pulse rounded-full bg-default-100" />
+              <div className="flex items-center gap-4">
+                <div className="h-20 w-20 shrink-0 animate-pulse rounded-full bg-default-200" />
+                <div className="flex flex-col gap-2">
+                  <div className="h-6 w-16 animate-pulse rounded-full bg-default-200" />
+                  <div className="h-3 w-20 animate-pulse rounded-full bg-default-100" />
+                </div>
+              </div>
+              {/* 先攻/後攻の枠。実物と同じ文字の箱に棒を置き、行の高さを実物に合わせる */}
+              <div aria-hidden className="grid grid-cols-2 gap-2">
+                {[0, 1].map((i) => (
+                  <div key={i} className="rounded-lg bg-default-100 px-2.5 py-2">
+                    <div className="mb-1 text-tiny font-bold">
+                      <PulseBar className="h-2.5 w-8" />
+                    </div>
+                    <div className="grid grid-cols-1 gap-y-0.5 text-[0.6875rem]">
+                      <span>
+                        <PulseBar className="h-2 w-full" />
+                      </span>
+                      <span>
+                        <PulseBar className="h-2 w-full" />
+                      </span>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           ) : usageFailed ? (
@@ -718,17 +748,26 @@ export default function DeckById({ id, valueMeterEnabled = false }: Props) {
       {/* 施策E-3「価値メーター＋暫定値の環境補完」。勝率パネルの直下・きずなの直前に置き、
         「あと◯件で勝率が"参考になる"精度に解錠」＋件数が少ないうちの環境平均併記で、
         後払いの報酬を"見える距離"に変える。件数十分・環境データ無しなら自身で非表示にする。 */}
-      {/* 対戦成績と環境平均の両方が出そろってから出す。取得前に出すと、件数 0 として
-          「あと10戦」と一瞬出るうえ、表示時に1回だけ送る計測(value_meter_impression)が
-          実際の対戦数・環境データの有無と無関係に「0戦・環境なし」で送られてしまう。
+      {/* 戦績が届くまでは場所取りの枠を置き、届いたら出す。件数 0 として出すと
+          「あと10戦」と一瞬出てしまう。環境平均は戦績より遅れて届くので、待たずに出して
+          その欄だけを読み込み中にする(待ってから出すと、後から割り込んで下を押し下げる)。
+          表示時に1回だけ送る計測(value_meter_impression)は、環境平均が届き、戦績の
+          取り直しも済んでから送る(手元に残っていた古い対戦数で送らないため)。
           対戦成績が取れなかったときは出さない(0戦として案内することになるため) */}
-      {valueMeterEnabled && usageReady && deckEnvReady && (
-        <DeckValueMeter
-          count={usageStat?.count ?? 0}
-          winRate={winRate}
-          envWinRate={deckEnvWinRate}
-        />
-      )}
+      {valueMeterEnabled &&
+        !usageFailed &&
+        (usageLoading ? (
+          <DeckValueMeterSkeleton />
+        ) : (
+          <DeckValueMeter
+            count={usageStat?.count ?? 0}
+            winRate={winRate}
+            envWinRate={deckEnvWinRate}
+            envLoading={!deckEnvReady}
+            // 古い戦績を先に出して裏で取り直しているあいだは、計測を送らせない
+            impressionReady={!usageValidating}
+          />
+        ))}
 
       {/* きずな：対戦成績（勝率）のすぐ下に置き、
         「強かったか」と「どう歩んできたか」を対等に並べる */}

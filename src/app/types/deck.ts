@@ -62,6 +62,25 @@ export type DecksInitialDataType = {
   usage: DeckUsageStatType | null;
 };
 
+// デッキ詳細(/decks/[id])の初期表示のためにサーバで取っておくデータ。
+// 取れなかったものは null(クライアントが取り直す)
+export type DeckDetailInitialDataType = {
+  // このサーバ描画を識別する値(DecksInitialDataType の renderId と同じ使い方)
+  renderId: string;
+  deck: DeckGetByIdResponseType | null;
+  // 全デッキのきずなLv.(このデッキ分だけ抜き出して使う)
+  kizuna: KizunaType | null;
+  // 全期間の戦績(同上)
+  usage: DeckUsageStatType | null;
+  /*
+   * 先週の環境での同デッキの平均勝率(0〜1。圏外・スプライト未設定なら winRate が null)。
+   * week と spriteKey は、この値がどの週・どのスプライトの組に対するものか。
+   * クライアントは、今の週・今のスプライトと一致するあいだだけこの値を使う
+   * (スプライトを編集したら取り直す)。価値メーターが無効・取得失敗なら null
+   */
+  env: { week: string; spriteKey: string; winRate: number | null } | null;
+};
+
 export type DeckCreateRequestType = {
   name: string;
   private_flg: boolean;

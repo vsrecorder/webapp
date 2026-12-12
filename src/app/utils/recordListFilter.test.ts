@@ -28,6 +28,7 @@ describe("parseRecordListFilter", () => {
   it("正しい値をそのまま読む", () => {
     expect(fromParams(`month=2026-11&deck=${DECK}&tag=${TAG}&type=1&q=サーナイト`)).toEqual({
       month: "2026-11",
+      year: "",
       env: "",
       season: "",
       mark: "",
@@ -46,6 +47,8 @@ describe("parseRecordListFilter", () => {
     expect(fromParams("mark=H・I・J")).toEqual(EMPTY_RECORD_LIST_FILTER);
     expect(fromParams("mark=ABCDEFGHIJ")).toEqual(EMPTY_RECORD_LIST_FILTER);
     expect(fromParams("reg=0")).toEqual(EMPTY_RECORD_LIST_FILTER);
+    expect(fromParams("year=26")).toEqual(EMPTY_RECORD_LIST_FILTER);
+    expect(fromParams("year=0000")).toEqual(EMPTY_RECORD_LIST_FILTER);
     expect(fromParams("reg=5")).toEqual(EMPTY_RECORD_LIST_FILTER);
     expect(fromParams("reg=HIJ")).toEqual(EMPTY_RECORD_LIST_FILTER);
   });
@@ -68,6 +71,13 @@ describe("parseRecordListFilter", () => {
   it("年月と対戦環境が両方あれば年月を採る", () => {
     expect(fromParams("month=2026-11&env=m7")).toMatchObject({ month: "2026-11", env: "" });
     expect(fromParams("env=m7")).toMatchObject({ month: "", env: "m7" });
+  });
+
+  it("年は年月の次に採り、対戦環境・シーズン・マークより先", () => {
+    expect(fromParams("year=2026")).toMatchObject({ year: "2026", month: "" });
+    expect(fromParams("month=2026-11&year=2025")).toMatchObject({ month: "2026-11", year: "" });
+    expect(fromParams("year=2025&env=m7&season=2026&mark=HIJ")).toMatchObject({ year: "2025", env: "", season: "", mark: "" });
+    expect(countRecordListFilter({ ...EMPTY_RECORD_LIST_FILTER, year: "2026", reg: "1" })).toBe(2);
   });
 
   it("期間は1つだけ。年月・対戦環境・シーズン・レギュレーションの順に先のものを採る", () => {
@@ -144,6 +154,16 @@ describe("toUpstreamRecordFilterQuery", () => {
       from_date: "2028-02-01",
       to_date: "2028-02-29",
       environment_id: "",
+    });
+  });
+
+  it("年はその年の 1/1〜12/31 にし、ほかの期間は渡さない", () => {
+    expect(toUpstreamRecordFilterQuery({ ...EMPTY_RECORD_LIST_FILTER, year: "2025", env: "m7", season: "2026", mark: "HIJ" })).toMatchObject({
+      from_date: "2025-01-01",
+      to_date: "2025-12-31",
+      environment_id: "",
+      season: "",
+      standard_regulation_id: "",
     });
   });
 

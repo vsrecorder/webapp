@@ -12,9 +12,10 @@ import { FALLBACK_REGULATIONS } from "@app/types/regulation";
 import { daysInMonth, isValidYearMonth, yearMonthLabel } from "@app/utils/yearMonth";
 
 export type RecordListFilter = {
-  // 期間。month(年月 "YYYY-MM")・env(対戦環境の ID)・season(シーズン "2026")・
+  // 期間。month(年月 "YYYY-MM")・year(年 "YYYY")・env(対戦環境の ID)・season(シーズン "2026")・
   // mark(レギュレーションマーク = スタンダードレギュレーションの ID "HIJ")のどれか1つだけ
   month: string;
+  year: string;
   env: string;
   season: string;
   mark: string;
@@ -33,6 +34,7 @@ export type RecordListFilter = {
 
 export const EMPTY_RECORD_LIST_FILTER: RecordListFilter = {
   month: "",
+  year: "",
   env: "",
   season: "",
   mark: "",
@@ -44,7 +46,7 @@ export const EMPTY_RECORD_LIST_FILTER: RecordListFilter = {
 };
 
 // URL・BFF のキー。並びは URL に書き出す順
-export const RECORD_LIST_FILTER_KEYS = ["month", "env", "season", "mark", "reg", "deck", "tag", "type", "q"] as const;
+export const RECORD_LIST_FILTER_KEYS = ["month", "year", "env", "season", "mark", "reg", "deck", "tag", "type", "q"] as const;
 
 // 上流と同じ上限(core の entity.RecordListKeywordMaxLength・RecordListKeywordMaxWords)。
 // 超えると上流が 400 を返すので、入力欄でも同じ上限で止める
@@ -76,8 +78,9 @@ export const OFFICIAL_EVENT_TYPE_OPTIONS: ReadonlyArray<{ value: string; label: 
 const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 // 対戦環境の ID(m7・m6a・sv9 など)
 const ENVIRONMENT_ID_PATTERN = /^[a-z0-9]{1,8}$/;
-// シーズン(championship_series.id から "series_" を除いた年。0 年は無い)
-const SEASON_PATTERN = /^(?!0000)[0-9]{4}$/;
+// 年(0 年は上流の PostgreSQL の DATE が扱えない)。シーズン(championship_series.id から "series_" を
+// 除いた年)も同じ形
+const YEAR_PATTERN = /^(?!0000)[0-9]{4}$/;
 // スタンダードレギュレーションの ID(HIJ・GHIJ など。上流の列は 9 文字まで)
 const MARK_ID_PATTERN = /^[A-Za-z0-9]{1,9}$/;
 
@@ -119,13 +122,14 @@ export function joinRecordListTagIds(ids: readonly string[]): string {
 
 /*
  * URL(または BFF のクエリ)から条件を読む。形の合わない値は黙って捨てる(URL は手で書き換えられるので、
- * 壊れた値でページごと失敗させない)。期間が複数あれば month・env・season・mark の順に先のものを採る。
+ * 壊れた値でページごと失敗させない)。期間が複数あれば month・year・env・season・mark の順に先のものを採る。
  */
 export function parseRecordListFilter(get: (key: string) => string | null | undefined): RecordListFilter {
   // 前後の空白は上流と同じ区切りの集合で落とす(String.prototype.trim は NEL を落とさない)
   const read = (key: string) => splitRecordListKeywords(get(key) ?? "").join(" ");
 
   const month = read("month");
+  const year = read("year");
   const env = read("env");
   const season = read("season");
   const mark = read("mark");
@@ -138,13 +142,15 @@ export function parseRecordListFilter(get: (key: string) => string | null | unde
   // 0 年は上流(PostgreSQL の DATE)が扱えず 400 になる
   const validMonth = isValidYearMonth(month) && !month.startsWith("0000") ? month : "";
 
-  const validEnv = !validMonth && ENVIRONMENT_ID_PATTERN.test(env) ? env : "";
-  const validSeason = !validMonth && !validEnv && SEASON_PATTERN.test(season) ? season : "";
+  const validYear = !validMonth && YEAR_PATTERN.test(year) ? year : "";
+  const validEnv = !validMonth && !validYear && ENVIRONMENT_ID_PATTERN.test(env) ? env : "";
+  const validSeason = !validMonth && !validYear && !validEnv && YEAR_PATTERN.test(season) ? season : "";
   const validMark =
-    !validMonth && !validEnv && !validSeason && MARK_ID_PATTERN.test(mark) ? mark : "";
+    !validMonth && !validYear && !validEnv && !validSeason && MARK_ID_PATTERN.test(mark) ? mark : "";
 
   return {
     month: validMonth,
+    year: validYear,
     env: validEnv,
     season: validSeason,
     mark: validMark,
@@ -191,7 +197,7 @@ export function isRecordListFilterEmpty(filter: RecordListFilter): boolean {
 // (バーのチップの数と同じ)
 export function countRecordListFilter(filter: RecordListFilter): number {
   return (
-    [filter.month || filter.env || filter.season || filter.mark, filter.reg, filter.deck, filter.type, filter.q].filter(Boolean).length +
+    [filter.month || filter.year || filter.env || filter.season || filter.mark, filter.reg, filter.deck, filter.type, filter.q].filter(Boolean).length +
     recordListTagIds(filter).length
   );
 }
@@ -199,7 +205,7 @@ export function countRecordListFilter(filter: RecordListFilter): number {
 /*
  * 上流(GET /api/v1beta/records)へ渡す絞り込みのクエリ。
  *
- * 年月はその月の初日〜末日にする。対戦環境は日付に直さず ID のまま渡す。上流が環境別の成績と
+ * 年月はその月の初日〜末日、年はその年の 1/1〜12/31 にする。対戦環境は日付に直さず ID のまま渡す。上流が環境別の成績と
  * 同じ範囲(いまの環境は終了日で区切らない・開催日と環境がずれる公式イベントの例外)に解決する。
  * こちらで環境の期間の暦日に直すと、レポートの数字と一覧の件数が食い違う。
  * シーズン・レギュレーションマークも ID のまま渡し、上流が統計と同じ期間に解決する。
@@ -212,14 +218,20 @@ export function toUpstreamRecordFilterQuery(filter: RecordListFilter): Record<st
   if (filter.month) {
     fromDate = `${filter.month}-01`;
     toDate = `${filter.month}-${String(daysInMonth(filter.month)).padStart(2, "0")}`;
+  } else if (filter.year) {
+    fromDate = `${filter.year}-01-01`;
+    toDate = `${filter.year}-12-31`;
   }
+
+  // 日付の期間(年月・年)があれば、ほかの期間は渡さない
+  const byDate = fromDate !== "";
 
   return {
     from_date: fromDate,
     to_date: toDate,
-    environment_id: filter.month ? "" : filter.env,
-    season: filter.month || filter.env ? "" : filter.season,
-    standard_regulation_id: filter.month || filter.env || filter.season ? "" : filter.mark,
+    environment_id: byDate ? "" : filter.env,
+    season: byDate || filter.env ? "" : filter.season,
+    standard_regulation_id: byDate || filter.env || filter.season ? "" : filter.mark,
     regulation_id: filter.reg,
     keyword: filter.q,
     tag_id: filter.tag,
@@ -245,6 +257,11 @@ export function recordListMarkFallbackLabel(mark: string): string {
 
 export function recordListRegulationLabel(reg: string): string {
   return RECORD_LIST_REGULATION_OPTIONS.find((option) => option.value === reg)?.label ?? "";
+}
+
+// 年の表示("2026年")。チップと選択肢に使う
+export function recordListYearLabel(year: string): string {
+  return `${year}年`;
 }
 
 // 年月の表示("2026年11月")。チップに使う

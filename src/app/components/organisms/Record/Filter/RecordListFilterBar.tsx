@@ -29,6 +29,7 @@ import {
   recordListRegulationLabel,
   recordListSeasonLabel,
   recordListTagIds,
+  recordListYearLabel,
 } from "@app/utils/recordListFilter";
 
 const CHIP_BASE = "flex h-8 shrink-0 items-center rounded-full text-xs font-bold";
@@ -73,6 +74,8 @@ export default function RecordListFilterBar({ userId, filter, tab, onChange }: P
   const chips: ChipItem[] = [];
   if (filter.month) {
     chips.push({ key: "period", label: recordListMonthLabel(filter.month), clear: { month: "" } });
+  } else if (filter.year) {
+    chips.push({ key: "period", label: recordListYearLabel(filter.year), clear: { year: "" } });
   } else if (filter.env) {
     const env = environmentOptions.find((option) => option.id === filter.env);
     chips.push({

@@ -29,6 +29,7 @@ vi.mock("@app/components/organisms/Record/Filter/useRecordListFilterOptions", ()
       { value: "2026-12", label: "2026年12月" },
       { value: "2026-11", label: "2026年11月" },
     ],
+    yearOptions: ["2026", "2025"],
     environmentOptions: [
       { id: "m3", title: "ムニキスゼロ", from_date: "2026-11-27T00:00:00+09:00" },
       { id: "m2a", title: "MEGAドリームex", from_date: "2026-10-31T00:00:00+09:00" },
@@ -190,6 +191,23 @@ describe("RecordListFilterBar", () => {
     fireEvent.change(env, { target: { value: "m2a" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "この条件で表示" }));
     expect(onChange).toHaveBeenCalledWith({ ...EMPTY_RECORD_LIST_FILTER, env: "m2a" });
+  });
+
+  it("年でも選べる。今年から始め、チップは「2026年」", async () => {
+    const onChange = renderBar({ ...EMPTY_RECORD_LIST_FILTER, env: "m3" });
+    const dialog = await openSheet();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "年" }));
+    const year = within(dialog).getByRole("combobox", { name: "年" }) as HTMLSelectElement;
+    expect(year.value).toBe(currentYearMonth().slice(0, 4));
+    fireEvent.change(year, { target: { value: "2025" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "この条件で表示" }));
+    expect(onChange).toHaveBeenCalledWith({ ...EMPTY_RECORD_LIST_FILTER, year: "2025" });
+    cleanup();
+
+    const onChange2 = renderBar({ ...EMPTY_RECORD_LIST_FILTER, year: "2025" });
+    fireEvent.click(screen.getByRole("button", { name: "2025年の条件を外す" }));
+    expect(onChange2).toHaveBeenLastCalledWith(EMPTY_RECORD_LIST_FILTER);
   });
 
   it("シーズン・レギュレーションマークでも選べる。いまのものから始め、ほかの期間の値は外す", async () => {

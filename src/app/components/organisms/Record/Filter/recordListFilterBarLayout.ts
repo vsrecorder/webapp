@@ -12,7 +12,8 @@ import { HEADER_BAR_X } from "@app/utils/headerBar";
  * 流れの中ではバーは「ヘッダー(pt-14/lg:pt-28) + タブの空き(pt-12)」= 104px/160px から始まるので、
  * 空き枠を 4px 持ち上げて(-mt-1)、ハイドレーションの前後でも貼り付き位置と流れの位置を一致させる
  * (ハイドレーション後は useFixedBarAlignment が実測で上書きする)。
- * 上の pt-3 は、貼り付き位置が 4px 上がったぶん、ボタンが以前と同じ高さ(112px)に来るようにしている。
+ * ボタンの上下の余白はそろえる(箱の pt-2 と行の pb-2 で 8px ずつ。ボタンは 108px)。以前は pt-3・pb-1 で
+ * 上 12px・下 4px と上が広く、タブから離れて見えていた。箱の高さ(49px)は変えていないので、一覧の位置は同じ。
  */
 
 /*
@@ -34,6 +35,6 @@ export const RECORD_LIST_FILTER_BAR_SLOT = "-mt-1";
 // バーの箱。position は付けない(fixed 化は useFixedBarAlignment が行う。top・z は fixed になって効く)。
 // 地色はページのドット背景と同じ .app-dot-bg-plain(不透明。半透明だと下を流れるカードが透けて揺らぐ)
 export const RECORD_LIST_FILTER_BAR_BOX =
-  "app-dot-bg-plain top-25 z-40 border-b border-default-200/60 pt-3 lg:top-39";
+  "app-dot-bg-plain top-25 z-40 border-b border-default-200/60 pt-2 lg:top-39";
 // ボタンとチップの行
-export const RECORD_LIST_FILTER_BAR_ROW = "flex items-center gap-2 px-5 pb-1";
+export const RECORD_LIST_FILTER_BAR_ROW = "flex items-center gap-2 px-5 pb-2";

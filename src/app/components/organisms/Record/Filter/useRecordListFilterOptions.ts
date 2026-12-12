@@ -125,6 +125,12 @@ export function useRecordListFilterOptions({
     [oldestEventDate],
   );
 
+  // 年は年月の選択肢と同じ範囲(新しい順)
+  const yearOptions = useMemo(
+    () => [...new Set(monthOptions.map((option) => option.value.slice(0, 4)))],
+    [monthOptions],
+  );
+
   // 始まっていない環境は除き、新しい順に並べる
   const environmentOptions = useMemo(() => {
     const today = todayJSTDateString();
@@ -176,6 +182,7 @@ export function useRecordListFilterOptions({
 
   return {
     monthOptions,
+    yearOptions,
     environmentOptions,
     seasonOptions,
     currentSeason,

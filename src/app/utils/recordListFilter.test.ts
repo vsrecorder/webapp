@@ -1,0 +1,139 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  EMPTY_RECORD_LIST_FILTER,
+  countRecordListFilter,
+  isRecordListFilterEmpty,
+  isValidRecordListKeyword,
+  parseRecordListFilter,
+  parseRecordListFilterFromSearchParams,
+  recordListFilterKey,
+  recordListFilterToSearchParams,
+  splitRecordListKeywords,
+  toUpstreamRecordFilterQuery,
+} from "./recordListFilter";
+
+const DECK = "01JHAKSVXZ4XW91TDQ8EDP1N8P";
+const TAG = "01M11HEQG0XAGJ76V8SSGJ8E19";
+
+const fromParams = (query: string) => {
+  const params = new URLSearchParams(query);
+  return parseRecordListFilter((key) => params.get(key));
+};
+
+describe("parseRecordListFilter", () => {
+  it("正しい値をそのまま読む", () => {
+    expect(fromParams(`month=2026-11&deck=${DECK}&tag=${TAG}&type=1&q=サーナイト`)).toEqual({
+      month: "2026-11",
+      env: "",
+      deck: DECK,
+      tag: TAG,
+      type: "1",
+      q: "サーナイト",
+    });
+  });
+
+  it("形の合わない値は捨てる(手で書き換えられた URL でもページを壊さない)", () => {
+    expect(fromParams("month=2026-13&deck=abc&tag=x&type=5&env=M7!")).toEqual(EMPTY_RECORD_LIST_FILTER);
+  });
+
+  it("年月と対戦環境が両方あれば年月を採る", () => {
+    expect(fromParams("month=2026-11&env=m7")).toMatchObject({ month: "2026-11", env: "" });
+    expect(fromParams("env=m7")).toMatchObject({ month: "", env: "m7" });
+  });
+
+  it("キーワードは空白(全角を含む)を詰め、重複を除く", () => {
+    expect(fromParams(`q=${encodeURIComponent("  サーナイト　幕張  サーナイト ")}`).q).toBe(
+      "サーナイト 幕張",
+    );
+  });
+
+  it("上限を超えるキーワードは捨てる", () => {
+    expect(fromParams("q=a+b+c+d+e+f").q).toBe("");
+    expect(fromParams(`q=${"あ".repeat(101)}`).q).toBe("");
+    expect(fromParams("q=a+b+c+d+e").q).toBe("a b c d e");
+  });
+
+  it("ページの searchParams(配列のこともある)からも読める", () => {
+    expect(parseRecordListFilterFromSearchParams({ month: ["2026-10", "2026-11"], q: "ジム" })).toMatchObject(
+      { month: "2026-10", q: "ジム" },
+    );
+  });
+});
+
+describe("条件の書き出しと数え方", () => {
+  const filter = { ...EMPTY_RECORD_LIST_FILTER, env: "m7", q: "幕張 サーナイト", type: "1" };
+
+  it("空の条件は URL に書かない", () => {
+    expect(recordListFilterToSearchParams(filter).toString()).toBe(
+      "env=m7&type=1&q=%E5%B9%95%E5%BC%B5+%E3%82%B5%E3%83%BC%E3%83%8A%E3%82%A4%E3%83%88",
+    );
+    expect(recordListFilterKey(EMPTY_RECORD_LIST_FILTER)).toBe("");
+    expect(isRecordListFilterEmpty(EMPTY_RECORD_LIST_FILTER)).toBe(true);
+    expect(isRecordListFilterEmpty(filter)).toBe(false);
+  });
+
+  it("書き出したものを読み戻すと同じ条件になる", () => {
+    const params = recordListFilterToSearchParams(filter);
+    expect(parseRecordListFilter((key) => params.get(key))).toEqual(filter);
+  });
+
+  it("効いている条件を数える", () => {
+    expect(countRecordListFilter(filter)).toBe(3);
+    expect(countRecordListFilter(EMPTY_RECORD_LIST_FILTER)).toBe(0);
+  });
+
+  it("空白で語に分ける", () => {
+    expect(splitRecordListKeywords(" a　b  a ")).toEqual(["a", "b"]);
+  });
+});
+
+describe("toUpstreamRecordFilterQuery", () => {
+  it("年月はその月の初日〜末日にする(うるう年の2月も)", () => {
+    expect(toUpstreamRecordFilterQuery({ ...EMPTY_RECORD_LIST_FILTER, month: "2028-02" })).toMatchObject({
+      from_date: "2028-02-01",
+      to_date: "2028-02-29",
+      environment_id: "",
+    });
+  });
+
+  it("対戦環境は日付に直さず ID のまま渡す(範囲は上流が環境別の成績と同じに解決する)", () => {
+    expect(toUpstreamRecordFilterQuery({ ...EMPTY_RECORD_LIST_FILTER, env: "m7" })).toMatchObject({
+      from_date: "",
+      to_date: "",
+      environment_id: "m7",
+    });
+  });
+
+  it("キーワード・タグ・種別を上流のキーで渡す", () => {
+    expect(toUpstreamRecordFilterQuery({ ...EMPTY_RECORD_LIST_FILTER, q: "幕張", tag: TAG, type: "2" })).toEqual({
+      from_date: "",
+      to_date: "",
+      environment_id: "",
+      keyword: "幕張",
+      tag_id: TAG,
+      official_type_id: "2",
+    });
+  });
+});
+
+describe("上流と食い違う入力", () => {
+  it("NEL(U+0085)は上流と同じく区切りにする。語数の上限も上流と同じに数える", () => {
+    expect(splitRecordListKeywords("a\u0085b")).toEqual(["a", "b"]);
+    expect(isValidRecordListKeyword("a\u0085b c d e f")).toBe(false);
+  });
+
+  it("U+FEFF は上流と同じく区切りにしない", () => {
+    expect(splitRecordListKeywords("a\ufeffb")).toEqual(["a\ufeffb"]);
+  });
+
+  it("文字数はコードポイントで数える(サロゲートペアは1文字)", () => {
+    expect(isValidRecordListKeyword("😀".repeat(100))).toBe(true);
+    expect(isValidRecordListKeyword("😀".repeat(101))).toBe(false);
+  });
+
+  it("NUL を含むキーワードと 0 年の年月は捨てる", () => {
+    const params = new URLSearchParams({ q: "a\u0000b", month: "0000-01" });
+    expect(parseRecordListFilter((key) => params.get(key))).toEqual(EMPTY_RECORD_LIST_FILTER);
+  });
+});

@@ -1,0 +1,140 @@
+"use client";
+
+import { useMemo, useState } from "react";
+
+import useSWR from "swr";
+
+import useOldestRecordEventDate from "@app/hooks/useOldestRecordEventDate";
+
+import { EnvironmentType } from "@app/types/environment";
+import { DeckUsageStatType } from "@app/types/deck_usage_stat";
+import { TagType } from "@app/types/tag";
+import { todayJSTDateString } from "@app/utils/date";
+import { generateYearMonthOptions } from "@app/utils/yearMonthOptions";
+import { sortTagsPresetFirst } from "@app/utils/tagOrder";
+
+/*
+ * 記録一覧の絞り込みの選択肢(年月・対戦環境・使用デッキ・タグ)。
+ *
+ * 一覧を開いただけでは取らない。シートを開いたとき(enabled)か、URL の条件にその項目が
+ * 入っていてチップに名前を出す必要があるとき(need*)だけ取る。
+ */
+
+async function fetchArray<T>(url: string): Promise<T[]> {
+  const res = await fetch(url, { headers: { Accept: "application/json" } });
+  if (!res.ok) throw new Error("Failed to fetch");
+
+  const data: unknown = await res.json();
+  if (!Array.isArray(data)) throw new Error("Unexpected response");
+  return data as T[];
+}
+
+async function fetchDeckUsage(url: string): Promise<DeckUsageStatType> {
+  const res = await fetch(url, { headers: { Accept: "application/json" } });
+  if (!res.ok) throw new Error("Failed to fetch");
+  return res.json();
+}
+
+// ほとんど変わらない一覧なので、フォーカス復帰では取り直さない
+const STATIC_OPTIONS = { revalidateOnFocus: false, dedupingInterval: 1000 * 60 * 10 };
+
+export type RecordListDeckOption = { id: string; name: string };
+
+type Params = {
+  userId: string;
+  // シートを開いている(すべての選択肢が要る)
+  enabled: boolean;
+  // チップの名前を出すために要る項目
+  needEnvironments?: boolean;
+  needDecks?: boolean;
+  needTags?: boolean;
+};
+
+export function useRecordListFilterOptions({
+  userId,
+  enabled,
+  needEnvironments = false,
+  needDecks = false,
+  needTags = false,
+}: Params) {
+  /*
+   * 一度シートを開いたら、閉じても取得の対象から外さない。
+   * enabled のまま閉じるとキーが null に戻り、閉じるアニメーションの間にタグの節や
+   * デッキの選択肢が消えてがたつく。開き直すたびに取り直しも走る。
+   */
+  const [opened, setOpened] = useState(enabled);
+  if (enabled && !opened) setOpened(true);
+  const active = enabled || opened;
+
+  const { data: environments } = useSWR<EnvironmentType[]>(
+    active || needEnvironments ? "/api/environments" : null,
+    fetchArray<EnvironmentType>,
+    STATIC_OPTIONS,
+  );
+
+  /*
+   * 使用デッキの候補は、全期間のデッキ使用状況に出るデッキ(対戦を1件でも入れた記録か、
+   * 集計対象外の記録で使ったデッキ)。アーカイブ済みのデッキも入る(古い記録を探すときほど要る)。
+   * デッキ一覧(/api/decks/all)はアーカイブ済みを含まず、記録の無いデッキを選んでも何も出ないので使わない。
+   *
+   * 対戦を1件も入れていない記録でしか使っていないデッキは、候補に出ない(使用状況は対戦から数えるため)。
+   * その記録は、条件なしの一覧やキーワードなどほかの条件では出る。
+   */
+  const { data: deckUsage, isLoading: isDecksLoading } = useSWR<DeckUsageStatType>(
+    active || needDecks ? `/api/users/${userId}/deck-usage?all_time=true` : null,
+    fetchDeckUsage,
+    STATIC_OPTIONS,
+  );
+
+  // 記録に付けられるタグ(大会順位のプリセットと、自分のタグ)
+  const { data: myTags } = useSWR<TagType[]>(
+    active || needTags ? "/api/tags" : null,
+    fetchArray<TagType>,
+    STATIC_OPTIONS,
+  );
+  const { data: presetTags } = useSWR<TagType[]>(
+    active || needTags ? "/api/tags/presets?category=placement" : null,
+    fetchArray<TagType>,
+    STATIC_OPTIONS,
+  );
+
+  // 年月の起点は、記録のいちばん古い対戦の月(取れなければ直近12か月)
+  const oldestEventDate = useOldestRecordEventDate(active ? userId : null);
+
+  const monthOptions = useMemo(
+    () => generateYearMonthOptions(oldestEventDate ?? undefined),
+    [oldestEventDate],
+  );
+
+  // 始まっていない環境は除き、新しい順に並べる
+  const environmentOptions = useMemo(() => {
+    const today = todayJSTDateString();
+    return (environments ?? [])
+      .filter((env) => String(env.from_date).slice(0, 10) <= today)
+      .sort((a, b) => String(b.from_date).localeCompare(String(a.from_date)));
+  }, [environments]);
+
+  // デッキ使用状況は行がデッキごと(同じデッキが複数行になることは無い前提だが、念のため ID で重複を除く)。
+  // ID(ULID)の新しい順に並べる(統計画面のデッキの選択と同じ)
+  const deckOptions = useMemo<RecordListDeckOption[]>(() => {
+    const seen = new Set<string>();
+    const options: RecordListDeckOption[] = [];
+    for (const deck of deckUsage?.decks ?? []) {
+      if (!deck.deck_id || seen.has(deck.deck_id)) continue;
+      seen.add(deck.deck_id);
+      options.push({ id: deck.deck_id, name: deck.name });
+    }
+    return options.sort((a, b) => b.id.localeCompare(a.id));
+  }, [deckUsage]);
+
+  // 同じタグが両方に入っていても1つにする
+  const tagOptions = useMemo(() => {
+    const byId = new Map<string, TagType>();
+    for (const tag of [...(presetTags ?? []), ...(myTags ?? [])]) {
+      if (!byId.has(tag.id)) byId.set(tag.id, tag);
+    }
+    return sortTagsPresetFirst([...byId.values()]);
+  }, [presetTags, myTags]);
+
+  return { monthOptions, environmentOptions, deckOptions, isDecksLoading, tagOptions };
+}

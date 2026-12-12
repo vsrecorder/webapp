@@ -135,6 +135,8 @@ type Props = {
   // 表示中のタブ。Tonamel・自由形式では公式イベントの種別が効かないので、その旨を添える
   tab: RecordsTab;
   onApply: (filter: RecordListFilter) => void;
+  // デッキが決まっている一覧(デッキの記録一覧モーダル)なら、そのデッキの ID。使用デッキの項目は出さない
+  deckId?: string;
 };
 
 /*
@@ -151,6 +153,7 @@ export default function RecordListFilterSheet({
   filter,
   tab,
   onApply,
+  deckId,
 }: Props) {
   const [draft, setDraft] = useState<RecordListFilter>(filter);
   // キーワードは入力中の文字列をそのまま持つ(下書きに入れるときに空白を詰める)
@@ -189,7 +192,7 @@ export default function RecordListFilterSheet({
     isDecksError,
     retryDecks,
     tagOptions,
-  } = useRecordListFilterOptions({ userId, enabled: isOpen });
+  } = useRecordListFilterOptions({ userId, enabled: isOpen, deckId });
 
   const periodMode: PeriodMode = draft.month
     ? "month"
@@ -454,24 +457,26 @@ export default function RecordListFilterSheet({
                 </div>
               </Section>
 
-              <Section title="使用デッキ">
-                {/* 横幅いっぱいに出す(左右を等分する) */}
-                <DeckStatusToggle value={deckTab} onChange={changeDeckTab} />
-                <DeckPicker
-                  value={deckSelectValue}
-                  items={[
-                    { value: "", label: "指定なし" },
-                    { value: RECORD_LIST_DECK_ALL, label: DECK_ALL_LABEL[deckTab] },
-                  ]}
-                  options={visibleDeckOptions}
-                  selectedDeck={selectedDeck}
-                  isLoading={isDecksLoading}
-                  isError={isDecksError}
-                  onRetry={retryDecks}
-                  emptyLabel={deckTab === "archived" ? "アーカイブ済みのデッキはありません" : "利用中のデッキはありません"}
-                  onChange={changeDeck}
-                />
-              </Section>
+              {!deckId && (
+                <Section title="使用デッキ">
+                  {/* 横幅いっぱいに出す(左右を等分する) */}
+                  <DeckStatusToggle value={deckTab} onChange={changeDeckTab} />
+                  <DeckPicker
+                    value={deckSelectValue}
+                    items={[
+                      { value: "", label: "指定なし" },
+                      { value: RECORD_LIST_DECK_ALL, label: DECK_ALL_LABEL[deckTab] },
+                    ]}
+                    options={visibleDeckOptions}
+                    selectedDeck={selectedDeck}
+                    isLoading={isDecksLoading}
+                    isError={isDecksError}
+                    onRetry={retryDecks}
+                    emptyLabel={deckTab === "archived" ? "アーカイブ済みのデッキはありません" : "利用中のデッキはありません"}
+                    onChange={changeDeck}
+                  />
+                </Section>
+              )}
 
               <Section
                 title="公式イベントの種別"

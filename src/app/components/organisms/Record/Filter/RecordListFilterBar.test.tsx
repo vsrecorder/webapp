@@ -22,9 +22,10 @@ globalThis.ResizeObserver = class {
   disconnect() {}
 } as unknown as typeof ResizeObserver;
 
-// 選択肢の取得はここでは確かめない(固定の選択肢を返す)
+// 選択肢の取得はここでは確かめない(固定の選択肢を返す)。受け取った指定だけ控える
+const optionsCalls = vi.hoisted(() => [] as unknown[]);
 vi.mock("@app/components/organisms/Record/Filter/useRecordListFilterOptions", () => ({
-  useRecordListFilterOptions: () => ({
+  useRecordListFilterOptions: (params: unknown) => (optionsCalls.push(params), {
     monthOptions: [
       { value: "2026-12", label: "2026年12月" },
       { value: "2026-11", label: "2026年11月" },
@@ -449,4 +450,49 @@ describe("RecordListFilterBar", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "この条件で表示" }));
     expect(onChange).toHaveBeenCalledWith(EMPTY_RECORD_LIST_FILTER);
   });
+
+  describe("デッキの記録一覧モーダル(placement=inline・deckId)", () => {
+    const renderInline = (filter: RecordListFilter = EMPTY_RECORD_LIST_FILTER) => {
+      const onChange = vi.fn();
+      render(
+        <RecordListFilterBar
+          userId="user-1"
+          filter={filter}
+          tab="all"
+          onChange={onChange}
+          placement="inline"
+          deckId="01KDECK0000000000000000002"
+        />,
+      );
+      return onChange;
+    };
+
+    it("流れの中に置き(貼り付けない)、チップはページと同じく横スクロールの1行に並べる", () => {
+      renderInline({ ...EMPTY_RECORD_LIST_FILTER, reg: "1", type: "4" });
+
+      const row = screen.getByRole("button", { name: /^絞り込み/ }).parentElement as HTMLElement;
+      expect(row.className).toContain("overflow-x-auto");
+      expect(row.className).not.toContain("flex-wrap");
+      expect(document.querySelector(".app-dot-bg-plain")).toBeNull();
+      expect(screen.getByRole("button", { name: "すべて解除" })).toBeTruthy();
+    });
+
+    it("シートに使用デッキの項目を出さず、ほかの条件はそのまま選べる。選択肢の取得にはデッキを伝える", async () => {
+      optionsCalls.length = 0;
+      const onChange = renderInline();
+      const dialog = await openSheet();
+
+      expect(within(dialog).queryByRole("button", { name: /^使用デッキ: / })).toBeNull();
+      expect(within(dialog).queryByText("使用デッキ")).toBeNull();
+      expect(optionsCalls).toContainEqual(expect.objectContaining({ enabled: true, deckId: "01KDECK0000000000000000002" }));
+
+      fireEvent.click(within(dialog).getByRole("button", { name: "スタンダード" }));
+      fireEvent.click(within(dialog).getByRole("button", { name: "ジムイベント" }));
+      fireEvent.click(within(dialog).getByRole("button", { name: "この条件で表示" }));
+      await waitFor(() =>
+        expect(onChange).toHaveBeenCalledWith({ ...EMPTY_RECORD_LIST_FILTER, reg: "1", type: "4" }),
+      );
+    });
+  });
 });
+

@@ -42,6 +42,17 @@ type Props = {
   filter: RecordListFilter;
   tab: RecordsTab;
   onChange: (filter: RecordListFilter) => void;
+  /*
+   * page: 記録一覧ページ。タブの直下に position:fixed で貼り付ける(寸法は recordListFilterBarLayout)。
+   * inline: モーダルの中(デッキの記録一覧)。流れの中に置き、貼り付けは置き場(sticky)に任せる。
+   *   チップはページと同じく横スクロールの1行(運営者の指示)。モーダルの中で overflow を持つ要素の上から
+   *   始まる縦のスワイプは iOS で止められることがある(react-aria の usePreventScroll。モーダルの Tabs の
+   *   コメント)。いまの react-aria は実際に横へあふれているかまで見るので、あふれていない間は止められず、
+   *   あふれている間は横にしか送れない列として縦の動きを外側へ渡す見込み。iPhone の実機で確かめること
+   */
+  placement?: "page" | "inline";
+  // デッキが決まっている一覧(デッキの記録一覧モーダル)なら、そのデッキの ID。シートに使用デッキの項目を出さない
+  deckId?: string;
 };
 
 /*
@@ -49,8 +60,16 @@ type Props = {
  * チップの × でその条件だけ外せる。条件が2つ以上なら末尾に「すべて解除」を出す。
  *
  * タブの直下に貼り付き、一覧をスクロールしても見え続ける(寸法は recordListFilterBarLayout)。
+ * デッキの記録一覧モーダルでは placement="inline" で使う。
  */
-export default function RecordListFilterBar({ userId, filter, tab, onChange }: Props) {
+export default function RecordListFilterBar({
+  userId,
+  filter,
+  tab,
+  onChange,
+  placement = "page",
+  deckId,
+}: Props) {
   const { isOpen, onOpen, onOpenChange, onClose } = useDisclosure();
 
   // position:fixed で貼り付ける。横位置・横幅と、抜けたぶんの高さは流れの中の空き枠で合わせる
@@ -68,6 +87,7 @@ export default function RecordListFilterBar({ userId, filter, tab, onChange }: P
     needMarks: filter.mark !== "",
     needDecks: filter.deck !== "",
     needTags: filter.tag !== "",
+    deckId,
   });
 
   const count = countRecordListFilter(filter);
@@ -120,6 +140,83 @@ export default function RecordListFilterBar({ userId, filter, tab, onChange }: P
     chips.push({ key: "q", label: `「${filter.q}」`, clear: { q: "" } });
   }
 
+  // ボタン・チップ・すべて解除(置き方によらず同じ)
+  const rowContent = (
+    <>
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={count > 0 ? `絞り込み(${count}件の条件)` : "絞り込み"}
+        className={`${CHIP_BASE} gap-1.5 px-3 active:opacity-70 ${
+          count > 0 ? "bg-primary text-white" : "bg-default-100 text-default-600"
+        }`}
+      >
+        <LuSlidersHorizontal className="text-sm" />
+        絞り込み
+        {count > 0 && (
+          <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-1 text-[10px] text-primary">
+            {count}
+          </span>
+        )}
+      </button>
+
+      {chips.map((chip) => (
+        <span
+          key={chip.key}
+          className={`${CHIP_BASE} max-w-[14rem] gap-1 bg-primary/10 pl-3 pr-1 text-primary`}
+        >
+          <span className="truncate">{chip.label}</span>
+          <button
+            type="button"
+            aria-label={`${chip.label}の条件を外す`}
+            onClick={() => onChange({ ...filter, ...chip.clear })}
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full active:bg-primary/20"
+          >
+            <LuX className="text-sm" />
+          </button>
+        </span>
+      ))}
+
+      {chips.length >= 2 && (
+        <button
+          type="button"
+          onClick={() => onChange(EMPTY_RECORD_LIST_FILTER)}
+          className={`${CHIP_BASE} px-3 text-default-500 underline underline-offset-2 active:opacity-70`}
+        >
+          すべて解除
+        </button>
+      )}
+    </>
+  );
+
+  const sheet = (
+    <RecordListFilterSheet
+      isOpen={isOpen}
+      onOpenChange={onOpenChange}
+      onClose={onClose}
+      userId={userId}
+      filter={filter}
+      tab={tab}
+      onApply={onChange}
+      deckId={deckId}
+    />
+  );
+
+  if (placement === "inline") {
+    return (
+      <>
+        <div
+          ref={rowRef}
+          style={scrollEdgeFadeStyle("x", rowEdges, 28)}
+          className="flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {rowContent}
+        </div>
+        {sheet}
+      </>
+    );
+  }
+
   return (
     <>
       <div className={RECORD_LIST_FILTER_BAR_BLEED}>
@@ -137,62 +234,12 @@ export default function RecordListFilterBar({ userId, filter, tab, onChange }: P
             style={scrollEdgeFadeStyle("x", rowEdges, 28)}
             className={`${RECORD_LIST_FILTER_BAR_ROW} overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}
           >
-            <button
-              type="button"
-              onClick={onOpen}
-              aria-label={count > 0 ? `絞り込み(${count}件の条件)` : "絞り込み"}
-              className={`${CHIP_BASE} gap-1.5 px-3 active:opacity-70 ${
-                count > 0 ? "bg-primary text-white" : "bg-default-100 text-default-600"
-              }`}
-            >
-              <LuSlidersHorizontal className="text-sm" />
-              絞り込み
-              {count > 0 && (
-                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-1 text-[10px] text-primary">
-                  {count}
-                </span>
-              )}
-            </button>
-
-            {chips.map((chip) => (
-              <span
-                key={chip.key}
-                className={`${CHIP_BASE} max-w-[14rem] gap-1 bg-primary/10 pl-3 pr-1 text-primary`}
-              >
-                <span className="truncate">{chip.label}</span>
-                <button
-                  type="button"
-                  aria-label={`${chip.label}の条件を外す`}
-                  onClick={() => onChange({ ...filter, ...chip.clear })}
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full active:bg-primary/20"
-                >
-                  <LuX className="text-sm" />
-                </button>
-              </span>
-            ))}
-
-            {chips.length >= 2 && (
-              <button
-                type="button"
-                onClick={() => onChange(EMPTY_RECORD_LIST_FILTER)}
-                className={`${CHIP_BASE} px-3 text-default-500 underline underline-offset-2 active:opacity-70`}
-              >
-                すべて解除
-              </button>
-            )}
+            {rowContent}
           </div>
         </div>
       </div>
 
-      <RecordListFilterSheet
-        isOpen={isOpen}
-        onOpenChange={onOpenChange}
-        onClose={onClose}
-        userId={userId}
-        filter={filter}
-        tab={tab}
-        onApply={onChange}
-      />
+      {sheet}
     </>
   );
 }

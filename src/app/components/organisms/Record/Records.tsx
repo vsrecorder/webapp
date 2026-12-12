@@ -88,12 +88,21 @@ type Props = {
   // モーダル内では window ではなくこのコンテナ（ModalBody）をスクロールする。
   // 未指定（記録一覧ページ等）の場合は window をスクロールする。
   scrollContainerRef?: React.RefObject<HTMLElement | null>;
+  // scrollContainerRef の上端で、固定の部品(タブ・絞り込みのバー)に隠れる高さ(px)。再開時に対象カードを
+  // 戻す位置を覚えていないときの、予備の位置に使う。既定はタブだけの 56
+  scrollContainerTopInset?: number;
   // デスクトップ(lg以上)でのグリッド列数。ダッシュボードの「最近の記録」だけ
   // 横に3枚並べたいため、呼び出し元から明示的に指定できるようにしている。
   desktopColumns?: 2 | 3;
   // 初回ロードが終わり1件も無い状態になったかを親へ通知する。
   // 記録一覧ページの「すべて」タブでフローティング表示の切り替えに使う。
   onEmptyChange?: (isEmpty: boolean) => void;
+  /*
+   * 読み込み終えた結果、記録があるか(true)無いか(false)を親へ通知する。読み込み中・取得の失敗・
+   * 絞り込み中は通知しない。onEmptyChange は読み込み中も「空ではない」(false)を通知するので、
+   * 「記録がある」の判定には使えない(デッキの記録一覧モーダルが絞り込みのバーの出し分けに使う)。
+   */
+  onHasRecordsChange?: (hasRecords: boolean) => void;
   // true の間はデータが揃っていてもスケルトンを出し続ける。
   // 親モーダルの入場アニメーション中にカード一覧の実体化(大きなコミット)が走ると
   // シートの動きが止まるため、着地までの間これを立てて実体化を遅延させる。
@@ -116,8 +125,10 @@ export default function Records({
   parentReady = true,
   nestedInModal = false,
   scrollContainerRef,
+  scrollContainerTopInset = 56,
   desktopColumns = 2,
   onEmptyChange,
+  onHasRecordsChange,
   holdSkeleton = false,
   filter,
   onClearFilter,
@@ -246,13 +257,13 @@ export default function Records({
 
       /*
        * 離れる直前にカードがあった画面上の高さ(saveReturnAnchorTop)へ戻す。覚えていなければ
-       * 固定タブ・ヘッダーに隠れない位置(モーダル内はコンテナ上端から 56px、ページは 80px)。
+       * 固定タブ・ヘッダーに隠れない位置(モーダル内はコンテナ上端から scrollContainerTopInset、ページは 80px)。
        */
       const container = scrollContainerRef?.current ?? null;
-      const fallbackTop = container ? container.getBoundingClientRect().top + 56 : 80;
+      const fallbackTop = container ? container.getBoundingClientRect().top + scrollContainerTopInset : 80;
       scrollBackToAnchor(`record-card-${id}`, fallbackTop, { root, container });
     },
-    [scrollContainerRef],
+    [scrollContainerRef, scrollContainerTopInset],
   );
 
   // カード側からモーダルを開く直前に呼ばれるコールバック。
@@ -377,6 +388,13 @@ export default function Records({
     if (isFiltered) return;
     onEmptyChange?.(isEmpty);
   }, [isEmpty, isFiltered, onEmptyChange]);
+
+  // 読み込み終えた結果、記録があるか。null は未確定(読み込み中・取得の失敗・続きの有無が決まっていない)
+  const hasRecords = !isInitialLoaded || error ? null : items.length > 0 ? true : isEmpty ? false : null;
+  useEffect(() => {
+    if (isFiltered || hasRecords === null) return;
+    onHasRecordsChange?.(hasRecords);
+  }, [hasRecords, isFiltered, onHasRecordsChange]);
 
   // 月見出しの判定に使うキー(件数ぶんの日付整形を描画ごとに繰り返さない)
   const monthKeys = useMemo(() => items.map((record) => getMonthKey(record.data)), [items]);

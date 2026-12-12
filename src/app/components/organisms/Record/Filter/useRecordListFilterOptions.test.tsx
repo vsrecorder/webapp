@@ -55,4 +55,24 @@ describe("useRecordListFilterOptions の使用デッキ", () => {
     expect(result.current.deckOptions).toEqual([]);
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("デッキが決まっている一覧(deckId)では使用デッキの候補を取らず、年月はそのデッキの記録から作る", async () => {
+    const fetchMock = vi.fn(async (url: string) =>
+      new Response(url.includes("oldest-record-event-date") ? "null" : "[]"),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderHook(
+      () => useRecordListFilterOptions({ userId: "u1", enabled: true, deckId: "01KDECK0000000000000000009" }),
+      { wrapper },
+    );
+
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.map(([url]) => url)).toContain(
+        "/api/users/u1/oldest-record-event-date?deck_id=01KDECK0000000000000000009",
+      ),
+    );
+    expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain("/api/decks/selectable");
+  });
 });
+

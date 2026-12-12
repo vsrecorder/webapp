@@ -76,6 +76,10 @@ vi.mock("@app/components/organisms/Record/Filter/useRecordListFilterOptions", ()
   useRecordListFilterOptions: () => ({
     monthOptions: [],
     environmentOptions: [],
+    seasonOptions: [],
+    currentSeason: "",
+    markOptions: [],
+    currentMark: "",
     deckOptions: [],
     isDecksLoading: false,
     tagOptions: [],

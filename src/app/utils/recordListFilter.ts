@@ -8,12 +8,18 @@
  * サーバ・クライアントの両方から使う純粋関数だけを置く。
  */
 
+import { FALLBACK_REGULATIONS } from "@app/types/regulation";
 import { daysInMonth, isValidYearMonth, yearMonthLabel } from "@app/utils/yearMonth";
 
 export type RecordListFilter = {
-  // 期間。month(年月 "YYYY-MM")と env(対戦環境の ID)はどちらか一方だけ
+  // 期間。month(年月 "YYYY-MM")・env(対戦環境の ID)・season(シーズン "2026")・
+  // mark(レギュレーションマーク = スタンダードレギュレーションの ID "HIJ")のどれか1つだけ
   month: string;
   env: string;
+  season: string;
+  mark: string;
+  // 記録のレギュレーション(regulations.id。スタンダード・エクストラ・殿堂・その他)。空文字なら絞らない
+  reg: string;
   // 使用デッキの ID
   deck: string;
   // 記録に付いているタグの ID。複数はカンマ区切り(選んだ順。recordListTagIds で配列にする)。
@@ -28,6 +34,9 @@ export type RecordListFilter = {
 export const EMPTY_RECORD_LIST_FILTER: RecordListFilter = {
   month: "",
   env: "",
+  season: "",
+  mark: "",
+  reg: "",
   deck: "",
   tag: "",
   type: "",
@@ -35,7 +44,7 @@ export const EMPTY_RECORD_LIST_FILTER: RecordListFilter = {
 };
 
 // URL・BFF のキー。並びは URL に書き出す順
-export const RECORD_LIST_FILTER_KEYS = ["month", "env", "deck", "tag", "type", "q"] as const;
+export const RECORD_LIST_FILTER_KEYS = ["month", "env", "season", "mark", "reg", "deck", "tag", "type", "q"] as const;
 
 // 上流と同じ上限(core の entity.RecordListKeywordMaxLength・RecordListKeywordMaxWords)。
 // 超えると上流が 400 を返すので、入力欄でも同じ上限で止める
@@ -43,6 +52,12 @@ export const RECORD_LIST_KEYWORD_MAX_LENGTH = 100;
 export const RECORD_LIST_KEYWORD_MAX_WORDS = 5;
 // 上流と同じ上限(core の entity.RecordListTagMaxCount)
 export const RECORD_LIST_TAG_MAX_COUNT = 10;
+
+/*
+ * 記録のレギュレーション。値は regulations.id、名前は記録のカードのチップと同じ(types/regulation)。
+ */
+export const RECORD_LIST_REGULATION_OPTIONS: ReadonlyArray<{ value: string; label: string }> =
+  FALLBACK_REGULATIONS.map((regulation) => ({ value: String(regulation.id), label: regulation.name }));
 
 /*
  * 公式イベントの種別。値は official_events.type_id、名前は公式サイトの種別名
@@ -61,6 +76,10 @@ export const OFFICIAL_EVENT_TYPE_OPTIONS: ReadonlyArray<{ value: string; label: 
 const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 // 対戦環境の ID(m7・m6a・sv9 など)
 const ENVIRONMENT_ID_PATTERN = /^[a-z0-9]{1,8}$/;
+// シーズン(championship_series.id から "series_" を除いた年。0 年は無い)
+const SEASON_PATTERN = /^(?!0000)[0-9]{4}$/;
+// スタンダードレギュレーションの ID(HIJ・GHIJ など。上流の列は 9 文字まで)
+const MARK_ID_PATTERN = /^[A-Za-z0-9]{1,9}$/;
 
 /*
  * 区切りの空白。上流(Go の strings.Fields = unicode.IsSpace)とそろえる。
@@ -100,7 +119,7 @@ export function joinRecordListTagIds(ids: readonly string[]): string {
 
 /*
  * URL(または BFF のクエリ)から条件を読む。形の合わない値は黙って捨てる(URL は手で書き換えられるので、
- * 壊れた値でページごと失敗させない)。month と env が両方あれば month を採る。
+ * 壊れた値でページごと失敗させない)。期間が複数あれば month・env・season・mark の順に先のものを採る。
  */
 export function parseRecordListFilter(get: (key: string) => string | null | undefined): RecordListFilter {
   // 前後の空白は上流と同じ区切りの集合で落とす(String.prototype.trim は NEL を落とさない)
@@ -108,6 +127,9 @@ export function parseRecordListFilter(get: (key: string) => string | null | unde
 
   const month = read("month");
   const env = read("env");
+  const season = read("season");
+  const mark = read("mark");
+  const reg = read("reg");
   const deck = read("deck");
   const tag = read("tag");
   const type = read("type");
@@ -116,9 +138,17 @@ export function parseRecordListFilter(get: (key: string) => string | null | unde
   // 0 年は上流(PostgreSQL の DATE)が扱えず 400 になる
   const validMonth = isValidYearMonth(month) && !month.startsWith("0000") ? month : "";
 
+  const validEnv = !validMonth && ENVIRONMENT_ID_PATTERN.test(env) ? env : "";
+  const validSeason = !validMonth && !validEnv && SEASON_PATTERN.test(season) ? season : "";
+  const validMark =
+    !validMonth && !validEnv && !validSeason && MARK_ID_PATTERN.test(mark) ? mark : "";
+
   return {
     month: validMonth,
-    env: !validMonth && ENVIRONMENT_ID_PATTERN.test(env) ? env : "",
+    env: validEnv,
+    season: validSeason,
+    mark: validMark,
+    reg: RECORD_LIST_REGULATION_OPTIONS.some((option) => option.value === reg) ? reg : "",
     deck: ULID_PATTERN.test(deck) ? deck : "",
     // 形の合わない ID と重複は捨て、上限を超えたぶんは落とす(全体は捨てない)
     tag: joinRecordListTagIds(
@@ -157,11 +187,11 @@ export function isRecordListFilterEmpty(filter: RecordListFilter): boolean {
   return recordListFilterKey(filter) === "";
 }
 
-// 効いている条件の数(絞り込みボタンのバッジ)。期間は年月・環境のどちらでも1つ、タグは1つずつ数える
+// 効いている条件の数(絞り込みボタンのバッジ)。期間はどの選び方でも1つ、タグは1つずつ数える
 // (バーのチップの数と同じ)
 export function countRecordListFilter(filter: RecordListFilter): number {
   return (
-    [filter.month || filter.env, filter.deck, filter.type, filter.q].filter(Boolean).length +
+    [filter.month || filter.env || filter.season || filter.mark, filter.reg, filter.deck, filter.type, filter.q].filter(Boolean).length +
     recordListTagIds(filter).length
   );
 }
@@ -172,6 +202,8 @@ export function countRecordListFilter(filter: RecordListFilter): number {
  * 年月はその月の初日〜末日にする。対戦環境は日付に直さず ID のまま渡す。上流が環境別の成績と
  * 同じ範囲(いまの環境は終了日で区切らない・開催日と環境がずれる公式イベントの例外)に解決する。
  * こちらで環境の期間の暦日に直すと、レポートの数字と一覧の件数が食い違う。
+ * シーズン・レギュレーションマークも ID のまま渡し、上流が統計と同じ期間に解決する。
+ * 期間は1つだけ渡す(parseRecordListFilter が1つに絞っているが、念のためここでも先のものだけにする)。
  */
 export function toUpstreamRecordFilterQuery(filter: RecordListFilter): Record<string, string> {
   let fromDate = "";
@@ -186,6 +218,9 @@ export function toUpstreamRecordFilterQuery(filter: RecordListFilter): Record<st
     from_date: fromDate,
     to_date: toDate,
     environment_id: filter.month ? "" : filter.env,
+    season: filter.month || filter.env ? "" : filter.season,
+    standard_regulation_id: filter.month || filter.env || filter.season ? "" : filter.mark,
+    regulation_id: filter.reg,
     keyword: filter.q,
     tag_id: filter.tag,
     official_type_id: filter.type,
@@ -195,6 +230,21 @@ export function toUpstreamRecordFilterQuery(filter: RecordListFilter): Record<st
 // 選択肢に無い(まだ始まっていない・一覧を取れていない)対戦環境の表示
 export function recordListEnvironmentFallbackLabel(env: string): string {
   return `対戦環境(${env})`;
+}
+
+// シーズンの表示("シーズン2026")。チップに使う(正式名「チャンピオンシップシリーズ2026」は長く、
+// バーのチップの幅で年が切れるため)
+export function recordListSeasonLabel(season: string): string {
+  return `シーズン${season}`;
+}
+
+// 選択肢に無い(一覧を取れていない)レギュレーションマークの表示
+export function recordListMarkFallbackLabel(mark: string): string {
+  return `レギュレーションマーク(${mark})`;
+}
+
+export function recordListRegulationLabel(reg: string): string {
+  return RECORD_LIST_REGULATION_OPTIONS.find((option) => option.value === reg)?.label ?? "";
 }
 
 // 年月の表示("2026年11月")。チップに使う

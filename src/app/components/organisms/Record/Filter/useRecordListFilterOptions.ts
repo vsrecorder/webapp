@@ -6,15 +6,18 @@ import useSWR from "swr";
 
 import useOldestRecordEventDate from "@app/hooks/useOldestRecordEventDate";
 
+import { ChampionshipSeriesType } from "@app/types/championship_series";
 import { EnvironmentType } from "@app/types/environment";
+import { StandardRegulationType } from "@app/types/standard_regulation";
 import { DeckUsageStatType } from "@app/types/deck_usage_stat";
 import { TagType } from "@app/types/tag";
-import { todayJSTDateString } from "@app/utils/date";
+import { todayJSTDateString, toJSTDateString } from "@app/utils/date";
+import { currentSeasonValue, seasonOptionsFromChampionshipSeries } from "@app/utils/season";
 import { generateYearMonthOptions } from "@app/utils/yearMonthOptions";
 import { sortTagsPresetFirst } from "@app/utils/tagOrder";
 
 /*
- * 記録一覧の絞り込みの選択肢(年月・対戦環境・使用デッキ・タグ)。
+ * 記録一覧の絞り込みの選択肢(年月・対戦環境・シーズン・レギュレーションマーク・使用デッキ・タグ)。
  *
  * 一覧を開いただけでは取らない。シートを開いたとき(enabled)か、URL の条件にその項目が
  * 入っていてチップに名前を出す必要があるとき(need*)だけ取る。
@@ -46,6 +49,8 @@ type Params = {
   enabled: boolean;
   // チップの名前を出すために要る項目
   needEnvironments?: boolean;
+  needSeasons?: boolean;
+  needMarks?: boolean;
   needDecks?: boolean;
   needTags?: boolean;
 };
@@ -54,6 +59,8 @@ export function useRecordListFilterOptions({
   userId,
   enabled,
   needEnvironments = false,
+  needSeasons = false,
+  needMarks = false,
   needDecks = false,
   needTags = false,
 }: Params) {
@@ -69,6 +76,18 @@ export function useRecordListFilterOptions({
   const { data: environments } = useSWR<EnvironmentType[]>(
     active || needEnvironments ? "/api/environments" : null,
     fetchArray<EnvironmentType>,
+    STATIC_OPTIONS,
+  );
+
+  // シーズン(チャンピオンシップシリーズ)とレギュレーションマーク(スタンダードレギュレーション)。統計画面の期間の選択と同じ一覧
+  const { data: championshipSeries } = useSWR<ChampionshipSeriesType[]>(
+    active || needSeasons ? "/api/championship_series" : null,
+    fetchArray<ChampionshipSeriesType>,
+    STATIC_OPTIONS,
+  );
+  const { data: standardRegulations } = useSWR<StandardRegulationType[]>(
+    active || needMarks ? "/api/standard_regulations" : null,
+    fetchArray<StandardRegulationType>,
     STATIC_OPTIONS,
   );
 
@@ -114,6 +133,25 @@ export function useRecordListFilterOptions({
       .sort((a, b) => String(b.from_date).localeCompare(String(a.from_date)));
   }, [environments]);
 
+  // 始まっているシーズン(上流が新しい順に返す)。既定はいまのシーズン
+  const seasonOptions = useMemo(
+    () => seasonOptionsFromChampionshipSeries(championshipSeries ?? []),
+    [championshipSeries],
+  );
+  const currentSeason = useMemo(() => currentSeasonValue(championshipSeries ?? []), [championshipSeries]);
+
+  // 始まっているレギュレーションマークを新しい順に。既定はいまのマーク(無ければ始まっている最新)
+  const markOptions = useMemo(() => {
+    const today = todayJSTDateString();
+    return (standardRegulations ?? [])
+      .filter((mark) => toJSTDateString(mark.from_date) <= today)
+      .sort((a, b) => toJSTDateString(b.from_date).localeCompare(toJSTDateString(a.from_date)));
+  }, [standardRegulations]);
+  const currentMark = useMemo(() => {
+    const today = todayJSTDateString();
+    return (markOptions.find((mark) => today <= toJSTDateString(mark.to_date)) ?? markOptions[0])?.id ?? "";
+  }, [markOptions]);
+
   // デッキ使用状況は行がデッキごと(同じデッキが複数行になることは無い前提だが、念のため ID で重複を除く)。
   // ID(ULID)の新しい順に並べる(統計画面のデッキの選択と同じ)
   const deckOptions = useMemo<RecordListDeckOption[]>(() => {
@@ -136,5 +174,15 @@ export function useRecordListFilterOptions({
     return sortTagsPresetFirst([...byId.values()]);
   }, [presetTags, myTags]);
 
-  return { monthOptions, environmentOptions, deckOptions, isDecksLoading, tagOptions };
+  return {
+    monthOptions,
+    environmentOptions,
+    seasonOptions,
+    currentSeason,
+    markOptions,
+    currentMark,
+    deckOptions,
+    isDecksLoading,
+    tagOptions,
+  };
 }

@@ -29,6 +29,9 @@ describe("parseRecordListFilter", () => {
     expect(fromParams(`month=2026-11&deck=${DECK}&tag=${TAG}&type=1&q=サーナイト`)).toEqual({
       month: "2026-11",
       env: "",
+      season: "",
+      mark: "",
+      reg: "",
       deck: DECK,
       tag: TAG,
       type: "1",
@@ -38,6 +41,13 @@ describe("parseRecordListFilter", () => {
 
   it("形の合わない値は捨てる(手で書き換えられた URL でもページを壊さない)", () => {
     expect(fromParams("month=2026-13&deck=abc&tag=x&type=5&env=M7!")).toEqual(EMPTY_RECORD_LIST_FILTER);
+    expect(fromParams("season=26")).toEqual(EMPTY_RECORD_LIST_FILTER);
+    expect(fromParams("season=0000")).toEqual(EMPTY_RECORD_LIST_FILTER);
+    expect(fromParams("mark=H・I・J")).toEqual(EMPTY_RECORD_LIST_FILTER);
+    expect(fromParams("mark=ABCDEFGHIJ")).toEqual(EMPTY_RECORD_LIST_FILTER);
+    expect(fromParams("reg=0")).toEqual(EMPTY_RECORD_LIST_FILTER);
+    expect(fromParams("reg=5")).toEqual(EMPTY_RECORD_LIST_FILTER);
+    expect(fromParams("reg=HIJ")).toEqual(EMPTY_RECORD_LIST_FILTER);
   });
 
   it("タグはカンマ区切りで複数読む。形の合わない ID と重複は捨て、上限を超えたぶんは落とす", () => {
@@ -58,6 +68,28 @@ describe("parseRecordListFilter", () => {
   it("年月と対戦環境が両方あれば年月を採る", () => {
     expect(fromParams("month=2026-11&env=m7")).toMatchObject({ month: "2026-11", env: "" });
     expect(fromParams("env=m7")).toMatchObject({ month: "", env: "m7" });
+  });
+
+  it("期間は1つだけ。年月・対戦環境・シーズン・レギュレーションの順に先のものを採る", () => {
+    expect(fromParams("season=2026")).toMatchObject({ month: "", env: "", season: "2026", mark: "" });
+    expect(fromParams("mark=HIJ")).toMatchObject({ season: "", mark: "HIJ" });
+    expect(fromParams("env=m7&season=2026&mark=HIJ")).toMatchObject({ env: "m7", season: "", mark: "" });
+    expect(fromParams("season=2026&mark=HIJ")).toMatchObject({ season: "2026", mark: "" });
+    expect(fromParams("month=2026-11&mark=HIJ")).toMatchObject({ month: "2026-11", mark: "" });
+  });
+
+  it("レギュレーションは期間とは別の条件(期間と一緒に指定できる)", () => {
+    expect(fromParams("season=2026&reg=2")).toMatchObject({ season: "2026", reg: "2" });
+    expect(countRecordListFilter({ ...EMPTY_RECORD_LIST_FILTER, season: "2026", reg: "2" })).toBe(2);
+    expect(toUpstreamRecordFilterQuery({ ...EMPTY_RECORD_LIST_FILTER, mark: "HIJ", reg: "3" })).toMatchObject({
+      standard_regulation_id: "HIJ",
+      regulation_id: "3",
+    });
+  });
+
+  it("シーズン・レギュレーションマークも期間として1つに数える", () => {
+    expect(countRecordListFilter({ ...EMPTY_RECORD_LIST_FILTER, season: "2026", q: "ジム" })).toBe(2);
+    expect(countRecordListFilter({ ...EMPTY_RECORD_LIST_FILTER, mark: "HIJ" })).toBe(1);
   });
 
   it("キーワードは空白(全角を含む)を詰め、重複を除く", () => {
@@ -123,11 +155,36 @@ describe("toUpstreamRecordFilterQuery", () => {
     });
   });
 
+  it("シーズン・レギュレーションは ID のまま渡す(期間は上流が統計と同じに解決する)", () => {
+    expect(toUpstreamRecordFilterQuery({ ...EMPTY_RECORD_LIST_FILTER, season: "2026" })).toMatchObject({
+      from_date: "",
+      to_date: "",
+      environment_id: "",
+      season: "2026",
+      standard_regulation_id: "",
+    });
+    expect(toUpstreamRecordFilterQuery({ ...EMPTY_RECORD_LIST_FILTER, mark: "HIJ" })).toMatchObject({
+      season: "",
+      standard_regulation_id: "HIJ",
+    });
+  });
+
+  it("期間が2つ入っていても上流へは先のものだけを渡す", () => {
+    expect(toUpstreamRecordFilterQuery({ ...EMPTY_RECORD_LIST_FILTER, env: "m7", season: "2026", mark: "HIJ" })).toMatchObject({
+      environment_id: "m7",
+      season: "",
+      standard_regulation_id: "",
+    });
+  });
+
   it("キーワード・タグ・種別を上流のキーで渡す", () => {
     expect(toUpstreamRecordFilterQuery({ ...EMPTY_RECORD_LIST_FILTER, q: "幕張", tag: TAG, type: "2" })).toEqual({
       from_date: "",
       to_date: "",
       environment_id: "",
+      season: "",
+      standard_regulation_id: "",
+      regulation_id: "",
       keyword: "幕張",
       tag_id: TAG,
       official_type_id: "2",

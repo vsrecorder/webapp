@@ -191,3 +191,35 @@ describe("useSeededResource: 鍵の変更", () => {
     expect(fetcher).toHaveBeenLastCalledWith("d1");
   });
 });
+
+describe("useSeededResource: 古いかもしれない初期値(revalidateInitial)", () => {
+  it("初期値を先に返したうえで取り直し、届いたら差し替える", async () => {
+    let resolve: (value: string) => void = () => {};
+    const fetcher = vi.fn(() => new Promise<string>((r) => (resolve = r)));
+    const { result } = renderHook(() =>
+      useSeededResource("k1", fetcher, "古い値", { revalidateInitial: true }),
+    );
+
+    // 取り直しの間も初期値を出しておく
+    expect(result.current.data).toBe("古い値");
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+    expect(result.current.data).toBe("古い値");
+    expect(result.current.loading).toBe(true);
+
+    await act(async () => resolve("新しい値"));
+
+    expect(result.current.data).toBe("新しい値");
+    expect(result.current.loading).toBe(false);
+  });
+
+  it("指定が無ければ、これまでどおり初期値があると取得しない", async () => {
+    const fetcher = vi.fn(async () => "新しい値");
+    const { result } = renderHook(() =>
+      useSeededResource("k1", fetcher, "初期値", { revalidateInitial: false }),
+    );
+
+    await new Promise((r) => setTimeout(r, 20));
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(result.current.data).toBe("初期値");
+  });
+});

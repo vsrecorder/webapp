@@ -156,6 +156,30 @@ export default function DeckOpponentAnalysisPanel({
     };
   }, []);
 
+  /*
+   * 集計の取得条件。いま選んでいる期間で実際に使う値だけを載せる。
+   *
+   * 取り直しはこの文字列が変わったときだけにする。以前は環境・シーズン・レギュレーションの
+   * 値そのものを取り直しの条件にしていたため、「全期間」のままでも、開いた直後に選択肢の
+   * 一覧が届いて初期値が入るたびに同じ集計を取り直していた(1回開くと同じ要求が3本出ていた)。
+   */
+  const statQuery = (() => {
+    // 勝率・対戦数は不戦勝・不戦敗を外して集計する(utils/excludeDefaultMatches)
+    const params = new URLSearchParams(EXCLUDE_DEFAULT_MATCHES_QUERY);
+    params.set("deck_id", deckId);
+    params.set("regulation_id", String(regulationId));
+    if (periodMode === "month" && yearMonth) {
+      params.set("year_month", yearMonth);
+    } else if (periodMode === "environment" && environmentId) {
+      params.set("environment_id", environmentId);
+    } else if (periodMode === "season" && season) {
+      params.set("season", season);
+    } else if (periodMode === "regulation" && standardRegulationId) {
+      params.set("standard_regulation_id", standardRegulationId);
+    }
+    return params.toString();
+  })();
+
   useEffect(() => {
     if (!userId || !deckId) return;
     let cancelled = false;
@@ -163,22 +187,8 @@ export default function DeckOpponentAnalysisPanel({
     async function fetchStat() {
       setIsLoading(true);
       try {
-        // 勝率・対戦数は不戦勝・不戦敗を外して集計する(utils/excludeDefaultMatches)
-        const params = new URLSearchParams(EXCLUDE_DEFAULT_MATCHES_QUERY);
-        params.set("deck_id", deckId);
-        params.set("regulation_id", String(regulationId));
-        if (periodMode === "month" && yearMonth) {
-          params.set("year_month", yearMonth);
-        } else if (periodMode === "environment" && environmentId) {
-          params.set("environment_id", environmentId);
-        } else if (periodMode === "season" && season) {
-          params.set("season", season);
-        } else if (periodMode === "regulation" && standardRegulationId) {
-          params.set("standard_regulation_id", standardRegulationId);
-        }
-
         const res = await fetch(
-          `/api/users/${userId}/opponent-deck-usage?${params.toString()}`,
+          `/api/users/${userId}/opponent-deck-usage?${statQuery}`,
           { cache: "no-store" },
         );
 
@@ -210,17 +220,7 @@ export default function DeckOpponentAnalysisPanel({
     return () => {
       cancelled = true;
     };
-  }, [
-    userId,
-    deckId,
-    periodMode,
-    yearMonth,
-    environmentId,
-    season,
-    standardRegulationId,
-    regulationId,
-    reloadKey,
-  ]);
+  }, [userId, deckId, statQuery, reloadKey]);
 
   // 「環境」と「レギュレーションマーク」はスタンダードのカードプールを前提にした
   // 区切りのため、

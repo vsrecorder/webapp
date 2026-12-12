@@ -10,8 +10,17 @@ type Props = {
   valueMeterEnabled?: boolean;
   // サーバで取った初期データ(デッキ本体・戦績・きずな・環境平均)。無ければクライアントで取る
   initial?: DeckDetailInitialDataType;
+  // サイトのオリジン(https://ドメイン)。「ページのURLをコピー」の表示に使う
+  siteOrigin?: string;
 };
 
-export default function TemplateDeckById({ id, valueMeterEnabled, initial }: Props) {
-  return <DeckById id={id} valueMeterEnabled={valueMeterEnabled} initial={initial} />;
+export default function TemplateDeckById({ id, valueMeterEnabled, initial, siteOrigin }: Props) {
+  return (
+    <DeckById
+      id={id}
+      valueMeterEnabled={valueMeterEnabled}
+      initial={initial}
+      siteOrigin={siteOrigin}
+    />
+  );
 }

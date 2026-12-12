@@ -144,9 +144,21 @@ type Props = {
    * 下のきずな以降が何度も押し下がる。無い・取れなかったものだけクライアントが取る。
    */
   initial?: DeckDetailInitialDataType;
+  /*
+   * サイトのオリジン(https://ドメイン)。サーバ(ページ)が環境変数から渡す。
+   * 「ページのURLをコピー」の URL を、サーバ描画の時点から完全な形で出すのに使う。
+   * 渡さないと、サーバ描画ではオリジンが分からずパスだけを出し、ハイドレーション後に
+   * 完全な URL へ差し替わって一瞬表示が変わる(サーバ描画にした #148 で見えるようになった)。
+   */
+  siteOrigin?: string;
 };
 
-export default function DeckById({ id, valueMeterEnabled = false, initial }: Props) {
+export default function DeckById({
+  id,
+  valueMeterEnabled = false,
+  initial,
+  siteOrigin = "",
+}: Props) {
   const router = useRouter();
   const { data: session, status: sessionStatus } = useSession();
   const userId = session?.user?.id;
@@ -159,24 +171,24 @@ export default function DeckById({ id, valueMeterEnabled = false, initial }: Pro
    * initial がこの描画で取られたものか(戻る操作で使い回された結果なら false)。
    *
    * 使い回しのときは古いかもしれない(このページで編集した・記録を付けてから戻った)ので、
-   * デッキ本体は初期値に使わず取り直し、戦績ときずなは先に出して裏で取り直す
-   * (各フックの isInitialFresh)。環境平均は週が変わるまで動かないのでそのまま使う。
+   * デッキ本体・戦績・きずなは先に出して裏で取り直す(各フックの isInitialFresh)。
+   * 環境平均は週が変わるまで動かないのでそのまま使う。
    */
   const isInitialFresh = useIsFreshServerRender(initial?.renderId);
 
   // デッキ本体。失敗時は retry(FetchError のリロード)で取り直し、
-  // 編集モーダルの結果(setDeck)で差し替える
+  // 編集モーダルの結果(setDeck)で差し替える。
+  // 戻る操作で使い回された初期値は、取り直しが終わるまでそのまま出しておく
+  // (以前は使わずに取り直していたため、戻るたびにページ全体が「読み込み中...」になっていた)
   const {
     data: deck,
     setData: setDeck,
     loading,
     error: deckError,
     retry: loadDeck,
-  } = useSeededResource(
-    id,
-    fetchDeckById,
-    isInitialFresh ? (initial?.deck ?? undefined) : undefined,
-  );
+  } = useSeededResource(id, fetchDeckById, initial?.deck ?? undefined, {
+    revalidateInitial: !isInitialFresh,
+  });
 
   // きずな。灯の濃さ・スプライトの揺れ方と、きずなカードの表示に使う
   const kizuna = useKizunaDeck(userId, id, initial?.kizuna, isInitialFresh);
@@ -231,8 +243,9 @@ export default function DeckById({ id, valueMeterEnabled = false, initial }: Pro
   const [visibleVersionCount, setVisibleVersionCount] = useState(VERSIONS_PER_PAGE);
 
   // このページの絶対URL（NFCタグに書き込む用途でコピーできるものにする）。
-  // window はクライアントでのみ参照できるため、ハイドレーション後に組み立てる。
-  const origin = useClientValue(readLocationOrigin, "");
+  // サーバ描画とハイドレーションではサーバが渡したオリジンを使い、その後は実際に開いている
+  // オリジン(window.location)に合わせる。ふつうは同じなので表示は変わらない
+  const origin = useClientValue(readLocationOrigin, siteOrigin);
   const pageUrl = deck && origin ? `${origin}/decks/${deck.id}` : "";
   const [copied, setCopied] = useState(false);
 
@@ -300,7 +313,8 @@ export default function DeckById({ id, valueMeterEnabled = false, initial }: Pro
     }
   }, [pageUrl]);
 
-  if (loading) {
+  // 手元にデッキがあれば(戻る操作で使い回した初期値)、取り直しの間もそれを出す
+  if (loading && !deck) {
     return (
       <div className="flex justify-center py-16 text-default-400">読み込み中...</div>
     );

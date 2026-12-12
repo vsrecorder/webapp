@@ -27,6 +27,12 @@ export default async function Page({ params, searchParams }: Props) {
   const initial = await getDeckDetailInitialData(session.user.id, id, valueMeterEnabled);
 
   return (
-    <TemplateDeckById id={id} valueMeterEnabled={valueMeterEnabled} initial={initial} />
+    <TemplateDeckById
+      id={id}
+      valueMeterEnabled={valueMeterEnabled}
+      initial={initial}
+      // 「ページのURLをコピー」に出す URL のオリジン。サーバ描画の時点から完全な URL を出す
+      siteOrigin={`https://${process.env.VSRECORDER_DOMAIN}`}
+    />
   );
 }

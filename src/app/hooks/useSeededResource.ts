@@ -56,13 +56,17 @@ export type SeededResource<T> = {
 type Options = {
   // 変わると同じ鍵でも取り直す(参照先 id は同じまま中身だけ変わったときの取り直し用)
   refreshKey?: number | string;
+  // true なら初期値を先に出したうえで、マウント時にも取り直す(古いかもしれない初期値用。
+  // 戻る操作で使い回されたサーバ描画の値など)。取り直している間も data は初期値のまま
+  // で、loading が true になる。マウント時の値だけを見る
+  revalidateInitial?: boolean;
 };
 
 export function useSeededResource<K extends string | number, T>(
   key: K | null | undefined,
   fetcher: (key: K) => Promise<T>,
   initial?: T,
-  { refreshKey }: Options = {},
+  { refreshKey, revalidateInitial = false }: Options = {},
 ): SeededResource<T> {
   const hasKey = key !== null && key !== undefined && key !== "" && key !== 0;
   const [state, setState] = useState<State<T, K>>(() => ({
@@ -116,6 +120,7 @@ export function useSeededResource<K extends string | number, T>(
   // マウント時の refreshKey。そこから変わっていれば、初期値があっても取り直す
   const [initialRefreshKey] = useState(refreshKey);
   const refreshed = refreshKey !== initialRefreshKey;
+  const [revalidateOnMount] = useState(revalidateInitial);
 
   useEffect(() => {
     if (!hasKey) return;
@@ -123,6 +128,7 @@ export function useSeededResource<K extends string | number, T>(
     if (
       attempt === 0 &&
       !refreshed &&
+      !revalidateOnMount &&
       key === initialKeyRef.current &&
       initialRef.current !== undefined &&
       showingInitialRef.current
@@ -149,7 +155,7 @@ export function useSeededResource<K extends string | number, T>(
     return () => {
       cancelled = true;
     };
-  }, [hasKey, key, attempt, refreshKey, refreshed]);
+  }, [hasKey, key, attempt, refreshKey, refreshed, revalidateOnMount]);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 

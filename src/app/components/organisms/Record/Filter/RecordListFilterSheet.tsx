@@ -11,9 +11,7 @@ import DeckStatusToggle from "@app/components/molecules/DeckStatusToggle";
 import { useModalDragToClose } from "@app/hooks/useModalDragToClose";
 import { scrollEdgeFadeStyle, useScrollEdges } from "@app/hooks/useScrollEdges";
 
-import RecordListDeckPicker, {
-  RECORD_LIST_DECK_ALL,
-} from "@app/components/organisms/Record/Filter/RecordListDeckPicker";
+import DeckPicker from "@app/components/molecules/DeckPicker";
 import { useRecordListFilterOptions } from "@app/components/organisms/Record/Filter/useRecordListFilterOptions";
 
 import { navigateAfterModalClose } from "@app/utils/modalHistory";
@@ -40,6 +38,9 @@ import {
 import { currentYearMonth } from "@app/utils/yearMonth";
 
 type DeckTab = RecordListDeckStatus;
+
+// 使用デッキの選択の特別な値。"" はデッキで絞らない(指定なし)、ALL は選んでいる側のすべてのデッキ
+const RECORD_LIST_DECK_ALL = "all";
 
 // 側を選んで「すべて」のときの選択肢の名前
 const DECK_ALL_LABEL: Record<DeckTab, string> = {
@@ -185,6 +186,8 @@ export default function RecordListFilterSheet({
     currentMark,
     deckOptions,
     isDecksLoading,
+    isDecksError,
+    retryDecks,
     tagOptions,
   } = useRecordListFilterOptions({ userId, enabled: isOpen });
 
@@ -454,11 +457,17 @@ export default function RecordListFilterSheet({
               <Section title="使用デッキ">
                 {/* 横幅いっぱいに出す(左右を等分する) */}
                 <DeckStatusToggle value={deckTab} onChange={changeDeckTab} />
-                <RecordListDeckPicker
+                <DeckPicker
                   value={deckSelectValue}
-                  allLabel={DECK_ALL_LABEL[deckTab]}
+                  items={[
+                    { value: "", label: "指定なし" },
+                    { value: RECORD_LIST_DECK_ALL, label: DECK_ALL_LABEL[deckTab] },
+                  ]}
                   options={visibleDeckOptions}
+                  selectedDeck={selectedDeck}
                   isLoading={isDecksLoading}
+                  isError={isDecksError}
+                  onRetry={retryDecks}
                   onChange={changeDeck}
                 />
               </Section>

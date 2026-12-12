@@ -17,15 +17,10 @@ import FetchError from "@app/components/molecules/FetchError";
 import { Card, CardBody } from "@heroui/react";
 
 import { UserStatHistoryType, UserStatMonthlyType } from "@app/types/user_stat_history";
-import {
-  DeckUsageItemType,
-  DeckUsageStatType,
-  deckIdentitySprites,
-} from "@app/types/deck_usage_stat";
 import { ChampionshipSeriesType } from "@app/types/championship_series";
 import { seasonOptionsFromChampionshipSeries, currentSeasonValue } from "@app/utils/season";
-import { todayJSTDateString } from "@app/utils/date";
-import PokemonSprite from "@app/components/atoms/PokemonSprite";
+import TabbedDeckPicker from "@app/components/molecules/TabbedDeckPicker";
+import { useSelectableDecks } from "@app/hooks/useSelectableDecks";
 import RegulationSegmentedControl from "@app/components/molecules/RegulationSegmentedControl";
 import ExcludeDefaultMatchesToggle from "@app/components/molecules/ExcludeDefaultMatchesToggle";
 import { useExcludeDefaultMatches } from "@app/hooks/useExcludeDefaultMatches";
@@ -54,10 +49,6 @@ ChartJS.register(
 
 type PeriodMode = "3months" | "6months" | "current_season" | "select_season";
 
-// デッキセレクタに添えるスプライトの枠(px)。ADR pokemon-sprite-size-and-gap の
-// 「デッキ選択(選択済み)」に合わせる。
-const OWN_DECK_SPRITE_SIZE = 28;
-
 // 期間セレクタの表示名。シェア画像・ポスト文の見出しにも使う
 const PERIOD_LABELS: Record<PeriodMode, string> = {
   "3months": "直近3ヶ月",
@@ -79,29 +70,13 @@ type Props = {
   initialExcludeDefaultMatches?: boolean;
 };
 
-// 当月を含む直近 count ヶ月の年月("YYYY-MM")を古い順に返す。
-// バックエンドの user_stat_history が period=3months/6months で見る範囲
-// (当月の1日〜翌月1日を上限とした直近Nヶ月)と同じ月に揃えている。
-// 月の境目はJST基準で判断する(端末のタイムゾーンで1ヶ月ずれるのを避ける)。
-function recentYearMonths(count: number): string[] {
-  const [year, month] = todayJSTDateString().split("-").map(Number);
-
-  return Array.from({ length: count }, (_, i) => {
-    // 月の繰り下がり(0→前年12月)は Date に任せる。JSTの暦日を数値で渡すだけなので
-    // 実時刻は関係なく、UTCゲッターで読み戻せばタイムゾーンの影響も受けない。
-    const d = new Date(Date.UTC(year, month - 1 - (count - 1 - i), 1));
-    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
-  });
-}
-
 export default function UserStatHistoryChart({
   sectionTitle,
   userId,
   championshipSeries,
   initialExcludeDefaultMatches,
 }: Props) {
-  // 今シーズンの season 識別子。「今シーズン」表示のときに、グラフ(period=season で
-  // バックエンドが現在シーズンを解決する)とデッキ一覧の期間を揃えるために使う。
+  // 今シーズンの season 識別子。「シーズン選択」の初期値と、「今シーズン」表示の見出しに使う。
   const currentSeason = currentSeasonValue(championshipSeries);
 
   const [periodMode, setPeriodMode] = useState<PeriodMode>("3months");
@@ -114,7 +89,6 @@ export default function UserStatHistoryChart({
   const [excludeDefaultMatches, toggleExcludeDefaultMatches] = useExcludeDefaultMatches(
     initialExcludeDefaultMatches,
   );
-  const [ownDecks, setOwnDecks] = useState<DeckUsageItemType[]>([]);
   const [history, setHistory] = useState<UserStatHistoryType | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   // 取得に失敗したか。失敗時は履歴を捨ててエラー表示に切り替える
@@ -200,99 +174,27 @@ export default function UserStatHistoryChart({
     reloadKey,
   ]);
 
-  // グラフに出している期間・レギュレーションで実際に使用したデッキ一覧を取得し、
-  // デッキセレクタの選択肢にする（対戦相手のデッキ分析パネルと同様、
-  // 「使用したすべてのデッキで集計」をデフォルトにした単一パネル構成）。
-  //
-  // アーカイブ済みのデッキも選択肢に含める。過去の戦績を振り返るパネルであり、
-  // 「もう使っていないデッキの当時の勝率推移を見る」ことに意味があるため
-  // （集計側もアーカイブでは除外していない: バックエンドの勝率集計は records 基準で、
-  // decks.archived_at を条件に含めていない）。
-  //
-  // 期間セレクタと無関係に season（＝現在シーズン）で引いてはならない。
-  // シーズンはチャンピオンシップシリーズ基準で9月に切り替わるため、
-  // 例えば9月上旬は「新シーズンの記録はまだ0件」＝選択肢が1つも出ない一方で、
-  // グラフ側の既定（直近3ヶ月）には前シーズンの記録が並ぶ、という食い違いが起きる。
-  useEffect(() => {
-    let cancelled = false;
+  /*
+   * デッキセレクタの候補は、本人のデッキすべて(利用中・アーカイブ済み。記録の無いデッキも含む)を
+   * 利用中/アーカイブ済みのタブで分けて出す(記録一覧の絞り込みと同じ。hooks/useSelectableDecks)。
+   * 期間には左右されないので、期間を変えても選んでいるデッキはそのまま。その期間に対戦が無ければ
+   * グラフは空になる。アーカイブ済みのデッキも選べる(もう使っていないデッキの当時の勝率推移を見る
+   * ことに意味があり、集計側も decks.archived_at を条件に含めていない)。
+   */
+  const {
+    decks: ownDecks,
+    isLoading: isOwnDecksLoading,
+    isError: isOwnDecksError,
+    retry: retryOwnDecks,
+  } = useSelectableDecks(true);
 
-    // 期間の指定は deck-usage API の受け口に合わせる。単月(year_month)かシーズン(season)
-    // しか無く「直近Nヶ月」は渡せないため、そのモードでは月ごとに引いて束ねる。
-    async function fetchDeckUsage(periodParams: Record<string, string>) {
-      const params = new URLSearchParams(periodParams);
-      params.set("regulation_id", String(regulationId));
-
-      const res = await fetch(`/api/users/${userId}/deck-usage?${params.toString()}`, {
-        cache: "no-store",
-      });
-
-      // 取得できなかった月を空扱いにすると選択肢がごっそり消えるため、
-      // 呼び出し側の catch まで投げて「前回の一覧を残す」に倒す。
-      if (!res.ok) throw new Error(`failed to fetch deck usage: ${res.status}`);
-
-      const data: DeckUsageStatType = await res.json();
-
-      return data.decks ?? [];
-    }
-
-    async function fetchOwnDecks() {
-      try {
-        const decks =
-          periodMode === "3months" || periodMode === "6months"
-            ? (
-                await Promise.all(
-                  recentYearMonths(periodMode === "3months" ? 3 : 6).map((yearMonth) =>
-                    fetchDeckUsage({ year_month: yearMonth }),
-                  ),
-                )
-              ).flat()
-            : await fetchDeckUsage({
-                season: periodMode === "current_season" ? currentSeason : seasonYear,
-              });
-
-        // 月ごとに引くと複数月で使ったデッキが重複するため deck_id で1件に畳む
-        const byDeckId = new Map<string, DeckUsageItemType>();
-        for (const deck of decks) {
-          if (!byDeckId.has(deck.deck_id)) byDeckId.set(deck.deck_id, deck);
-        }
-
-        // deck_id は ULID のため文字列降順に並べると新しいデッキが先頭にくる
-        const sortedDecks = [...byDeckId.values()].sort((a, b) =>
-          a.deck_id < b.deck_id ? 1 : a.deck_id > b.deck_id ? -1 : 0,
-        );
-        if (!cancelled) setOwnDecks(sortedDecks);
-      } catch (e) {
-        console.error(e);
-      }
-    }
-
-    fetchOwnDecks();
-    return () => {
-      cancelled = true;
-    };
-  }, [userId, periodMode, seasonYear, currentSeason, regulationId]);
-
-  // 期間を変えて、選択中のデッキがその期間の選択肢から消えた場合は
-  // 「使用したすべてのデッキで集計」に戻す。放置すると select の表示だけが空になり、
-  // グラフは前の絞り込みのまま残ってしまう。
-  // effect で戻すと空の select での描画が一度挟まるので、前回の選択肢を控えて描画中に戻す
-  const [prevOwnDecks, setPrevOwnDecks] = useState(ownDecks);
-  if (prevOwnDecks !== ownDecks) {
-    setPrevOwnDecks(ownDecks);
-    if (deckId && !ownDecks.some((deck) => deck.deck_id === deckId)) setDeckId("");
-  }
-
-  // デッキを絞り込んでいるときは、どのデッキを選んでいるかスプライトでも示す。
+  // デッキを絞り込んでいるときは、どのデッキを選んでいるかスプライトでも示す(シェア画像)。
   // 1体でも登録があれば position でスロットを固定して2枠表示し、1体も無いデッキでは
   // 何も出さない(モンスターボール2つはデッキの手掛かりにならないため)。
-  const selectedDeck = deckId
-    ? ownDecks.find((deck) => deck.deck_id === deckId)
-    : undefined;
-  // 出すのはいまのデッキのスプライト(デッキ一覧と同じもの)。行の pokemon_sprites は期間中に
-  // 使ったバージョンのもので、月ごとに引いて畳む「直近Nヶ月」では最初に使った月のものになってしまう
-  const selectedDeckSprites = deckIdentitySprites(selectedDeck);
-  const deckSprite1 = getDeckSpriteBySlot(selectedDeckSprites, 1);
-  const deckSprite2 = getDeckSpriteBySlot(selectedDeckSprites, 2);
+  // スプライトはいまのデッキのもの(デッキ一覧と同じ)。期間で入れ替わらない
+  const selectedDeck = deckId ? ownDecks.find((deck) => deck.id === deckId) : undefined;
+  const deckSprite1 = getDeckSpriteBySlot(selectedDeck?.sprites ?? [], 1);
+  const deckSprite2 = getDeckSpriteBySlot(selectedDeck?.sprites ?? [], 2);
   const hasDeckSprite = Boolean(deckSprite1 || deckSprite2);
 
   // 描画中の月次推移。ツールチップの計算は描画ごとに作り直す関数から参照する
@@ -436,8 +338,9 @@ export default function UserStatHistoryChart({
           onPress={() => setShareOpen(true)}
         />
       </div>
-      <Card>
-        <CardBody className="gap-3 p-4">
+      {/* 広い画面ではデッキの候補をパネルの下へ重ねて出すので、切り抜かない(TabbedDeckPicker) */}
+      <Card className="lg:overflow-visible">
+        <CardBody className="gap-3 p-4 lg:overflow-visible">
           {/* レギュレーション区分の絞り込み */}
           <RegulationSegmentedControl
             regulationId={regulationId}
@@ -488,35 +391,17 @@ export default function UserStatHistoryChart({
             </div>
           </div>
 
-          {/* デッキセレクタ（対戦相手のデッキ分析パネルと同様、「使用したすべてのデッキで集計」がデフォルト）。
-              ネイティブの <select> には画像を入れられないため、選択中デッキのスプライトは
-              セレクタの左に並べて示す（未選択＝全デッキ集計のときは表示しない） */}
-          <div className="flex items-center gap-2">
-            {hasDeckSprite && (
-              <div className="flex items-center gap-0 shrink-0">
-                <PokemonSprite id={deckSprite1?.id} size={OWN_DECK_SPRITE_SIZE} />
-                <PokemonSprite id={deckSprite2?.id} size={OWN_DECK_SPRITE_SIZE} />
-              </div>
-            )}
-            <div className="relative flex-1 min-w-0">
-              <select
-                name="user-stat-history-deck"
-                value={deckId}
-                onChange={(e) => setDeckId(e.target.value)}
-                className="w-full appearance-none rounded-lg border border-default-200 bg-default-100 pl-3 pr-7 py-1.5 text-xs font-bold text-default-700 focus:outline-none focus:ring-2 focus:ring-primary/50"
-              >
-                <option value="">使用したすべてのデッキで集計</option>
-                {ownDecks.map((deck) => (
-                  <option key={deck.deck_id} value={deck.deck_id}>
-                    {deck.name}
-                  </option>
-                ))}
-              </select>
-              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-default-400 text-[0.625rem]">
-                ▼
-              </span>
-            </div>
-          </div>
+          {/* デッキセレクタ(対戦相手のデッキ分析パネルと同じ。「使用したすべてのデッキで集計」が既定)。
+              利用中/アーカイブ済みのタブで分けた候補から選び、候補と欄にスプライトを出す */}
+          <TabbedDeckPicker
+            value={deckId}
+            onChange={setDeckId}
+            decks={ownDecks}
+            isLoading={isOwnDecksLoading}
+            isError={isOwnDecksError}
+            onRetry={retryOwnDecks}
+            allLabel="使用したすべてのデッキで集計"
+          />
 
           {/* グラフ */}
           {isError ? (

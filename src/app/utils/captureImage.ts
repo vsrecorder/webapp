@@ -399,6 +399,26 @@ export function inlineSvgVarPaints(root: HTMLElement): void {
  * 半透明の端だけが地色と混ざって不透明になる。元々 modern-screenshot が最初に塗っていた
  * 地色を、描き直しのあとにもう一度敷き直すのと同じことをしている。
  */
+/**
+ * data-capture-class を持つ要素の class を、その値へ丸ごと差し替える(書き出し用の複製に対して呼ぶ)。
+ *
+ * 画面では本人向けの見た目にしつつ、シェア画像では別の見た目で写したい要素に使う。
+ * たとえば集計から外した対戦の行は、画面では勝敗の色を外して warning の色にするが、シェア画像では
+ * 「集計対象外」のチップと同じく集計の設定を写さないので、元の勝敗の色で描く。
+ * 値は Tailwind が検出できるよう、呼び出し側でクラス名をリテラルのまま書いておくこと。
+ */
+export function applyCaptureClassSwaps(root: HTMLElement): void {
+  const targets = [
+    ...(root.matches("[data-capture-class]") ? [root] : []),
+    ...root.querySelectorAll<HTMLElement>("[data-capture-class]"),
+  ];
+  for (const node of targets) {
+    const next = node.dataset.captureClass;
+    if (next !== undefined) node.className = next;
+    delete node.dataset.captureClass;
+  }
+}
+
 export function fillCanvasBackground(canvas: HTMLCanvasElement, color: string): void {
   const context2d = canvas.getContext("2d");
   if (!context2d) return;
@@ -590,6 +610,9 @@ export async function captureThemedPng(
   clone
     .querySelectorAll<HTMLElement>('[data-capture-hide="true"], .capture-hide')
     .forEach((node) => node.remove());
+
+  // 画面と書き出し画像で見た目を変えたい要素は、書き出し用のクラスに差し替える
+  applyCaptureClassSwaps(clone);
 
   // bare 指定時はサービスフッターを付けない(カードが自前でサービス表記を内包する)
   const service = bare ? null : buildServiceFooter(isDark);

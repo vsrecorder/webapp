@@ -88,5 +88,17 @@ describe("RecordCardBase のタグの列", () => {
     expect(row).toBeTruthy();
     expect(row!.className).toContain("overflow-y-hidden");
     expect(row!.className).toContain("overscroll-x-contain");
+    // 列の上から始めた縦の動きは外の一覧へ渡す(モーダルの中の contain を縦だけ auto に戻す)
+    expect(row!.className).toContain("overscroll-y-auto");
+  });
+
+  it("カードの本体は縦の動きだけをスクロールに使う(モーダルの中で一覧が左右に跳ねない)", () => {
+    // touch-action はスクロールの箱(HeroUI の CardBody は overflow-y-auto)で初期値に戻るので、
+    // モーダルの本文だけでなくカードの本体にも要る
+    renderCard();
+
+    const body = screen.getByText("リザードンex").closest<HTMLElement>("[class*='touch-pan-y']");
+    expect(body).toBeTruthy();
+    expect(body!.className).toContain("overflow-y-auto");
   });
 });

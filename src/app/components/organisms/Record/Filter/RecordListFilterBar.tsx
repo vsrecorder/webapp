@@ -59,9 +59,11 @@ type Props = {
 };
 
 // チップの列のスクロール。横にだけ送れる列にする(縦は外の一覧へ渡す)。
-// overscroll-x-contain は、横の端まで送ったときにモーダルの外枠・ページへ伝えないため
+// overscroll-x-contain は、横の端まで送ったときにモーダルの外枠・ページへ伝えないため。
+// overscroll-y-auto は、列の上から始めた縦の動きを外の一覧へ渡すため(モーダルの中では react-aria が
+// 全要素に contain を付け、WebKit は contain の向きを親へ渡さない。縦は明示して auto に戻す)
 const CHIP_ROW_SCROLL =
-  "overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
+  "overflow-x-auto overflow-y-hidden overscroll-x-contain overscroll-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
 
 /*
  * 記録一覧の絞り込みのバー。左に「絞り込み」(シートを開く)、右に効いている条件のチップ。

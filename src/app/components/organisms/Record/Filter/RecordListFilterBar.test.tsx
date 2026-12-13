@@ -131,6 +131,8 @@ describe("RecordListFilterBar", () => {
       expect(row, placement).toBeTruthy();
       expect(row!.className, placement).toContain("overflow-y-hidden");
       expect(row!.className, placement).toContain("overscroll-x-contain");
+      // 列の上から始めた縦の動きは外の一覧へ渡す(モーダルの中の contain を縦だけ auto に戻す)
+      expect(row!.className, placement).toContain("overscroll-y-auto");
       cleanup();
     }
   });

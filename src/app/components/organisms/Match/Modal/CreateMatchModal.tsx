@@ -214,7 +214,7 @@ export default function CreateMatchModal({
   const [pokemonSprite1, setPokemonSprite1] = useState<PokemonSpriteType | null>(null);
   const [pokemonSprite2, setPokemonSprite2] = useState<PokemonSpriteType | null>(null);
 
-  // モーダルが開いているときだけ相手デッキ候補を取得する。
+  // モーダルが開いているときだけ相手のデッキ候補を取得する。
   // 自身の履歴を先頭に、不足分を他ユーザの候補で埋めたものを上流が返す
   // （併合・重複排除・期間の絞り込み・出現回数の集計はすべて上流で済んでいる）
   const { data: candidates, mutate: mutateCandidates } =
@@ -501,11 +501,11 @@ export default function CreateMatchModal({
       // 使用デッキのきずなLv.が動く(対戦の数・勝敗・メモ)
       refreshKizuna();
 
-      // 「続けて対戦結果を追加する」で直前に入力した相手デッキ(スプライト含む)が候補に出るよう、
-      // 相手デッキ候補を取り直しておく(自身の履歴は上流でキャッシュしていないので即座に反映される)。
+      // 「続けて対戦結果を追加する」で直前に入力した相手のデッキ(スプライト含む)が候補に出るよう、
+      // 相手のデッキ候補を取り直しておく(自身の履歴は上流でキャッシュしていないので即座に反映される)。
       mutateCandidates();
 
-      // 施策E-1: 現在の対戦環境で、使用デッキがこの相手デッキに何勝何敗かを返す。
+      // 施策E-1: 現在の対戦環境で、使用デッキがこの相手のデッキに何勝何敗かを返す。
       // 出すときはフォームを閉じずにリセットして背後に残し(「続けて追加」でそのまま入力可)、
       // その上にリターンのシートを重ねる。シートが「追加しました」を伝えるため成功トーストは出さない。
       // 記録が集計対象外(ignore_stats_flg)のときは出さない(集計に今の1戦が入らないため)。

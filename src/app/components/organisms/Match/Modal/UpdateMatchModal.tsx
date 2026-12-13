@@ -185,7 +185,7 @@ export default function UpdateMatchModal({
   const [pokemonSprite1, setPokemonSprite1] = useState<PokemonSpriteType | null>(null);
   const [pokemonSprite2, setPokemonSprite2] = useState<PokemonSpriteType | null>(null);
 
-  // モーダルが開いているときだけ相手デッキ候補を取得する。
+  // モーダルが開いているときだけ相手のデッキ候補を取得する。
   // 自身の履歴を先頭に、不足分を他ユーザの候補で埋めたものを上流が返す
   // （併合・重複排除・期間の絞り込み・出現回数の集計はすべて上流で済んでいる）
   const { data: candidates } = useSWR<OpponentDeckCandidatesGetResponseType>(

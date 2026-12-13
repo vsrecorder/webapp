@@ -15,7 +15,7 @@ const SPEC_PARAMS = ["opponents_deck_info", "pokemon_sprite_id_1", "pokemon_spri
 const UNKNOWN_TITLE = "(タイトル不明)";
 
 /*
- * 相手デッキの組み合わせ 1 つの対戦の一覧。一括編集で、その表記をどの記録でどんな対戦結果に
+ * 相手のデッキの組み合わせ 1 つの対戦の一覧。一括編集で、その表記をどの記録でどんな対戦結果に
  * 付けたのかを見せるために使う。
  *
  *   GET /api/matches/opponent_decks/matches?opponents_deck_info=…&pokemon_sprite_id_1=…&pokemon_sprite_id_2=…

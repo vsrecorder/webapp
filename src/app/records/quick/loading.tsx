@@ -1,7 +1,7 @@
 import { Card, CardBody, Skeleton } from "@heroui/react";
 
 // /records/quick の Suspense 境界。実ページ(TemplateQuickRecordCreate)と同じ
-// カード枠と入力レイアウト（相手デッキ→先攻/後攻→結果→詳細→保存ボタン）に骨格を揃え、
+// カード枠と入力レイアウト（相手のデッキ→先攻/後攻→結果→詳細→保存ボタン）に骨格を揃え、
 // サーバレンダリング待ちの間に画面が固まって見えるのを防ぐ。
 export default function Loading() {
   return (

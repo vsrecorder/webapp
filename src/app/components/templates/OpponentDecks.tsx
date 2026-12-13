@@ -57,7 +57,7 @@ import { getSpriteBySlot } from "@app/utils/spriteSlot";
 import { MAX_OPPONENTS_DECK_INFO_LENGTH, exceedsTextLength } from "@app/utils/textLength";
 
 /*
- * 相手デッキの一括編集。自分の対戦結果に付けた相手デッキを「表記 × アイコン(スプライト)」の
+ * 相手のデッキの一括編集。自分の対戦結果に付けた相手のデッキを「表記 × アイコン(スプライト)」の
  * 組み合わせで一覧にし、選んだ組み合わせの対戦をまとめて別の表記・アイコンに置き換える。
  *
  * 表記ゆれ(「ドラパ」「ドラパルトex」)やアイコンの付け忘れがあると、対戦相手のデッキ分析で
@@ -465,7 +465,7 @@ function EditOpponentDeck({
       onReplaced(ret.updated_count);
     } catch {
       addToast({
-        title: "相手デッキを変更できませんでした",
+        title: "相手のデッキを変更できませんでした",
         description: "時間をおいてやり直してください",
         color: "danger",
         timeout: 5000,
@@ -540,7 +540,7 @@ function EditOpponentDeck({
             {/* classNames.input の text-base(16px) は必須。iOS Safari は 16px 未満の入力欄に
               フォーカスするとページを拡大してしまう */}
             <Input
-              aria-label="変更後の相手デッキ"
+              aria-label="変更後の相手のデッキ"
               value={deckInfo}
               onValueChange={(value) => {
                 setDeckInfo(value);
@@ -554,7 +554,7 @@ function EditOpponentDeck({
               isInvalid={isTooLong || isEmpty}
               errorMessage={
                 isEmpty
-                  ? "相手デッキの表記を入力してください"
+                  ? "相手のデッキの表記を入力してください"
                   : `${MAX_OPPONENTS_DECK_INFO_LENGTH}文字以内で入力してください`
               }
             />
@@ -635,7 +635,7 @@ function EditOpponentDeck({
             />
           </div>
           <p className="text-small">
-            {deck.count}戦の相手デッキを「{to.opponents_deck_info}」に変更します。
+            {deck.count}戦の相手のデッキを「{to.opponents_deck_info}」に変更します。
             {mergeTarget && (
               <>
                 すでにある「{mergeTarget.opponents_deck_info}」の{mergeTarget.count}
@@ -774,8 +774,8 @@ export default function OpponentDecks() {
     addToast(
       updatedCount > 0
         ? {
-            title: "相手デッキを変更しました",
-            description: `${updatedCount}戦の相手デッキを変更しました`,
+            title: "相手のデッキを変更しました",
+            description: `${updatedCount}戦の相手のデッキを変更しました`,
             color: "success",
             timeout: 3000,
           }
@@ -800,7 +800,7 @@ export default function OpponentDecks() {
     <div className="mx-auto flex w-full max-w-md flex-col gap-4 pt-4 pb-6">
       <div className="flex flex-col gap-1.5">
         <h1 className="text-2xl font-black leading-none tracking-tight text-foreground">
-          相手デッキの一括編集
+          相手のデッキの一括編集
         </h1>
         <p className="text-xs leading-relaxed text-default-400">
           同じ表記・アイコンの対戦をまとめて変更できます。表記ゆれ（例：「ドラパ」と「ドラパルトex」）を揃えると、対戦相手のデッキ分析で同じデッキとして数えられます。
@@ -819,7 +819,7 @@ export default function OpponentDecks() {
         <>
           <div className="flex items-center gap-2">
             <Input
-              aria-label="相手デッキを検索"
+              aria-label="相手のデッキを検索"
               value={query}
               onValueChange={setQuery}
               placeholder="表記で検索"
@@ -845,18 +845,18 @@ export default function OpponentDecks() {
             <ListSkeleton />
           ) : error ? (
             <FetchError
-              message="相手デッキの一覧を取得できませんでした"
+              message="相手のデッキの一覧を取得できませんでした"
               onRetry={() => void mutate()}
               isRetrying={isValidating}
               compact
             />
           ) : decks.length === 0 ? (
             <div className="rounded-xl bg-default-100 px-3 py-4 text-center text-small text-default-600">
-              相手デッキを入力した対戦がまだありません
+              相手のデッキを入力した対戦がまだありません
             </div>
           ) : shown.length === 0 ? (
             <div className="rounded-xl bg-default-100 px-3 py-4 text-center text-small text-default-600">
-              「{query.trim()}」を含む相手デッキはありません
+              「{query.trim()}」を含む相手のデッキはありません
             </div>
           ) : (
             <>

@@ -27,10 +27,10 @@ export type RecapPostContext = {
   stat: UserStatType;
   deck?: DeckUsageItemType;
   opponent?: OpponentDeckUsageItemType;
-  // 相手デッキ集計側の総試合数。usage_rate の分母はこちらなので、
+  // 相手のデッキ集計側の総試合数。usage_rate の分母はこちらなので、
   // 「N戦中M回」を書くときは stat.total_matches ではなくこれを使う
   opponentTotalMatches?: number;
-  // 相手デッキの、同じ期間の環境全体での使用率(0〜1)。引けなければ null
+  // 相手のデッキの、同じ期間の環境全体での使用率(0〜1)。引けなければ null
   envRate?: number | null;
   streak?: UserStreakType;
   // 大会スタンプの行(カードに出したもの)。カードが無い期間は undefined
@@ -75,7 +75,7 @@ export function pickShareAllKinds(kinds: RecapCardKind[]): RecapCardKind[] {
 export const RECAP_CARD_LABEL: Record<RecapCardKind, string> = {
   summary: "まとめ",
   deck: "相棒デッキ",
-  opponent: "相手デッキ",
+  opponent: "相手のデッキ",
   events: "大会スタンプ",
   streak: "連続記録",
   outro: "締め",

@@ -7,7 +7,7 @@ import { RecordGetByIdResponseType } from "@app/types/record";
 import { MatchGetResponseType } from "@app/types/match";
 
 /*
- * 対戦の編集・詳細モーダルは、マウントすると相手デッキ候補などの取得が走る。
+ * 対戦の編集・詳細モーダルは、マウントすると相手のデッキ候補などの取得が走る。
  * ここで見たいのはパネルの状態(骨格 / 対戦一覧 / 0件 / 取得失敗)の描き分けなので、
  * 中身は出さない形に置き換える。
  */
@@ -218,7 +218,7 @@ describe("Matches の並び替え", () => {
    * 並び替えの PUT は押した時点の予選/決勝のしるしを持っている。送信中に編集でしるしを
    * 付け替えると、あとから届いた並び替えがサーバ側のしるしを古い値へ戻してしまう
    */
-  // 対戦のボタン(相手デッキ名の入った行)
+  // 対戦のボタン(相手のデッキ名の入った行)
   const matchButton = (deck: string) => screen.getByText(deck).closest("button")!;
 
   it("並び替えの送信中は、対戦の編集を開かない。終わったら開ける", async () => {

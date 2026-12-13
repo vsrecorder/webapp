@@ -13,7 +13,7 @@ import { fetchUpstream, upstreamErrorResponse, upstreamUrl } from "@app/utils/up
 import { signUpstreamToken } from "@app/utils/upstreamToken";
 
 /*
- * 自分の対戦結果に付けた相手デッキの一覧と、同じ組み合わせの対戦の一括置き換え。
+ * 自分の対戦結果に付けた相手のデッキの一覧と、同じ組み合わせの対戦の一括置き換え。
  *
  *   GET /api/matches/opponent_decks  … 表記 × スプライトごとの対戦の数
  *   PUT /api/matches/opponent_decks  … { from, to } で from と同じ対戦をまとめて to にする

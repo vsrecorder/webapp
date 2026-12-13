@@ -1,6 +1,6 @@
 import { MatchPokemonSpriteType } from "@app/types/pokemon_sprite";
 
-// 自分の対戦結果に付けた相手デッキの組み合わせ(表記 × スロット1/2のスプライト)1件。
+// 自分の対戦結果に付けた相手のデッキの組み合わせ(表記 × スロット1/2のスプライト)1件。
 // 上流(core-apiserver)の GET /api/v1beta/matches/opponent_decks が返す。項目名は対戦結果と揃えてある
 export type OpponentDeckType = {
   opponents_deck_info: string;
@@ -15,7 +15,7 @@ export type OpponentDecksGetResponseType = {
   data: OpponentDeckType[];
 };
 
-// 相手デッキの表記とスプライトの指定
+// 相手のデッキの表記とスプライトの指定
 export type OpponentDeckSpecType = {
   opponents_deck_info: string;
   pokemon_sprites: MatchPokemonSpriteType[];
@@ -41,7 +41,7 @@ export type OpponentDeckMatchGameType = {
   winnging_flg: boolean;
 };
 
-// 相手デッキの組み合わせに当てはまる対戦 1 件と、その対戦を付けた記録の見出し。
+// 相手のデッキの組み合わせに当てはまる対戦 1 件と、その対戦を付けた記録の見出し。
 // 上流の GET /api/v1beta/matches/opponent_decks/matches が返す(開催日の新しい順・最大 100 件)
 export type OpponentDeckMatchType = {
   id: string;

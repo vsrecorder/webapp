@@ -314,7 +314,7 @@ export default function RecordListFilterSheet({
             </ModalHeader>
 
             <ModalBody ref={bodyRef} style={scrollEdgeFadeStyle("y", bodyEdges, 40)} className="flex flex-col gap-5 pb-4">
-              <Section title="キーワード" note="大会名・会場・相手デッキ・対戦のメモ">
+              <Section title="キーワード" note="大会名・会場・相手のデッキ・対戦のメモ">
                 <Input
                   aria-label="キーワード"
                   value={keyword}

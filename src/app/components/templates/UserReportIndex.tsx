@@ -357,7 +357,7 @@ export default function TemplateUserReportIndex({ userId }: Props) {
                     レポートにする記録がまだありません
                   </span>
                   <span className="text-[0.6875rem] leading-relaxed text-default-500">
-                    勝敗と相手デッキだけなら10秒で残せます。1戦記録すると、その月の
+                    勝敗と相手のデッキだけなら10秒で残せます。1戦記録すると、その月の
                     レポートが作られます。
                   </span>
                 </div>

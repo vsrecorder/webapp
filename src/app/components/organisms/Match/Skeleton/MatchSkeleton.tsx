@@ -31,7 +31,7 @@ export function matchPanelHeight(rowsEditable: boolean, withAddButton: boolean):
 }
 
 // 対戦行の骨格。実態(Matches)の1行に合わせて
-// 「並び替えガター(編集時)＋W/Lバッジ＋相手スプライト2枚＋相手デッキ名/チップ2行」を並べる。
+// 「並び替えガター(編集時)＋W/Lバッジ＋相手スプライト2枚＋相手のデッキ名/チップ2行」を並べる。
 function Rows({
   enableUpdateMatchModalButton,
 }: {
@@ -69,7 +69,7 @@ function Rows({
               <Skeleton className="h-11 w-11 rounded-lg" />
               <Skeleton className="h-11 w-11 rounded-lg" />
             </div>
-            {/* 相手デッキ名＋チップ(先攻/後攻・サイド差など)の2行 */}
+            {/* 相手のデッキ名＋チップ(先攻/後攻・サイド差など)の2行 */}
             <div className="flex min-w-0 flex-1 flex-col gap-1">
               <Skeleton className="h-5 w-32 rounded-md" />
               <div className="flex gap-1">

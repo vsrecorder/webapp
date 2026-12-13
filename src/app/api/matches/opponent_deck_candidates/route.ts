@@ -7,7 +7,7 @@ import { OpponentDeckCandidatesGetResponseType } from "@app/types/opponent_deck_
 import { fetchUpstream, upstreamErrorResponse, upstreamUrl } from "@app/utils/upstream";
 import { signUpstreamToken } from "@app/utils/upstreamToken";
 
-// 相手デッキの入力候補。自身の履歴からの候補を先頭に、不足分を全ユーザーの候補で埋めたものを
+// 相手のデッキの入力候補。自身の履歴からの候補を先頭に、不足分を全ユーザーの候補で埋めたものを
 // 上流がまとめて返す(併合・重複排除・期間の絞り込み・出現回数の集計はすべて上流で済んでいる)。
 export async function GET(request: NextRequest) {
   const session = await auth();

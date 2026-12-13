@@ -220,12 +220,12 @@ export default function UserMenu({ user, iconUrl, isDevEnv }: Props) {
               key="opponent-decks"
               color="default"
               startContent={<LuPencilLine className="w-4 h-4" />}
-              description="相手デッキの表記ゆれをまとめて直す"
+              description="相手のデッキの表記ゆれをまとめて直す"
               onPress={() => {
                 router.push("/users/opponent_decks");
               }}
             >
-              相手デッキの一括編集
+              相手のデッキの一括編集
             </DropdownItem>
             <DropdownItem
               key="deck_meta"

@@ -154,7 +154,7 @@ export default function TemplateUserReport({ userId, period }: Props) {
   const topDeck = topDecks[0] ?? null;
   const topOpponent = topOpponents[0] ?? null;
 
-  // 相手デッキが決まってから、その期間の環境データを引く（相手がいない期間は引かない）
+  // 相手のデッキが決まってから、その期間の環境データを引く（相手がいない期間は引かない）
   useEffect(() => {
     if (!topOpponent) return;
 
@@ -181,7 +181,7 @@ export default function TemplateUserReport({ userId, period }: Props) {
     [stat, period],
   );
 
-  // usage_rate の分母は相手デッキ集計側で数えた試合数。戦績(stat)側の試合数とは
+  // usage_rate の分母は相手のデッキ集計側で数えた試合数。戦績(stat)側の試合数とは
   // 集計条件が異なりうるため、「N戦中M回」はこちらを分母にして率と食い違わせない。
   const opponentTotalMatches = opponentStat?.total_matches || stat?.total_matches || 0;
 
@@ -451,7 +451,7 @@ function EmptyPeriod({ period }: { period: RecapPeriod }) {
           <span className="text-[0.6875rem] leading-relaxed text-default-500">
             {ended
               ? "この期間はもう終わっています。いまの対戦を1戦記録すると、新しい期間のレポートが作られます。"
-              : "勝敗と相手デッキだけなら10秒で残せます。1戦記録すると、この期間のレポートが作られます。"}
+              : "勝敗と相手のデッキだけなら10秒で残せます。1戦記録すると、この期間のレポートが作られます。"}
           </span>
         </div>
 

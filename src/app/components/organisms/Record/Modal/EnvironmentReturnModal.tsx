@@ -10,7 +10,7 @@ import { MatchPokemonSpriteType } from "@app/types/pokemon_sprite";
 import { OpponentMatchup, OpponentMatchupCounts } from "@app/utils/deckMatchup";
 
 // 施策E-1: 対戦結果を保存した直後に、下からせり上がるシート。
-// 現在の対戦環境で、使用デッキがその相手デッキに何勝何敗・勝率何%かを返し、
+// 現在の対戦環境で、使用デッキがその相手のデッキに何勝何敗・勝率何%かを返し、
 // 「1戦の記録」を「相手との相性が見えてくる記録」に変える。
 // 親は「使用デッキと相手のスプライトがあり、記録が現在の対戦環境に入っている」ときに開く
 // (数字の用意は utils/deckMatchup の fetchOpponentMatchup)。数字には今の1戦が含まれる。
@@ -23,7 +23,7 @@ type Props = {
   savedLabel: string;
   opponentName: string;
   opponentSprites: MatchPokemonSpriteType[];
-  // 現在の対戦環境での、使用デッキ対この相手デッキの通算(今の1戦を含む)
+  // 現在の対戦環境での、使用デッキ対この相手のデッキの通算(今の1戦を含む)
   matchup: OpponentMatchup;
   victory: boolean;
   // 今の1戦が引き分け(BO3のダブルドローなど)か
@@ -127,7 +127,7 @@ export default function EnvironmentReturnModal({
             </span>
           </div>
 
-          {/* 相手デッキ */}
+          {/* 相手のデッキ */}
           <div className="flex flex-col gap-3.5 rounded-2xl bg-default-50 border border-default-100 p-4">
             <div className="flex items-center gap-3 min-w-0">
               <div className="flex items-center gap-0 shrink-0">

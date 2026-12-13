@@ -851,11 +851,15 @@ export default function OpponentDecks() {
               compact
             />
           ) : decks.length === 0 ? (
-            <div className="rounded-xl bg-default-100 px-3 py-4 text-center text-small text-default-600">
-              相手のデッキを入力した対戦がまだありません
+            <div className="rounded-xl bg-default-100 px-3 py-4 text-center text-small text-balance break-keep text-default-600">
+              {/* 狭い画面で「…ありませ/ん」と1字だけ落ちないよう、文節の切れ目でだけ折って行の長さを揃える */}
+              相手のデッキを<wbr />
+              入力した<wbr />
+              対戦が<wbr />
+              まだありません
             </div>
           ) : shown.length === 0 ? (
-            <div className="rounded-xl bg-default-100 px-3 py-4 text-center text-small text-default-600">
+            <div className="rounded-xl bg-default-100 px-3 py-4 text-center text-small text-balance text-default-600">
               「{query.trim()}」を含む相手のデッキはありません
             </div>
           ) : (

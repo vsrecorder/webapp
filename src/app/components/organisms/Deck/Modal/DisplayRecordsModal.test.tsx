@@ -79,6 +79,11 @@ const DECK = {
   archived_at: "0001-01-01T00:00:00Z",
 } as unknown as DeckGetByIdResponseType;
 
+const OTHER_DECK = {
+  ...DECK,
+  id: "01KDECK0000000000000000003",
+} as unknown as DeckGetByIdResponseType;
+
 const renderModal = (isOpen = true) =>
   render(<DisplayRecordsModal deck={DECK} isOpen={isOpen} onOpenChange={() => {}} onClose={() => {}} />);
 
@@ -106,6 +111,8 @@ describe("DisplayRecordsModal の絞り込み", () => {
     fireEvent.click(bar);
     await waitFor(() => expect(records().getAttribute("data-reg")).toBe("1"));
     expect(sessionStorage.getItem("deckRecordsModalFilter")).toBe("reg=1");
+    // どのデッキの条件かも一緒に残す(ほかのデッキのモーダルに戻さないため)
+    expect(sessionStorage.getItem("deckRecordsModalDeckId")).toBe(DECK.id);
   });
 
   it("記録の無いデッキではバーを出さない。ほかのタブへ切り替えても出さない", async () => {
@@ -154,17 +161,60 @@ describe("DisplayRecordsModal の絞り込み", () => {
 
     await waitFor(() => expect(records().getAttribute("data-reg")).toBe(""));
     expect(sessionStorage.getItem("deckRecordsModalFilter")).toBe("");
+    expect(sessionStorage.getItem("deckRecordsModalDeckId")).toBe(DECK.id);
   });
 
-  it("詳細から戻って開き直すときは、タブと条件を復元する", async () => {
+  it("閉じると保存も消す", async () => {
+    const { rerender } = renderModal();
+    fireEvent.click(await screen.findByRole("button", { name: "バーで条件を選ぶ" }));
+    await waitFor(() => expect(sessionStorage.getItem("deckRecordsModalFilter")).toBe("reg=1"));
+
+    rerender(<DisplayRecordsModal deck={DECK} isOpen={false} onOpenChange={() => {}} onClose={() => {}} />);
+
+    await waitFor(() => expect(sessionStorage.getItem("deckRecordsModalFilter")).toBeNull());
+    expect(sessionStorage.getItem("deckRecordsModalSelectedTab")).toBeNull();
+    expect(sessionStorage.getItem("deckRecordsModalDeckId")).toBeNull();
+  });
+
+  it("閉じているモーダルは保存しない(一度開いたデッキごとに残り、開いているモーダルの保存を上書きしてしまう)", async () => {
+    renderModal();
+    fireEvent.click(await screen.findByRole("button", { name: "バーで条件を選ぶ" }));
+    await waitFor(() => expect(sessionStorage.getItem("deckRecordsModalFilter")).toBe("reg=1"));
+
+    render(<DisplayRecordsModal deck={OTHER_DECK} isOpen={false} onOpenChange={() => {}} onClose={() => {}} />);
+    await act(async () => {});
+
+    expect(sessionStorage.getItem("deckRecordsModalFilter")).toBe("reg=1");
+    expect(sessionStorage.getItem("deckRecordsModalSelectedTab")).toBe("all");
+    expect(sessionStorage.getItem("deckRecordsModalDeckId")).toBe(DECK.id);
+  });
+
+  // 詳細から、このデッキ(DECK)の記録一覧モーダルへ戻ってきたときの sessionStorage
+  const setReturnFromDetail = ({ savedDeckId = DECK.id } = {}) => {
     sessionStorage.setItem("reopenModalRecordId", "01KREC00000000000000000001");
     sessionStorage.setItem("deckRecordsModalSelectedTab", "official");
     sessionStorage.setItem("deckRecordsModalFilter", "reg=1&type=4");
+    sessionStorage.setItem("deckRecordsModalDeckId", savedDeckId);
+  };
+
+  it("詳細から戻って開き直すときは、タブと条件を復元する", async () => {
+    setReturnFromDetail();
 
     renderModal();
 
     const official = await screen.findByTestId("records-official");
     expect(official.getAttribute("data-reg")).toBe("1");
     expect(official.getAttribute("data-type")).toBe("4");
+  });
+
+  it("保存したのがほかのデッキなら、タブも条件も復元しない", async () => {
+    // 戻った先で記録が見つからず再開の印が残ったまま、ほかのデッキの記録一覧を開いたとき(2026-12-13 に再現)
+    setReturnFromDetail({ savedDeckId: OTHER_DECK.id });
+
+    renderModal();
+
+    const all = await screen.findByTestId("records-all");
+    expect(all.getAttribute("data-reg")).toBe("");
+    expect(screen.queryByTestId("records-official")).toBeNull();
   });
 });

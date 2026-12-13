@@ -181,9 +181,14 @@ export default function RecordCardBase({
                 {/* タグ。タグが多いときはここが縮んで横スクロールになり、
                     後ろの「集計対象外」は押し出されずに残る。
                     行を増やすとタグ数でカードの高さが変わって一覧がガタつくため、
-                    この行の高さ(h-5)は保ったままにする。 */}
+                    この行の高さ(h-5)は保ったままにする。
+                    overflow-y-hidden は、横スクロールの列を縦のスクロールの箱にしないため。
+                    overflow-x-auto だけだと overflow-y も auto に計算され、iOS では横にあふれた
+                    この列が縦のフリックを受け取ってタグが上下に跳ねる(モーダルの中では react-aria が
+                    overscroll-behavior: contain を付けるので外へ渡らない。DeckCardDetailRow と同じ対策)。
+                    overscroll-x-contain は、横の端まで送ったときにモーダルの外枠へ伝えないため */}
                 {tags && tags.length > 0 && (
-                  <div className="min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  <div className="min-w-0 overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                     <TagChips tags={tags} nowrap />
                   </div>
                 )}

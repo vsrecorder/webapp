@@ -278,7 +278,11 @@ export default function DeckOpponentAnalysisPanel({
           onSelectionChange={(key) => setPeriodMode(key as PeriodMode)}
           classNames={{
             base: "w-full",
-            tabList: "w-full",
+            // fullWidth ではみ出さないので、HeroUI 既定の overflow-x-scroll を打ち消す。
+            // overflow の指定を持つのにはみ出していない要素は、モーダルの中(対戦相手の分析)では
+            // iOS でその上から始めたスワイプを react-aria(usePreventScroll)が止める。
+            // タブとタブの隙間に指を置くと一覧が縦に動かなかった(他のモーダルのタブと同じ対策)
+            tabList: "w-full overflow-x-visible",
             tab: "h-9 px-0.5",
             tabContent: "font-bold text-[0.6875rem] leading-tight",
           }}

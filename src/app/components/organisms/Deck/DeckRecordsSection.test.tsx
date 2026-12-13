@@ -221,6 +221,25 @@ describe("DeckRecordsSection の絞り込みのバーの出し分け", () => {
     expect(screen.getByRole("button", { name: "絞り込み" })).toBeTruthy();
   });
 
+  it("対戦の無いデッキを条件付きの URL で開き、条件をすべて外しても、バーは出したままにする", () => {
+    // 絞り込み中は一覧が記録の有無を知らせてこない。条件を外した瞬間に出す理由が無くなって消えていた
+    window.history.replaceState(null, "", "/decks/deck-1?q=%E5%B9%95%E5%BC%B5");
+    renderSection(false);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Tonamel" }));
+    fireEvent.click(screen.getByRole("button", { name: "「幕張」の条件を外す" }));
+    expect(screen.getByRole("button", { name: "絞り込み" })).toBeTruthy();
+
+    // 記録の無い種別のタブで「無い」と知らされても、消さない(「すべて」に無いと分かるまで)
+    act(() => reportHasRecords?.(false));
+    expect(screen.getByRole("button", { name: "絞り込み" })).toBeTruthy();
+
+    // 「すべて」タブで本当に無いと分かったら消す
+    fireEvent.click(screen.getByRole("tab", { name: "すべて" }));
+    act(() => reportHasRecords?.(false));
+    expect(screen.queryByRole("button", { name: "絞り込み" })).toBeNull();
+  });
+
   it("条件付きの URL で開いたときは、記録の有無が分かる前でもバーを出す(条件を外せるように)", () => {
     window.history.replaceState(null, "", "/decks/deck-1?q=%E5%B9%95%E5%BC%B5");
     renderSection(false);

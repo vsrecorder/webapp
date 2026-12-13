@@ -9,6 +9,7 @@ import RecordListFilterBar from "@app/components/organisms/Record/Filter/RecordL
 
 import { DeckGetByIdResponseType } from "@app/types/deck";
 
+import { useFittedTabList } from "@app/hooks/useFittedTabList";
 import { useModalDragToClose } from "@app/hooks/useModalDragToClose";
 import { useModalEntered } from "@app/hooks/useModalEntered";
 import { closingPassthroughClassNames } from "@app/utils/modal";
@@ -90,6 +91,8 @@ export default function DisplayRecordsModal({
   onClose,
 }: Props) {
   const attachHeader = useModalDragToClose(onClose);
+  // タブの列は、収まっている間だけスクロールの箱でなくす(はみ出す幅の端末では横に送れるようにする)
+  const { tabListRef, tabListFitClass } = useFittedTabList();
   // 既定は "すべて"。詳細ページからの戻り（再開）時のみ、遷移前のタブを復元する（このデッキのものだけ）。
   // 通常のオープンでは常に "すべて" から始まる。
   // lazy 初期化で復元することで、保存用エフェクトとの競合を避ける。
@@ -297,13 +300,15 @@ export default function DisplayRecordsModal({
                   // fixed だと画面幅いっぱいに広がるため、モーダルが画面より狭くなる
                   // タブレット以上(base の sm:mx-6 / lg:max-w-2xl)ではみ出していた
                   className="absolute z-50 left-0 right-0"
+                  ref={tabListRef}
                   classNames={{
                     cursor: "",
                     tab: "h-8",
-                    // HeroUI 既定の overflow-x-scroll を打ち消す。実際には溢れないのに
+                    // 収まっている間は HeroUI 既定の overflow-x-scroll を打ち消す。溢れていないのに
                     // overflow を持つ要素は、iOS でその上から始まるスワイプが
-                    // usePreventScroll(react-aria) に殺されるため(他モーダルのTabsと同じ対策)
-                    tabList: "overflow-x-visible",
+                    // usePreventScroll(react-aria) に殺されるため(他モーダルのTabsと同じ対策)。
+                    // 幅 360px 以下では4つのタブが収まらないので、そのときは横に送れるようにする(useFittedTabList)
+                    tabList: tabListFitClass,
                     tabContent: "font-bold",
                   }}
                 >

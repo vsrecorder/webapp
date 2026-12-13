@@ -24,6 +24,7 @@ import { EXCLUDE_DEFAULT_MATCHES_QUERY } from "@app/utils/excludeDefaultMatches"
 import OpponentDeckDistributionChart from "@app/components/organisms/DeckUsage/OpponentDeckDistributionChart";
 import { CHART_BOX_NORMAL } from "@app/components/organisms/DeckUsage/pieChartLayout";
 import FetchError from "@app/components/molecules/FetchError";
+import { useFittedTabList } from "@app/hooks/useFittedTabList";
 import useOldestRecordEventDate from "@app/hooks/useOldestRecordEventDate";
 
 type PeriodMode = "all" | "month" | "environment" | "season" | "regulation";
@@ -56,6 +57,8 @@ export default function DeckOpponentAnalysisPanel({
   const userId = session?.user?.id;
 
   const [periodMode, setPeriodMode] = useState<PeriodMode>("all");
+  // タブの列は、収まっている間だけスクロールの箱でなくす(はみ出す幅の端末では横に送れるようにする)
+  const { tabListRef, tabListFitClass } = useFittedTabList();
   const [yearMonth, setYearMonth] = useState<string>(getCurrentYearMonth);
   const [environments, setEnvironments] = useState<EnvironmentType[]>([]);
   const [environmentId, setEnvironmentId] = useState<string>("");
@@ -274,15 +277,17 @@ export default function DeckOpponentAnalysisPanel({
         <Tabs
           fullWidth
           size="sm"
+          ref={tabListRef}
           selectedKey={periodMode}
           onSelectionChange={(key) => setPeriodMode(key as PeriodMode)}
           classNames={{
             base: "w-full",
-            // fullWidth ではみ出さないので、HeroUI 既定の overflow-x-scroll を打ち消す。
+            // 収まっている間は、HeroUI 既定の overflow-x-scroll を打ち消す(useFittedTabList)。
             // overflow の指定を持つのにはみ出していない要素は、モーダルの中(対戦相手の分析)では
             // iOS でその上から始めたスワイプを react-aria(usePreventScroll)が止める。
-            // タブとタブの隙間に指を置くと一覧が縦に動かなかった(他のモーダルのタブと同じ対策)
-            tabList: "w-full overflow-x-visible",
+            // タブとタブの隙間に指を置くと一覧が縦に動かなかった(他のモーダルのタブと同じ対策)。
+            // 幅 320px ほどの端末では「レギュレーションマーク」まで収まらないので、そのときは横に送れるようにする
+            tabList: `w-full ${tabListFitClass}`,
             tab: "h-9 px-0.5",
             tabContent: "font-bold text-[0.6875rem] leading-tight",
           }}

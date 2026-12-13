@@ -8,6 +8,12 @@ vi.mock("@app/actions/routerCache", () => ({
   refreshClientRouterCache: () => refreshClientRouterCache(),
 }));
 
+// Next が「そのサーバーアクションは無い」(古い版の画面から呼んだ)ときに投げるエラーの代わり
+class StaleBuildActionError extends Error {}
+vi.mock("next/navigation", () => ({
+  unstable_isUnrecognizedActionError: (error: unknown) => error instanceof StaleBuildActionError,
+}));
+
 const { refreshRecordingNow, RECORDING_NOW_SWR_KEY } =
   await import("@app/utils/recordingNowClient");
 

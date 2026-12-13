@@ -305,6 +305,55 @@ describe("CreateMatchModal", () => {
     expect(toastTitles()).toContain("対戦結果の追加が完了");
   });
 
+  it("この対戦を集計から外して作成すると、その指定を送り、勝率を取りに行かない", async () => {
+    let body: { ignore_stats_flg?: boolean } = {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (String(url) === MATCHES && init?.method === "POST") {
+          body = JSON.parse(String(init.body));
+          return new Response(JSON.stringify(createdMatch), { status: 201, headers: json });
+        }
+        return new Response("[]", { headers: json });
+      }),
+    );
+    const onClose = vi.fn();
+    renderModal({ onClose, setMatches: vi.fn() });
+
+    fireEvent.click(
+      await screen.findByRole("switch", { name: "この対戦を戦績集計から除外する" }),
+    );
+    await submitDefaultVictory();
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(body.ignore_stats_flg).toBe(true);
+    // 今の1戦が集計に入らないので、環境リターン(使用デッキ対相手の勝率)は出さない
+    expect(fetchOpponentMatchup).not.toHaveBeenCalled();
+    expect(toastTitles()).toContain("対戦結果の追加が完了");
+  });
+
+  it("切り替えなければ、集計に含める指定で送る", async () => {
+    let body: { ignore_stats_flg?: boolean } = {};
+    fetchOpponentMatchup.mockResolvedValue(null);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (String(url) === MATCHES && init?.method === "POST") {
+          body = JSON.parse(String(init.body));
+          return new Response(JSON.stringify(createdMatch), { status: 201, headers: json });
+        }
+        return new Response("[]", { headers: json });
+      }),
+    );
+    const onClose = vi.fn();
+    renderModal({ onClose, setMatches: vi.fn() });
+
+    await submitDefaultVictory();
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(body.ignore_stats_flg).toBe(false);
+  });
+
   describe("予選/本戦の初期値", () => {
     it("開いたとき、最後に追加した対戦の予選/本戦が選ばれている", async () => {
       renderModal({

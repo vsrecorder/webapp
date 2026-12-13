@@ -104,6 +104,18 @@ describe("Matches", () => {
     expect(screen.getByText("リザードンex")).toBeTruthy();
     expect(screen.queryByText("対戦結果がありません")).toBeNull();
   });
+
+  it("集計から外した対戦にだけ「集計対象外」を出す(不戦勝の行も)", () => {
+    renderMatches({
+      matches: [
+        { ...match, id: "m1", opponents_deck_info: "数える相手" },
+        { ...match, id: "m2", opponents_deck_info: "外した相手", ignore_stats_flg: true },
+        { ...match, id: "m3", default_victory_flg: true, ignore_stats_flg: true },
+      ],
+    });
+
+    expect(screen.getAllByText("集計対象外")).toHaveLength(2);
+  });
 });
 
 /*

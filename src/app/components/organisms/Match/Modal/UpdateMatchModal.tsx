@@ -34,6 +34,7 @@ import PokemonSpriteSelectButton from "@app/components/molecules/PokemonSpriteSe
 import PrizeCardsStepper from "@app/components/molecules/PrizeCardsStepper";
 import PokemonSpriteModal from "@app/components/organisms/Match/Modal/PokemonSpriteModal";
 import TagSelectorAccordion from "@app/components/organisms/Tag/TagSelectorAccordion";
+import MatchIgnoreStatsOption from "@app/components/organisms/Match/MatchIgnoreStatsOption";
 import DeleteMatchModal from "@app/components/organisms/Match/Modal/DeleteMatchModal";
 import BO3GamesInput from "@app/components/organisms/Match/BO3GamesInput";
 
@@ -174,6 +175,8 @@ export default function UpdateMatchModal({
 
   const [memo, setMemo] = useState("");
   const [tagIds, setTagIds] = useState<string[]>([]);
+  // この対戦を戦績集計から外すか
+  const [ignoreStatsFlg, setIgnoreStatsFlg] = useState(false);
   // タグ管理中は「更新」やモーダルのクローズを無効化する
   const [isTagManaging, setIsTagManaging] = useState<boolean>(false);
 
@@ -213,6 +216,7 @@ export default function UpdateMatchModal({
     if (isDefaultVictory !== (match.default_victory_flg ?? false)) return true;
     if (isDefaultDefeat !== (match.default_defeat_flg ?? false)) return true;
     if (memo !== (match.memo ?? "")) return true;
+    if (ignoreStatsFlg !== (match.ignore_stats_flg ?? false)) return true;
 
     // タグ付与の変更。表示は付与順(position)なので、集合だけでなく並び順の入れ替えも
     // 変更として扱う(同じ集合でも順序が変われば更新できるようにする)。
@@ -279,6 +283,7 @@ export default function UpdateMatchModal({
     isDefaultVictory,
     isDefaultDefeat,
     memo,
+    ignoreStatsFlg,
     opponentsDeckInfo,
     isGoFirst,
     isVictory,
@@ -346,6 +351,7 @@ export default function UpdateMatchModal({
 
     setMemo(match.memo ?? "");
     setTagIds((match.tags ?? []).map((tag) => tag.id));
+    setIgnoreStatsFlg(match.ignore_stats_flg ?? false);
 
     // position でスロットを固定して初期値を復元する(空スロットは化けない)
     const initialSprite1 = getSpriteBySlot(match.pokemon_sprites, 1);
@@ -532,6 +538,7 @@ export default function UpdateMatchModal({
       games: games,
       pokemon_sprites: pokemon_sprites,
       tag_ids: tagIds,
+      ignore_stats_flg: ignoreStatsFlg,
     };
 
     const toastId = addToast({
@@ -952,6 +959,7 @@ export default function UpdateMatchModal({
           setOpponentsPrizeCards(0);
 
           setMemo("");
+          setIgnoreStatsFlg(false);
 
           setIsDisabled(false);
 
@@ -1054,13 +1062,18 @@ export default function UpdateMatchModal({
                 {/* タグ付与は全タブ共通。たたんだアコーディオンで本文の一番下に置く。
                     下端がフッターに詰まらないよう余白を確保する。 */}
                 {!isSubmitting && (
-                  <div className="px-2 pt-1 pb-5">
+                  <div className="flex flex-col gap-3 px-2 pt-1 pb-5">
                     <TagSelectorAccordion
                       selectedTagIds={tagIds}
                       onChange={setTagIds}
                       // 付与済みチップをタグ一覧の到着より先に描くため、対戦結果が持っているタグを渡す
                       knownTags={match?.tags ?? undefined}
                       onManageModeChange={setIsTagManaging}
+                    />
+                    <MatchIgnoreStatsOption
+                      name="update-match-ignore-stats"
+                      isSelected={ignoreStatsFlg}
+                      onValueChange={setIgnoreStatsFlg}
                     />
                   </div>
                 )}

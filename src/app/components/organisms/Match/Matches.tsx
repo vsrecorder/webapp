@@ -236,6 +236,25 @@ type Props = {
   flat?: boolean;
 };
 
+// この対戦だけを戦績集計から外している印。チップの行の先頭に置き、勝率に入っていないことが
+// 一覧で分かるようにする(記録ごと外しているときは記録の側で示すので、ここでは見ない)。
+function IgnoreStatsChip() {
+  return (
+    <Chip
+      size="sm"
+      variant="flat"
+      radius="sm"
+      color="warning"
+      classNames={{
+        base: "h-4 px-1",
+        content: "px-1 text-[0.5rem] font-bold",
+      }}
+    >
+      集計対象外
+    </Chip>
+  );
+}
+
 export default function Matches({
   record,
   matches,
@@ -674,6 +693,7 @@ export default function Matches({
                                                         : "不戦敗"}
                                                     </div>
                                                     <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                                                      {match.ignore_stats_flg && <IgnoreStatsChip />}
                                                       {/* BO3は独立したチップで示す
                                                           (チーム戦は勝敗バッジの「チーム/個人」表記で判別できるためチップ不要) */}
                                                       {match.bo3_flg && (
@@ -731,6 +751,7 @@ export default function Matches({
                                                         タグが多くても行が縦に伸びて情報が見切れないよう、
                                                         折り返さず1行で横スクロールさせる([&>*]:shrink-0 で各chipを潰さない)。 */}
                                                     <div className="mt-1 flex flex-nowrap items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
+                                                      {match.ignore_stats_flg && <IgnoreStatsChip />}
                                                       {/* BO3は独立したチップで示す
                                                           (チーム戦は勝敗バッジの「チーム/個人」表記で判別できるためチップ不要) */}
                                                       {match.bo3_flg && (

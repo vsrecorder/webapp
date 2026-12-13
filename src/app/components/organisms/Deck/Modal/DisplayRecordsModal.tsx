@@ -13,6 +13,7 @@ import { useModalDragToClose } from "@app/hooks/useModalDragToClose";
 import { useModalEntered } from "@app/hooks/useModalEntered";
 import { closingPassthroughClassNames } from "@app/utils/modal";
 import { isZeroDate } from "@app/utils/date";
+import { REOPEN_MODAL_RECORD_ID } from "@app/utils/recordModalReopen";
 import {
   EMPTY_RECORD_LIST_FILTER,
   RecordListFilter,
@@ -35,6 +36,27 @@ const SELECTED_TAB_STORAGE_KEY = "deckRecordsModalSelectedTab";
 
 // 絞り込みの条件も同じく保存・復元する(記録一覧ページの URL と同じ形の文字列。recordListFilterKey)
 const FILTER_STORAGE_KEY = "deckRecordsModalFilter";
+
+// 保存したタブと条件がどのデッキのものか。
+// このモーダルは開いたデッキごとに作られて残るので、ほかのデッキのものを戻さないために持つ
+const STATE_DECK_STORAGE_KEY = "deckRecordsModalDeckId";
+
+/*
+ * 保存したタブと条件を戻すか。詳細から戻って開き直すとき(記録の再開の印がある)で、
+ * 保存したのがこのデッキのときだけ戻す。
+ *
+ * 再開の印だけで決めると、戻った先で記録が見つからず印が残ったまま読み込み直したときなどに、
+ * ほかのデッキの記録一覧が、最後に見ていたデッキのタブと条件で開いてしまう(2026-12-13 に再現)。
+ * なお「開き直すデッキ」の印(reopenDeckModalDeckId)は使えない。このモーダルはデッキのモーダルを
+ * 開いたときに初めて作られ、その時点ではデッキのカードが印を消し終えている。
+ */
+function shouldRestoreState(deckId: string | undefined): boolean {
+  if (typeof window === "undefined" || !deckId) return false;
+  return (
+    sessionStorage.getItem(REOPEN_MODAL_RECORD_ID) !== null &&
+    sessionStorage.getItem(STATE_DECK_STORAGE_KEY) === deckId
+  );
+}
 
 function resolveRestoredFilter(): RecordListFilter {
   const saved = typeof window !== "undefined" ? sessionStorage.getItem(FILTER_STORAGE_KEY) : null;
@@ -68,14 +90,12 @@ export default function DisplayRecordsModal({
   onClose,
 }: Props) {
   const attachHeader = useModalDragToClose(onClose);
-  // 既定は "すべて"。詳細ページからの戻り（再開）時のみ、遷移前のタブを復元する。
+  // 既定は "すべて"。詳細ページからの戻り（再開）時のみ、遷移前のタブを復元する（このデッキのものだけ）。
   // 通常のオープンでは常に "すべて" から始まる。
   // lazy 初期化で復元することで、保存用エフェクトとの競合を避ける。
-  const [selectedKey, setSelectedKey] = useState<TabKey>(() => {
-    if (typeof window === "undefined") return "all";
-    const isReopen = sessionStorage.getItem("reopenModalRecordId") !== null;
-    return isReopen ? resolveRestoredTab() : "all";
-  });
+  const [selectedKey, setSelectedKey] = useState<TabKey>(() =>
+    shouldRestoreState(deck?.id) ? resolveRestoredTab() : "all",
+  );
   /*
    * 一度でも選んだタブ。選んだタブの一覧(Records)だけをマウントし、以後は hidden で残す。
    *
@@ -99,11 +119,9 @@ export default function DisplayRecordsModal({
    * 全タブに共通。記録一覧ページと違って URL には書かず、このモーダルの中だけで持つ(閉じると外す)。
    * 詳細から戻ってモーダルを開き直すとき(再開)だけ、タブと同じく遷移前の条件を復元する。
    */
-  const [filter, setFilter] = useState<RecordListFilter>(() => {
-    if (typeof window === "undefined") return EMPTY_RECORD_LIST_FILTER;
-    const isReopen = sessionStorage.getItem("reopenModalRecordId") !== null;
-    return isReopen ? resolveRestoredFilter() : EMPTY_RECORD_LIST_FILTER;
-  });
+  const [filter, setFilter] = useState<RecordListFilter>(() =>
+    shouldRestoreState(deck?.id) ? resolveRestoredFilter() : EMPTY_RECORD_LIST_FILTER,
+  );
   const filterKey = recordListFilterKey(filter);
 
   /*
@@ -128,16 +146,20 @@ export default function DisplayRecordsModal({
     [],
   );
 
-  // 現在の選択タブを保存しておき、次回の再開時に遷移前のタブを復元できるようにする。
-  // 既定の "すべて" のままでも保存されるため、戻り時に誤って別タブへ復元されない。
+  /*
+   * 現在の選択タブと条件を、どのデッキのものかと一緒に保存しておき、次回の再開時に復元できるようにする。
+   * 既定の "すべて"・条件なし(空文字)のままでも保存されるため、戻り時に誤って前のタブ・条件へ復元されない。
+   *
+   * 保存するのは開いている間だけ。保存先はデッキごとのモーダルで共有しているので、閉じているモーダルまで
+   * (マウント時に)書くと、開いているモーダルの保存を上書きしてしまう。
+   */
+  const deckId = deck?.id;
   useEffect(() => {
+    if (!isOpen || !deckId) return;
     sessionStorage.setItem(SELECTED_TAB_STORAGE_KEY, selectedKey);
-  }, [selectedKey]);
-
-  // 条件も同じく保存しておく(条件なしは空文字。戻り時に前の条件が誤って復元されない)
-  useEffect(() => {
     sessionStorage.setItem(FILTER_STORAGE_KEY, filterKey);
-  }, [filterKey]);
+    sessionStorage.setItem(STATE_DECK_STORAGE_KEY, deckId);
+  }, [isOpen, deckId, selectedKey, filterKey]);
 
   // モーダルを閉じたとき（開→閉の遷移時）に既定の "すべて" へ戻す。
   // DisplayRecordsModal は閉じても再マウントされず state が残るため、
@@ -153,6 +175,10 @@ export default function DisplayRecordsModal({
       // 絞り込みも外す(次に開いたときは条件なしから)
       setFilter(EMPTY_RECORD_LIST_FILTER);
       setHasRecords(null);
+      // 保存も消す(閉じている間は保存し直さないので、ここで消しておく)
+      sessionStorage.removeItem(SELECTED_TAB_STORAGE_KEY);
+      sessionStorage.removeItem(FILTER_STORAGE_KEY);
+      sessionStorage.removeItem(STATE_DECK_STORAGE_KEY);
     }
     prevIsOpenRef.current = isOpen;
   }, [isOpen]);

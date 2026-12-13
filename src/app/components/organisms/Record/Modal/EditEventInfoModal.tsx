@@ -48,6 +48,7 @@ import {
 } from "@app/types/unofficial_event";
 
 import { MAX_EVENT_TITLE_LENGTH, exceedsTextLength } from "@app/utils/textLength";
+import { useFittedTabList } from "@app/hooks/useFittedTabList";
 import { useOfficialEventGuide } from "@app/hooks/useOfficialEventGuide";
 import { useSyncOnChange } from "@app/hooks/useSyncOnChange";
 import { triggerNotificationsRefresh } from "@app/utils/notificationEvents";
@@ -132,6 +133,8 @@ export default function EditEventInfoModal({
   const currentEventType = getEventType(record);
 
   const [eventType, setEventType] = useState<EventType>(currentEventType);
+  // タブの列は、収まっている間だけスクロールの箱でなくす(はみ出す幅の端末では横に送れるようにする)
+  const { tabListRef, tabListFitClass } = useFittedTabList();
   // 開催日は種別をまたいで引き継ぐ(種別だけ付け替えたい場合に入れ直さずに済む)
   const [eventDate, setEventDate] = useState<CalendarDate>(today(JST_TIME_ZONE));
   const [officialEventId, setOfficialEventId] = useState<number | null>(null);
@@ -592,8 +595,10 @@ export default function EditEventInfoModal({
                       size="md"
                       className="font-bold"
                       // タブリストの既定 overflow-x-scroll は、溢れていなくても
-                      // iOS でこの上のスワイプが殺されモーダルがスクロールできなくなるため打ち消す
-                      classNames={{ tabList: "overflow-x-visible" }}
+                      // iOS でこの上のスワイプが殺されモーダルがスクロールできなくなるため、
+                      // 収まっている間は打ち消す(useFittedTabList)
+                      ref={tabListRef}
+                      classNames={{ tabList: tabListFitClass }}
                       selectedKey={eventType}
                       isDisabled={isUpdating}
                       onSelectionChange={(key) => setEventType(key as EventType)}

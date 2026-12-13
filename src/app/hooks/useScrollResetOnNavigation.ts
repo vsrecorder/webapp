@@ -1,7 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { noteReturnNavigation } from "@app/utils/returnNavigation";
-import { isModalHistoryPop } from "@app/utils/modalHistory";
+import { isModalHistoryPop, readModalHistoryDepth } from "@app/utils/modalHistory";
 
 /*
  * ページを表示したとき、必ずページ先頭から表示する。
@@ -64,6 +64,15 @@ import { isModalHistoryPop } from "@app/utils/modalHistory";
  *   ただし履歴移動で別ページから戻ってきた直後は移動先がまだ描画されていないため、
  *   見つからない場合は先頭に倒す(前ページの位置を持ち込まないことを優先する)。
  *
+ * 例外(閉じたモーダルの戻り先へ「進む」):
+ *   モーダルを画面の操作で閉じると、開くときに積んだ戻り先が「進む」側に残る(消す手段が無い)。
+ *   同じページに居るまま「進む」でそこへ入るのはページの移動ではないので、先頭へは戻さない。
+ *   戻すと、モーダルを閉じたあとに「進む」を押しただけでページが先頭へ飛ぶ。絞り込みのシートでは、
+ *   残った戻り先の URL が適用前の条件なので一覧の条件も前のものに変わるが(useRecordListFilterInUrl)、
+ *   デッキの詳細ページのように一覧がページの下のほうにあると、先頭へ飛んで一覧が見えなくなっていた。
+ *   そこから「戻る」で元の履歴へ戻るのも同じページの中の動きなので、先頭へは戻さない。
+ *   別のページから戻ってきて着地した場合(pathname が変わる)は、これまでどおり先頭へ戻す。
+ *
  * 既存の位置復元との関係:
  *   一覧からモーダル/詳細へ入って戻る導線には、対象カードまで移動する個別の復元処理が
  *   各ページにある(記録一覧の scrollToCard、大会結果の scrollToId など)。
@@ -71,6 +80,16 @@ import { isModalHistoryPop } from "@app/utils/modalHistory";
  */
 export function useScrollResetOnNavigation() {
   const pathname = usePathname();
+
+  // 履歴移動の前に居たページ。popstate の時点では location は移動後、こちらは移動前のまま
+  // (描画が済むと下の effect が移動後に合わせる。同じページの中の履歴移動では変わらない)
+  const currentPathRef = useRef(pathname);
+  // 同じページのまま、閉じたモーダルの戻り先に居るか(そこから同じページの中で動くのも、ページの移動ではない)
+  const onLeftoverModalEntryRef = useRef(false);
+  useEffect(() => {
+    currentPathRef.current = pathname;
+    onLeftoverModalEntryRef.current = false;
+  }, [pathname]);
 
   useEffect(() => {
     if (!("scrollRestoration" in window.history)) return;
@@ -92,6 +111,16 @@ export function useScrollResetOnNavigation() {
       // (useCloseModalOnBack)はページ遷移ではない。ここで先頭へ戻すと、
       // モーダルを閉じただけで背面が勝手に先頭へ飛んでしまう
       if (isModalHistoryPop(event)) return;
+
+      // 同じページのまま、閉じたモーダルの戻り先(進む側に残ったもの)へ入った・そこから出た。
+      // どちらもページの移動ではない
+      if (window.location.pathname === currentPathRef.current) {
+        const wasOnLeftover = onLeftoverModalEntryRef.current;
+        onLeftoverModalEntryRef.current = readModalHistoryDepth(event.state) > 0;
+        if (onLeftoverModalEntryRef.current || wasOnLeftover) return;
+      } else {
+        onLeftoverModalEntryRef.current = false;
+      }
 
       // 戻ってきたときだけ前の状態を戻す一覧のために、戻ってきたことを控える
       noteReturnNavigation();

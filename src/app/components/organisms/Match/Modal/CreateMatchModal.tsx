@@ -47,6 +47,7 @@ import { PokemonSpriteType, MatchPokemonSpriteType } from "@app/types/pokemon_sp
 import { triggerNotificationsRefresh } from "@app/utils/notificationEvents";
 import { fetchOpponentMatchup, OpponentMatchup } from "@app/utils/deckMatchup";
 
+import { useFittedTabList } from "@app/hooks/useFittedTabList";
 import { useModalDragToClose } from "@app/hooks/useModalDragToClose";
 import {
   scrollIntoViewAfterKeyboard,
@@ -137,6 +138,8 @@ export default function CreateMatchModal({
   // 選択中のタブ（"bo1" / "bo3" / "team"）。
   // "bo3" はBO3(2本先取)、"team" はチーム戦として登録する（BO3とチーム戦は排他）
   const [selectedTab, setSelectedTab] = useState("bo1");
+  // タブの列は、収まっている間だけスクロールの箱でなくす(はみ出す幅の端末では横に送れるようにする)
+  const { tabListRef, tabListFitClass } = useFittedTabList();
 
   // BO3の各ゲームの入力値（最大3ゲーム）
   const [bo3Games, setBo3Games] = useState<GameInput[]>(newGameInputs());
@@ -971,9 +974,10 @@ export default function CreateMatchModal({
                   fullWidth
                   size="sm"
                   className="left-0 right-0 pl-1 pr-1 font-bold"
-                  // fullWidth のため溢れない overflow-x-scroll を打ち消す。
+                  // 収まっている間は overflow-x-scroll を打ち消す(useFittedTabList)。
                   // 残すとタブバー上のスワイプが iOS でモーダルのスクロールに繋がらない
-                  classNames={{ tabList: "overflow-x-visible" }}
+                  ref={tabListRef}
+                  classNames={{ tabList: tabListFitClass }}
                   selectedKey={selectedTab}
                   onSelectionChange={(key) => setSelectedTab(key as string)}
                 >

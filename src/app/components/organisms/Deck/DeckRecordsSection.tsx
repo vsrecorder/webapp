@@ -45,10 +45,18 @@ export default function DeckRecordsSection({ deckId, userId, hasMatches }: Props
    * 絞り込みのバーは、記録が無いデッキには出さない(絞り込む対象が無い)。
    * 対戦があるデッキ(ほとんど)は最初の描画から出す。対戦の無いデッキは一覧を読み込むまで分からないので、
    * 分かるまではバーの場所だけ空けておく(分かってから場所を作ると一覧が下へ動く)。
-   * 無いと分かったら場所も畳む。条件付きの URL で開いたときは、条件を外せるよう必ず出す
+   * 無いと分かったら場所も畳む。条件付きの URL で開いたときは、条件を外せるよう必ず出す。
+   *
+   * 一度でも絞り込んだら、条件を外したあとも「無い」と分かるまでは出したままにする。
+   * 絞り込み中は一覧が記録の有無を知らせてこないので、条件付きの URL で開いた対戦の無いデッキでは、
+   * 条件をすべて外した瞬間に出す理由が無くなり、バーが一度消えていた(記録の無い種別のタブにいると、
+   * タブを切り替えるまで出なかった)
    */
   const isFiltered = filterKey !== "";
-  const showBar = hasMatches || listHasRecords === true || isFiltered;
+  const [wasFiltered, setWasFiltered] = useState(isFiltered);
+  if (isFiltered && !wasFiltered) setWasFiltered(true);
+  const showBar =
+    hasMatches || listHasRecords === true || isFiltered || (wasFiltered && listHasRecords !== false);
   const reserveBar = showBar || listHasRecords === null;
 
   return (

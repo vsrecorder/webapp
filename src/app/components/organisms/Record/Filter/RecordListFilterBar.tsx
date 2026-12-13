@@ -45,15 +45,23 @@ type Props = {
   /*
    * page: 記録一覧ページ。タブの直下に position:fixed で貼り付ける(寸法は recordListFilterBarLayout)。
    * inline: モーダルの中(デッキの記録一覧)。流れの中に置き、貼り付けは置き場(sticky)に任せる。
-   *   チップはページと同じく横スクロールの1行(運営者の指示)。モーダルの中で overflow を持つ要素の上から
-   *   始まる縦のスワイプは iOS で止められることがある(react-aria の usePreventScroll。モーダルの Tabs の
-   *   コメント)。いまの react-aria は実際に横へあふれているかまで見るので、あふれていない間は止められず、
-   *   あふれている間は横にしか送れない列として縦の動きを外側へ渡す見込み。iPhone の実機で確かめること
+   *   チップはページと同じく横スクロールの1行(運営者の指示)。
+   *
+   * チップの列は overflow-y-hidden も付ける(CHIP_ROW_SCROLL)。overflow-x-auto だけだと overflow-y も
+   * auto に計算されて縦のスクロールの箱になり、iOS ではチップが横にあふれている間、列の上から始めた
+   * 縦のフリックをこの列が受け取ってチップが上下に跳ねていた(デッキの記録一覧モーダルで報告。
+   * モーダルの中では react-aria が全要素に overscroll-behavior: contain を付けるので、外の一覧へ渡らない)。
+   * DeckCardDetailRow のカードの列と同じ対策
    */
   placement?: "page" | "inline";
   // デッキが決まっている一覧(デッキの記録一覧モーダル)なら、そのデッキの ID。シートに使用デッキの項目を出さない
   deckId?: string;
 };
+
+// チップの列のスクロール。横にだけ送れる列にする(縦は外の一覧へ渡す)。
+// overscroll-x-contain は、横の端まで送ったときにモーダルの外枠・ページへ伝えないため
+const CHIP_ROW_SCROLL =
+  "overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
 
 /*
  * 記録一覧の絞り込みのバー。左に「絞り込み」(シートを開く)、右に効いている条件のチップ。
@@ -208,7 +216,7 @@ export default function RecordListFilterBar({
         <div
           ref={rowRef}
           style={scrollEdgeFadeStyle("x", rowEdges, 28)}
-          className="flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className={`flex items-center gap-2 ${CHIP_ROW_SCROLL}`}
         >
           {rowContent}
         </div>
@@ -232,7 +240,7 @@ export default function RecordListFilterBar({
           <div
             ref={rowRef}
             style={scrollEdgeFadeStyle("x", rowEdges, 28)}
-            className={`${RECORD_LIST_FILTER_BAR_ROW} overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}
+            className={`${RECORD_LIST_FILTER_BAR_ROW} ${CHIP_ROW_SCROLL}`}
           >
             {rowContent}
           </div>

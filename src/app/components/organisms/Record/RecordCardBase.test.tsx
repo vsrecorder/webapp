@@ -70,3 +70,23 @@ describe("RecordCardBase の勝敗バッジ", () => {
     expect(onClick).not.toHaveBeenCalled();
   });
 });
+
+describe("RecordCardBase のタグの列", () => {
+  afterEach(() => cleanup());
+
+  it("横にだけ送れる列にする(縦のスクロールの箱にしない)", () => {
+    // overflow-x-auto だけだと overflow-y も auto に計算され、iOS ではタグが横にあふれている間、
+    // 縦のフリックをこの列が受け取ってタグが上下に跳ねる(デッキの記録一覧モーダルで報告)
+    renderCard({
+      tags: [
+        { id: "t1", created_at: new Date(0), name: "テスト1", color: "", text_color: "" },
+        { id: "t2", created_at: new Date(0), name: "テスト2", color: "", text_color: "" },
+      ] as Props["tags"],
+    });
+
+    const row = screen.getByText("テスト1").closest<HTMLElement>("[class*='overflow-x-auto']");
+    expect(row).toBeTruthy();
+    expect(row!.className).toContain("overflow-y-hidden");
+    expect(row!.className).toContain("overscroll-x-contain");
+  });
+});

@@ -112,6 +112,29 @@ describe("RecordListFilterBar", () => {
     expect(bar?.className).toContain("top-25");
   });
 
+  it("チップの列は横にだけ送れる(縦のスクロールの箱にしない)。ページでもモーダルの中でも", () => {
+    // overflow-x-auto だけだと overflow-y も auto に計算され、iOS ではチップが横にあふれている間、
+    // 縦のフリックをこの列が受け取ってチップが上下に跳ねる(デッキの記録一覧モーダルで報告)
+    for (const placement of ["page", "inline"] as const) {
+      render(
+        <RecordListFilterBar
+          userId="user-1"
+          filter={EMPTY_RECORD_LIST_FILTER}
+          tab="all"
+          onChange={vi.fn()}
+          placement={placement}
+        />,
+      );
+      const row = screen
+        .getByRole("button", { name: "絞り込み" })
+        .closest<HTMLElement>("[class*='overflow-x-auto']");
+      expect(row, placement).toBeTruthy();
+      expect(row!.className, placement).toContain("overflow-y-hidden");
+      expect(row!.className, placement).toContain("overscroll-x-contain");
+      cleanup();
+    }
+  });
+
   it("効いている条件をチップで出し、× でその条件だけ外す", () => {
     const onChange = renderBar({
       ...EMPTY_RECORD_LIST_FILTER,

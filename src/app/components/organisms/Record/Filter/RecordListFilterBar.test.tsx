@@ -365,6 +365,24 @@ describe("RecordListFilterBar", () => {
     expect(onChange2).toHaveBeenLastCalledWith({ ...EMPTY_RECORD_LIST_FILTER, q: "幕張" });
   });
 
+  it("戦績の集計は集計対象・集計対象外のどちらかを選び、もう一度押すと外れる。チップの × でも外す", async () => {
+    const onChange = renderBar();
+    const dialog = await openSheet();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "集計対象" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "集計対象外" }));
+    expect(within(dialog).getByRole("button", { name: "集計対象外" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(dialog).getByRole("button", { name: "集計対象" }).getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(within(dialog).getByRole("button", { name: "この条件で表示" }));
+    expect(onChange).toHaveBeenCalledWith({ ...EMPTY_RECORD_LIST_FILTER, stats: "excluded" });
+    cleanup();
+
+    const onChange2 = renderBar({ ...EMPTY_RECORD_LIST_FILTER, stats: "excluded", reg: "1" });
+    expect(screen.getByRole("button", { name: "絞り込み(2件の条件)" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "集計対象外の記録の条件を外す" }));
+    expect(onChange2).toHaveBeenLastCalledWith({ ...EMPTY_RECORD_LIST_FILTER, reg: "1" });
+  });
+
   it("使用デッキは利用中のタブから始め、候補の先頭は指定なし。タブで候補を分ける", async () => {
     const onChange = renderBar();
     const dialog = await openSheet();

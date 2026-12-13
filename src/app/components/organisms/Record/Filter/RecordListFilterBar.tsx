@@ -31,6 +31,7 @@ import {
   recordListDeckStatusLabel,
   recordListMarkFallbackLabel,
   recordListRegulationLabel,
+  recordListStatsLabel,
   recordListSeasonLabel,
   recordListTagIds,
   recordListYearLabel,
@@ -171,6 +172,9 @@ export default function RecordListFilterBar({
   }
   if (filter.q) {
     chips.push({ key: "q", label: `「${filter.q}」`, clear: { q: "" } });
+  }
+  if (filter.stats) {
+    chips.push({ key: "stats", label: recordListStatsLabel(filter.stats), clear: { stats: "" } });
   }
 
   // ボタン・チップ・すべて解除(置き方によらず同じ)

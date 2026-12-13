@@ -20,6 +20,7 @@ import {
   EMPTY_RECORD_LIST_FILTER,
   OFFICIAL_EVENT_TYPE_OPTIONS,
   RECORD_LIST_REGULATION_OPTIONS,
+  RECORD_LIST_STATS_OPTIONS,
   RECORD_LIST_KEYWORD_MAX_LENGTH,
   RECORD_LIST_KEYWORD_MAX_WORDS,
   RECORD_LIST_TAG_MAX_COUNT,
@@ -532,6 +533,24 @@ export default function RecordListFilterSheet({
                   </p>
                 </Section>
               )}
+
+              <Section title="戦績の集計">
+                <div className="flex flex-wrap gap-2">
+                  {RECORD_LIST_STATS_OPTIONS.map((option) => (
+                    <OptionChip
+                      key={option.value}
+                      selected={draft.stats === option.value}
+                      // もう一度押すと外す
+                      onPress={() => update({ stats: draft.stats === option.value ? "" : option.value })}
+                    >
+                      {option.label}
+                    </OptionChip>
+                  ))}
+                </div>
+                <p className="text-tiny text-default-400">
+                  記録ごと集計から外した記録が「集計対象外」です。一部の対戦だけ外した記録は「集計対象」に入ります
+                </p>
+              </Section>
             </ModalBody>
 
             <ModalFooter

@@ -1,4 +1,4 @@
-// 相手デッキの入力候補。上流(core-apiserver)の
+// 相手のデッキの入力候補。上流(core-apiserver)の
 // GET /api/v1beta/matches/opponent_deck_candidates が返す集計結果を、画面が使う形へ直す。
 //
 // 候補の中身(自身の履歴を先頭に、不足分を他ユーザの候補で埋める / 期間の絞り込み /
@@ -16,11 +16,11 @@ import { getSpriteBySlot } from "@app/utils/spriteSlot";
 
 const SPRITE_BASE_URL = `${CDN_ORIGIN}/images/pokemon-sprites`;
 
-// 相手デッキ候補として画面へ出す件数。上流へ渡す limit でもある
+// 相手のデッキ候補として画面へ出す件数。上流へ渡す limit でもある
 // (上流の limit は「候補の数」なので、この件数までは候補が埋まる)
 export const MAX_OPPONENT_DECK_CANDIDATES = 50;
 
-// 画面が扱う候補。相手デッキの表記と、表示枠1/2のスプライト。
+// 画面が扱う候補。相手のデッキの表記と、表示枠1/2のスプライト。
 export type DeckHistory = {
   deckInfo: string;
   sprite1: PokemonSpriteType | null;

@@ -3,7 +3,7 @@
 import { GameType } from "@app/types/game";
 
 type Props = {
-  // 勝敗だけを見る(相手デッキの一括編集のように、対局の一部の項目しか持たない一覧からも使う)
+  // 勝敗だけを見る(相手のデッキの一括編集のように、対局の一部の項目しか持たない一覧からも使う)
   games: Pick<GameType, "winnging_flg">[];
   // ドットの直径(px)。一覧のチップ内では小さめ、詳細では大きめに使う
   size?: number;

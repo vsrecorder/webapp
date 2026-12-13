@@ -141,7 +141,7 @@ const submitButton = () => screen.getByRole("button", { name: /この1戦を記�
 const isDisabled = (el: HTMLElement) =>
   el.hasAttribute("disabled") || el.getAttribute("data-disabled") === "true";
 
-// 必須の3項目(相手デッキ・先攻/後攻・勝ち/負け)を入れる。イベントは既定の自由形式・当日のまま
+// 必須の3項目(相手のデッキ・先攻/後攻・勝ち/負け)を入れる。イベントは既定の自由形式・当日のまま
 function fillRequired() {
   fireEvent.change(screen.getByLabelText("相手のデッキ"), { target: { value: "ドラパルトex" } });
   fireEvent.click(screen.getByRole("button", { name: "先攻" }));

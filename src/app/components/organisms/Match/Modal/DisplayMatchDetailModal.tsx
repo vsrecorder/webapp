@@ -33,8 +33,8 @@ import { useTagResolver } from "@app/hooks/useTagResolver";
 
 // 記録情報モーダル(閲覧モード)で対戦結果をタップしたときに開く詳細モーダル。
 // その1戦を振り返るための情報をまとめて表示する:
-// - 相手デッキと勝敗、ゲーム内容(先攻/後攻・サイド・BO3の推移)
-// - 対戦環境分析(週次デッキ使用率)から見た相手デッキの立ち位置(順位・使用率・全体勝率)
+// - 相手のデッキと勝敗、ゲーム内容(先攻/後攻・サイド・BO3の推移)
+// - 対戦環境分析(週次デッキ使用率)から見た相手のデッキの立ち位置(順位・使用率・全体勝率)
 // - 付与タグとメモ
 
 type Props = {
@@ -155,7 +155,7 @@ export default function DisplayMatchDetailModal({
             <ModalBody className="px-3 py-1 gap-3">
               {match && (
                 <>
-                  {/* 相手デッキと勝敗・ゲーム内容 */}
+                  {/* 相手のデッキと勝敗・ゲーム内容 */}
                   <div className="flex flex-col gap-2.5 rounded-2xl bg-default-50 border border-default-100 p-3">
                     <div className="flex items-center gap-2 min-w-0">
                       <div className="flex items-center gap-0.5 shrink-0">
@@ -296,7 +296,7 @@ export default function DisplayMatchDetailModal({
                     )}
                   </div>
 
-                  {/* 対戦環境分析から見た相手デッキの立ち位置 */}
+                  {/* 対戦環境分析から見た相手のデッキの立ち位置 */}
                   {!isDefaultMatch && (
                     <div className="flex flex-col gap-2.5 rounded-2xl bg-default-50 border border-default-100 p-3">
                       <div className="flex items-baseline justify-between gap-2">

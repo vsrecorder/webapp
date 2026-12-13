@@ -6,7 +6,7 @@ import { redirectToSignIn, type SearchParams } from "@app/utils/signInReturnServ
 import TemplateOpponentDecks from "@app/components/templates/OpponentDecks";
 
 export const metadata: Metadata = {
-  title: "相手デッキの一括編集",
+  title: "相手のデッキの一括編集",
   // 本人の対戦結果を書き換える非公開ページ
   robots: {
     index: false,
@@ -18,7 +18,7 @@ type Props = {
   searchParams: Promise<SearchParams>;
 };
 
-// 相手デッキの一括編集。ユーザメニューから開く。
+// 相手のデッキの一括編集。ユーザメニューから開く。
 export default async function Page({ searchParams }: Props) {
   const session = await auth();
   if (!session) {

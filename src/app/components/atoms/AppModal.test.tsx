@@ -95,3 +95,47 @@ describe("Modal の wrapper の高さ", () => {
     expect(className).toContain("items-start");
   });
 });
+
+/*
+ * モーダル本体を中身に押し広げさせない(min-w-0)。
+ * HeroUI の本体は flex の子で、既定では中身の最小幅より狭くならない。長い名前や横スクロールの列があると、
+ * 左右の余白が消えて画面いっぱいに広がっていた(2026-12-13)。jsdom は配置を計算しないので、指定の有無だけ見る。
+ */
+describe("Modal の本体の幅", () => {
+  afterEach(cleanup);
+
+  function renderBase(props: Partial<React.ComponentProps<typeof Modal>> = {}) {
+    render(
+      <Modal isOpen {...props}>
+        <ModalContent>
+          <ModalBody>本文</ModalBody>
+        </ModalContent>
+      </Modal>,
+    );
+    const bases = document.querySelectorAll('section[data-slot="base"], [role="dialog"][data-slot="base"]');
+    const base = bases[bases.length - 1] ?? screen.getAllByRole("dialog").pop();
+    if (!base) throw new Error("本体が見つからない");
+    return base.className.split(/\s+/);
+  }
+
+  it("中央のダイアログも下寄せシートも、未指定(auto)も min-w-0 が付く", () => {
+    expect(renderBase({ placement: "center" })).toContain("min-w-0");
+    cleanup();
+    expect(renderBase({ placement: "bottom" })).toContain("min-w-0");
+    cleanup();
+    expect(renderBase({})).toContain("min-w-0");
+  });
+
+  it("呼び出し側の base のクラスは残り、下寄せシートの上下の余白の打ち消しも残る", () => {
+    const sheet = renderBase({ placement: "bottom", classNames: { base: "max-h-[90%]" } });
+    expect(sheet).toContain("min-w-0");
+    expect(sheet).toContain("sm:my-0");
+    expect(sheet).toContain("max-h-[90%]");
+  });
+
+  it("呼び出し側が min-w-* を指定すれば、そちらが効く", () => {
+    const base = renderBase({ placement: "center", classNames: { base: "min-w-80" } });
+    expect(base).toContain("min-w-80");
+    expect(base).not.toContain("min-w-0");
+  });
+});

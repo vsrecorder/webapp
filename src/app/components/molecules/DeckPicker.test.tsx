@@ -56,6 +56,27 @@ describe("DeckPicker", () => {
     expect(screen.queryByRole("listbox")).toBeNull();
   });
 
+  it("デッキ名は幅 0 から伸ばして省く(長い名前で、包むシートの幅を押し広げない)", () => {
+    // jsdom は配置を計算しないので、幅を外へ伝えない作り(w-0 + flex-1)になっているかだけ見る。
+    // truncate だけ・min-w-0 では、全文の幅が外へ伝わり、シートの左右の余白が消える(2026-12-13)
+    stubWide(false);
+    renderPicker({ value: DECKS[0].id });
+
+    const labelOf = (el: HTMLElement, text: string) =>
+      [...el.querySelectorAll("span")].find((span) => span.textContent === text)!;
+    for (const cls of ["w-0", "flex-1", "truncate"]) {
+      expect(labelOf(button(), DECKS[0].name).className.split(" ")).toContain(cls);
+    }
+
+    fireEvent.click(button());
+    const listbox = screen.getByRole("listbox");
+    for (const text of ["すべて", DECKS[0].name]) {
+      for (const cls of ["w-0", "flex-1", "truncate"]) {
+        expect(labelOf(listbox, text).className.split(" ")).toContain(cls);
+      }
+    }
+  });
+
   it("一覧の中を押しても閉じない(候補のスクロールなど)", () => {
     stubWide(true);
     renderPicker({ overlayOnWide: true });

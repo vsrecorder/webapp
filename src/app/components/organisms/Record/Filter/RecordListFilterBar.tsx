@@ -1,5 +1,7 @@
 "use client";
 
+import { useCallback, useRef } from "react";
+
 import { useDisclosure } from "@heroui/react";
 
 import { LuSlidersHorizontal, LuX } from "react-icons/lu";
@@ -8,6 +10,7 @@ import RecordListFilterSheet from "@app/components/organisms/Record/Filter/Recor
 import { useRecordListFilterOptions } from "@app/components/organisms/Record/Filter/useRecordListFilterOptions";
 
 import { useFixedBarAlignment } from "@app/hooks/useFixedBarAlignment";
+import { useHorizontalOverflow } from "@app/hooks/useHorizontalOverflow";
 import { scrollEdgeFadeStyle, useScrollEdges } from "@app/hooks/useScrollEdges";
 import {
   RECORD_LIST_FILTER_BAR_BLEED,
@@ -52,6 +55,11 @@ type Props = {
    * 縦のフリックをこの列が受け取ってチップが上下に跳ねていた(デッキの記録一覧モーダルで報告。
    * モーダルの中では react-aria が全要素に overscroll-behavior: contain を付けるので、外の一覧へ渡らない)。
    * DeckCardDetailRow のカードの列と同じ対策
+   *
+   * inline では、チップが収まっていて列がはみ出していない間は overflow を外す(CHIP_ROW_STILL)。
+   * モーダルの中では、overflow の指定を持つのにはみ出していない要素から始めたスワイプを react-aria
+   * (usePreventScroll)が止めるので、「絞り込み」の右の空きに指を置くと一覧が縦に動かなかった。
+   * HScrollRow と同じ対策。page は、シートを開いていない間はこの止める処理が動かないのでそのまま
    */
   placement?: "page" | "inline";
   // デッキが決まっている一覧(デッキの記録一覧モーダル)なら、そのデッキの ID。シートに使用デッキの項目を出さない
@@ -64,6 +72,10 @@ type Props = {
 // 全要素に contain を付け、WebKit は contain の向きを親へ渡さない。縦は明示して auto に戻す)
 const CHIP_ROW_SCROLL =
   "overflow-x-auto overflow-y-hidden overscroll-x-contain overscroll-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
+
+// はみ出していない間の列(inline だけ)。両方の向きを visible にして、スクロールの箱でなくす。
+// 片方だけ visible にしても、もう片方が hidden・auto なら CSS の決まりで auto に計算され、箱のまま残る
+const CHIP_ROW_STILL = "overflow-visible";
 
 /*
  * 記録一覧の絞り込みのバー。左に「絞り込み」(シートを開く)、右に効いている条件のチップ。
@@ -87,6 +99,17 @@ export default function RecordListFilterBar({
 
   // チップが画面の幅に収まらないと横にスクロールする。先がある側の端をフェードさせる
   const [rowRef, rowEdges] = useScrollEdges<HTMLDivElement>("x");
+
+  // チップの列が実際にはみ出しているか(inline で、はみ出していない間は overflow を外すのに使う)
+  const rowElementRef = useRef<HTMLDivElement | null>(null);
+  const isRowOverflowing = useHorizontalOverflow(rowElementRef);
+  const setInlineRowRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      rowElementRef.current = node;
+      rowRef(node);
+    },
+    [rowRef],
+  );
 
   // チップに名前を出すため、URL から来た条件の項目だけ選択肢を取る(シートを開く前でも)
   const { environmentOptions, markOptions, deckNames, tagOptions } = useRecordListFilterOptions({
@@ -216,9 +239,9 @@ export default function RecordListFilterBar({
     return (
       <>
         <div
-          ref={rowRef}
+          ref={setInlineRowRef}
           style={scrollEdgeFadeStyle("x", rowEdges, 28)}
-          className={`flex items-center gap-2 ${CHIP_ROW_SCROLL}`}
+          className={`flex items-center gap-2 ${isRowOverflowing ? CHIP_ROW_SCROLL : CHIP_ROW_STILL}`}
         >
           {rowContent}
         </div>

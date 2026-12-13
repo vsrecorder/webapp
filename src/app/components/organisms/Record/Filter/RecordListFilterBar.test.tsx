@@ -22,6 +22,21 @@ globalThis.ResizeObserver = class {
   disconnect() {}
 } as unknown as typeof ResizeObserver;
 
+// jsdom は寸法を持たない(scrollWidth・clientWidth はどちらも 0)。チップの列がはみ出しているか
+// どうかを決めるため、要素の幅を差し替える。戻り値で元に戻す
+function stubRowWidths({ scrollWidth, clientWidth }: { scrollWidth: number; clientWidth: number }) {
+  const original = {
+    scrollWidth: Object.getOwnPropertyDescriptor(Element.prototype, "scrollWidth"),
+    clientWidth: Object.getOwnPropertyDescriptor(Element.prototype, "clientWidth"),
+  };
+  Object.defineProperty(Element.prototype, "scrollWidth", { configurable: true, get: () => scrollWidth });
+  Object.defineProperty(Element.prototype, "clientWidth", { configurable: true, get: () => clientWidth });
+  return () => {
+    if (original.scrollWidth) Object.defineProperty(Element.prototype, "scrollWidth", original.scrollWidth);
+    if (original.clientWidth) Object.defineProperty(Element.prototype, "clientWidth", original.clientWidth);
+  };
+}
+
 // 選択肢の取得はここでは確かめない(固定の選択肢を返す)。受け取った指定だけ控える
 const optionsCalls = vi.hoisted(() => [] as unknown[]);
 vi.mock("@app/components/organisms/Record/Filter/useRecordListFilterOptions", () => ({
@@ -115,25 +130,68 @@ describe("RecordListFilterBar", () => {
   it("チップの列は横にだけ送れる(縦のスクロールの箱にしない)。ページでもモーダルの中でも", () => {
     // overflow-x-auto だけだと overflow-y も auto に計算され、iOS ではチップが横にあふれている間、
     // 縦のフリックをこの列が受け取ってチップが上下に跳ねる(デッキの記録一覧モーダルで報告)
-    for (const placement of ["page", "inline"] as const) {
+    // (モーダルの中の列は、はみ出している間だけ横スクロールにする。ここははみ出している場合)
+    const restore = stubRowWidths({ scrollWidth: 500, clientWidth: 300 });
+    try {
+      for (const placement of ["page", "inline"] as const) {
+        render(
+          <RecordListFilterBar
+            userId="user-1"
+            filter={EMPTY_RECORD_LIST_FILTER}
+            tab="all"
+            onChange={vi.fn()}
+            placement={placement}
+          />,
+        );
+        const row = screen
+          .getByRole("button", { name: "絞り込み" })
+          .closest<HTMLElement>("[class*='overflow-x-auto']");
+        expect(row, placement).toBeTruthy();
+        expect(row!.className, placement).toContain("overflow-y-hidden");
+        expect(row!.className, placement).toContain("overscroll-x-contain");
+        // 列の上から始めた縦の動きは外の一覧へ渡す(モーダルの中の contain を縦だけ auto に戻す)
+        expect(row!.className, placement).toContain("overscroll-y-auto");
+        cleanup();
+      }
+    } finally {
+      restore();
+    }
+  });
+
+  it("モーダルの中では、チップが収まっている間は列をスクロールの箱にしない(空きから始めたスワイプを止めさせない)", () => {
+    // overflow の指定を持つのにはみ出していない要素から始めたスワイプは、iOS のモーダルの中で
+    // react-aria(usePreventScroll)が止める。「絞り込み」の右の空きに指を置くと一覧が縦に動かなかった
+    const restore = stubRowWidths({ scrollWidth: 300, clientWidth: 300 });
+    try {
       render(
         <RecordListFilterBar
           userId="user-1"
           filter={EMPTY_RECORD_LIST_FILTER}
           tab="all"
           onChange={vi.fn()}
-          placement={placement}
+          placement="inline"
         />,
       );
-      const row = screen
-        .getByRole("button", { name: "絞り込み" })
-        .closest<HTMLElement>("[class*='overflow-x-auto']");
-      expect(row, placement).toBeTruthy();
-      expect(row!.className, placement).toContain("overflow-y-hidden");
-      expect(row!.className, placement).toContain("overscroll-x-contain");
-      // 列の上から始めた縦の動きは外の一覧へ渡す(モーダルの中の contain を縦だけ auto に戻す)
-      expect(row!.className, placement).toContain("overscroll-y-auto");
+      const row = screen.getByRole("button", { name: "絞り込み" }).parentElement!;
+      // 両方の向きを visible にする(片方でも hidden・auto が残ると、もう片方も auto に計算されて箱のまま)
+      expect(row.className).toContain("overflow-visible");
+      expect(row.className).not.toContain("overflow-x-auto");
+      expect(row.className).not.toContain("overflow-y-hidden");
       cleanup();
+
+      // ページのバーは、止める処理が動かないのでそのまま(横スクロールの指定を外さない)
+      render(
+        <RecordListFilterBar
+          userId="user-1"
+          filter={EMPTY_RECORD_LIST_FILTER}
+          tab="all"
+          onChange={vi.fn()}
+        />,
+      );
+      const pageRow = screen.getByRole("button", { name: "絞り込み" }).parentElement!;
+      expect(pageRow.className).toContain("overflow-x-auto");
+    } finally {
+      restore();
     }
   });
 
@@ -493,13 +551,19 @@ describe("RecordListFilterBar", () => {
     };
 
     it("流れの中に置き(貼り付けない)、チップはページと同じく横スクロールの1行に並べる", () => {
-      renderInline({ ...EMPTY_RECORD_LIST_FILTER, reg: "1", type: "4" });
+      // チップが幅に収まらない場合(収まっている間は横スクロールの指定を外す。別のテストで確かめる)
+      const restore = stubRowWidths({ scrollWidth: 500, clientWidth: 300 });
+      try {
+        renderInline({ ...EMPTY_RECORD_LIST_FILTER, reg: "1", type: "4" });
 
-      const row = screen.getByRole("button", { name: /^絞り込み/ }).parentElement as HTMLElement;
-      expect(row.className).toContain("overflow-x-auto");
-      expect(row.className).not.toContain("flex-wrap");
-      expect(document.querySelector(".app-dot-bg-plain")).toBeNull();
-      expect(screen.getByRole("button", { name: "すべて解除" })).toBeTruthy();
+        const row = screen.getByRole("button", { name: /^絞り込み/ }).parentElement as HTMLElement;
+        expect(row.className).toContain("overflow-x-auto");
+        expect(row.className).not.toContain("flex-wrap");
+        expect(document.querySelector(".app-dot-bg-plain")).toBeNull();
+        expect(screen.getByRole("button", { name: "すべて解除" })).toBeTruthy();
+      } finally {
+        restore();
+      }
     });
 
     it("シートに使用デッキの項目を出さず、ほかの条件はそのまま選べる。選択肢の取得にはデッキを伝える", async () => {

@@ -157,3 +157,20 @@ describe("DeckOpponentAnalysisPanel の取得回数", () => {
     expect(statUrls).toHaveLength(1);
   });
 });
+
+describe("DeckOpponentAnalysisPanel の期間のタブ", () => {
+  it("タブの列をスクロールの箱にしない(モーダルの中で、タブの隙間から始めたスワイプを止めさせない)", async () => {
+    // HeroUI 既定の overflow-x-scroll のままだと、はみ出していないのに overflow の指定を持つ要素になり、
+    // iOS のモーダルの中ではその上から始めたスワイプを react-aria(usePreventScroll)が止める
+    stubFetch([STAT]);
+    render(
+      <SWRConfig value={{ provider: () => new Map() }}>
+        <DeckOpponentAnalysisPanel deckId="deck1" inModal />
+      </SWRConfig>,
+    );
+
+    const tabList = await screen.findByRole("tablist");
+    expect(tabList.className).toContain("overflow-x-visible");
+    expect(tabList.className).not.toContain("overflow-x-scroll");
+  });
+});

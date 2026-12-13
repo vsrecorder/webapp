@@ -25,6 +25,9 @@ export type MatchType = {
   pokemon_sprites: MatchPokemonSpriteType[];
   // 付与されたタグ。未設定の対戦結果では空配列。
   tags: TagType[];
+  // この対戦だけを戦績集計(勝率・デッキ使用率など)から外しているか。記録単位の
+  // record.ignore_stats_flg の対戦版。上流が古いと欠けるため、欠けていれば含める扱い。
+  ignore_stats_flg?: boolean;
 };
 
 export type MatchCreateRequestType = {
@@ -46,6 +49,8 @@ export type MatchCreateRequestType = {
   games: GameRequestType[];
   pokemon_sprites: MatchPokemonSpriteType[];
   tag_ids: string[];
+  // 戦績集計から外すか。省略すると、作成では含める、更新では今の値のまま(上流がそう扱う)。
+  ignore_stats_flg?: boolean;
 };
 
 export type MatchUpdateRequestType = {
@@ -67,6 +72,8 @@ export type MatchUpdateRequestType = {
   games: GameRequestType[];
   pokemon_sprites: MatchPokemonSpriteType[];
   tag_ids: string[];
+  // 戦績集計から外すか。省略すると、作成では含める、更新では今の値のまま(上流がそう扱う)。
+  ignore_stats_flg?: boolean;
 };
 
 export type MatchCreateResponseType = MatchType;

@@ -432,6 +432,35 @@ export default function DeckCard({
     </div>
   );
 
+  // 対戦単位で集計から外した対戦数(記録ごと外したぶんは ignoredCount)。
+  const ignoredMatchCount = deckUsageStat?.ignored_match_count ?? 0;
+
+  // 集計から外した対戦しか無いデッキ向けの案内。不戦のみのデッキと同じく、
+  // 対戦記録は存在するので「まだ対戦記録がありません」とは出せない。
+  const ignoredMatchOnlyNote = (
+    <div className="flex flex-col items-center gap-2 rounded-lg bg-default-100 px-3 py-3 text-center">
+      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10">
+        <LuSwords className="text-base text-primary" />
+      </div>
+      <div className="min-w-0">
+        <div className="text-tiny font-bold text-default-600">
+          集計対象外の対戦のみ{ignoredMatchCount}件です
+        </div>
+        <div className="text-[0.625rem] text-default-400">
+          集計から外しているため、勝率などには含まれません
+        </div>
+      </div>
+    </div>
+  );
+
+  // 戦績があるデッキで、集計から外した対戦がいくつあるかを示す注記(不戦の注記と同じ役目)。
+  const ignoredMatchNote =
+    hasStats && ignoredMatchCount > 0 ? (
+      <span className="text-[0.625rem] text-default-400">
+        集計対象外の対戦{ignoredMatchCount}件を除いて集計しています
+      </span>
+    ) : null;
+
   // 「集計対象外の記録がある」旨を示す注記。リスト/ギャラリー双方で使い回す。
   const ignoredNote =
     ignoredCount > 0 ? (
@@ -642,7 +671,11 @@ export default function DeckCard({
                 不戦しか無いデッキは「記録が無い」ではなく、その旨を示す */}
             {!hasStats &&
               ignoredCount === 0 &&
-              (defaultMatchCount > 0 ? defaultOnlyNote : noRecordsNote)}
+              (defaultMatchCount > 0
+                ? defaultOnlyNote
+                : ignoredMatchCount > 0
+                  ? ignoredMatchOnlyNote
+                  : noRecordsNote)}
 
             {hasStats && deckUsageStat!.game_count > 0 && (
               <DeckGoStatsGrid
@@ -657,6 +690,7 @@ export default function DeckCard({
 
             {ignoredNote}
             {defaultMatchNote}
+            {ignoredMatchNote}
 
             {/* デッキ詳細/記録情報モーダルと同じレイアウト（デッキ画像→デッキコード）。
                 デッキ画像のタップは全画面表示（DeckCodeCard 側で伝播を止めるため、
@@ -864,6 +898,8 @@ export default function DeckCard({
                   </div>
                 ) : defaultMatchCount > 0 ? (
                   defaultOnlyNote
+                ) : ignoredMatchCount > 0 ? (
+                  ignoredMatchOnlyNote
                 ) : (
                   noRecordsNote
                 )}
@@ -883,6 +919,7 @@ export default function DeckCard({
                 {/* 集計対象外の記録がある場合の注記（勝率などには未反映） */}
                 {hasStats && ignoredNote}
                 {defaultMatchNote}
+                {ignoredMatchNote}
               </CardBody>
             )}
           </Card>

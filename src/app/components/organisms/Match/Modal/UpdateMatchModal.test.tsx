@@ -151,3 +151,51 @@ describe("UpdateMatchModal の予選/本戦", () => {
     expect(body.final_tournament_flg).toBe(false);
   });
 });
+
+describe("UpdateMatchModal の「この対戦を戦績集計に含めない」", () => {
+  const ignoreSwitch = () =>
+    screen.getByRole("switch", { name: "この対戦を戦績集計から除外する" }) as HTMLInputElement;
+
+  it("開いたとき、対戦の集計からの除外が反映されている", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("[]", { headers: json })));
+    render(modalElement({ ...bo1Match("m1", {}), ignore_stats_flg: true }));
+
+    await screen.findByRole("switch", { name: "この対戦を戦績集計から除外する" });
+    expect(ignoreSwitch().checked).toBe(true);
+  });
+
+  it("上流が項目を返さない対戦は、含める扱いで開く", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("[]", { headers: json })));
+    render(modalElement(bo1Match("m1", {})));
+
+    await screen.findByRole("switch", { name: "この対戦を戦績集計から除外する" });
+    expect(ignoreSwitch().checked).toBe(false);
+    // 何も変えていなければ更新は押せない
+    expect(isDisabled(updateButton())).toBe(true);
+  });
+
+  it("切り替えだけで更新でき、その値を送る", async () => {
+    let body: { ignore_stats_flg?: boolean } = {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (String(url) === "/api/matches/m1" && init?.method === "PUT") {
+          body = JSON.parse(String(init.body));
+          return new Response(JSON.stringify({ ...bo1Match("m1", {}), ignore_stats_flg: true }), {
+            headers: json,
+          });
+        }
+        return new Response("[]", { headers: json });
+      }),
+    );
+    render(modalElement(bo1Match("m1", {})));
+
+    fireEvent.click(await screen.findByRole("switch", { name: "この対戦を戦績集計から除外する" }));
+    expect(ignoreSwitch().checked).toBe(true);
+
+    await waitFor(() => expect(isDisabled(updateButton())).toBe(false));
+    fireEvent.click(updateButton());
+
+    await waitFor(() => expect(body.ignore_stats_flg).toBe(true));
+  });
+});

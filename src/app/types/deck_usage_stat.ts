@@ -24,6 +24,10 @@ export type DeckUsageItemType = {
   // 不戦しか記録が無いデッキは count が 0 になるため、これが無いと
   // 「対戦記録が無いデッキ」と区別できない。バックエンド未対応時は undefined。
   default_match_count?: number;
+  // 対戦単位で集計から外した対戦数(match.ignore_stats_flg)。記録ごと外したぶんは ignored_count。
+  // 外した対戦しか無いデッキは count が 0 になるため、default_match_count と同じ理由で要る。
+  // バックエンド未対応時は undefined。
+  ignored_match_count?: number;
   // この行の成績に対応するスプライト。期間中の対戦で使ったバージョンのもの
   // (1デッキ1行の集計ではいちばん多く使った組み合わせ、行を分けた集計ではその行の組み合わせ)。
   pokemon_sprites: DeckPokemonSpriteType[];

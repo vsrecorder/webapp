@@ -32,6 +32,7 @@ import PokemonSpriteSelectButton from "@app/components/molecules/PokemonSpriteSe
 import PrizeCardsStepper from "@app/components/molecules/PrizeCardsStepper";
 import PokemonSpriteModal from "@app/components/organisms/Match/Modal/PokemonSpriteModal";
 import TagSelectorAccordion from "@app/components/organisms/Tag/TagSelectorAccordion";
+import MatchIgnoreStatsOption from "@app/components/organisms/Match/MatchIgnoreStatsOption";
 import BO3GamesInput from "@app/components/organisms/Match/BO3GamesInput";
 import {
   latestMatchStage,
@@ -189,6 +190,8 @@ export default function CreateMatchModal({
 
   const [memo, setMemo] = useState("");
   const [tagIds, setTagIds] = useState<string[]>([]);
+  // この対戦を戦績集計から外すか。続けて追加するときも1戦ごとに選び直す(resetForm で戻す)
+  const [ignoreStatsFlg, setIgnoreStatsFlg] = useState(false);
   // タグ管理中は「作成」やモーダルのクローズを無効化する
   const [isTagManaging, setIsTagManaging] = useState<boolean>(false);
 
@@ -277,6 +280,7 @@ export default function CreateMatchModal({
 
     setMemo("");
     setTagIds([]);
+    setIgnoreStatsFlg(false);
     setIsTagManaging(false);
 
     setPokemonSprite1(null);
@@ -449,6 +453,7 @@ export default function CreateMatchModal({
       games: games,
       pokemon_sprites: pokemon_sprites,
       tag_ids: tagIds,
+      ignore_stats_flg: ignoreStatsFlg,
     };
 
     const toastId = addToast({
@@ -514,7 +519,8 @@ export default function CreateMatchModal({
       // 記録が集計対象外(ignore_stats_flg)のときは出さない(集計に今の1戦が入らないため)。
       // 使用デッキ・相手のスプライトが無いとき、記録が現在の対戦環境に入っていない(遡り記録)ときも
       // 出さない(fetchOpponentMatchup が null を返す)。
-      const includeInStats = !record?.ignore_stats_flg;
+      // この対戦だけを集計から外したときも同じ理由で出さない。
+      const includeInStats = !record?.ignore_stats_flg && !ignoreStatsFlg;
       // 環境リターンは添えもの。用意できなければ、出さずにいつもの完了へ進む
       let matchup: OpponentMatchup | null = null;
       if (includeInStats && record) {
@@ -996,11 +1002,17 @@ export default function CreateMatchModal({
                 {/* タグ付与は全タブ共通。たたんだアコーディオンで本文の一番下に置く。
                     下端がフッターに詰まらないよう余白を確保する。 */}
                 {!isSubmitting && (
-                  <div className="px-2 pt-1 pb-5">
+                  <div className="flex flex-col gap-3 px-2 pt-1 pb-5">
                     <TagSelectorAccordion
                       selectedTagIds={tagIds}
                       onChange={setTagIds}
                       onManageModeChange={setIsTagManaging}
+                    />
+                    <MatchIgnoreStatsOption
+                      name="create-match-ignore-stats"
+                      isSelected={ignoreStatsFlg}
+                      onValueChange={setIgnoreStatsFlg}
+                      recordIgnored={record?.ignore_stats_flg ?? false}
                     />
                   </div>
                 )}

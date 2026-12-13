@@ -13,7 +13,7 @@ import {
 } from "@heroui/react";
 import useSWR from "swr";
 
-import { LuStickyNote, LuSwords, LuTags } from "react-icons/lu";
+import { LuStickyNote, LuSwords, LuTags, LuTriangleAlert } from "react-icons/lu";
 
 import { Modal } from "@app/components/atoms/AppModal";
 import PokemonSprite from "@app/components/atoms/PokemonSprite";
@@ -155,6 +155,17 @@ export default function DisplayMatchDetailModal({
             <ModalBody className="px-3 py-1 gap-3">
               {match && (
                 <>
+                  {/* この対戦だけを戦績集計から外しているときの帯。色は記録の IgnoreStatsBanner・
+                      一覧の「集計対象外」チップと同じ warning 系で揃える */}
+                  {match.ignore_stats_flg && (
+                    <div className="flex items-center gap-2 rounded-xl border border-warning-200 bg-warning-100 px-3 py-2">
+                      <LuTriangleAlert className="h-4 w-4 shrink-0 text-warning-600" />
+                      <span className="text-xs font-bold text-warning-700">
+                        この対戦は戦績集計に含まれていません
+                      </span>
+                    </div>
+                  )}
+
                   {/* 相手のデッキと勝敗・ゲーム内容 */}
                   <div className="flex flex-col gap-2.5 rounded-2xl bg-default-50 border border-default-100 p-3">
                     <div className="flex items-center gap-2 min-w-0">

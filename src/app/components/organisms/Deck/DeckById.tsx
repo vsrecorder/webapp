@@ -346,6 +346,8 @@ export default function DeckById({
   const ignoredCount = usageStat?.ignored_count ?? 0;
   // 不戦勝・不戦敗として勝率の集計から外した対戦数
   const defaultMatchCount = usageStat?.default_match_count ?? 0;
+  // 対戦単位で集計から外した対戦数(記録ごと外したぶんは ignoredCount)
+  const ignoredMatchCount = usageStat?.ignored_match_count ?? 0;
 
   const goFirstHasStats = !!usageStat && usageStat.go_first_count > 0;
   const goSecondHasStats = !!usageStat && usageStat.go_second_count > 0;
@@ -704,6 +706,12 @@ export default function DeckById({
                 </span>
               )}
 
+              {ignoredMatchCount > 0 && (
+                <span className="text-[0.625rem] text-default-400">
+                  集計対象外の対戦{ignoredMatchCount}件を除いて集計しています
+                </span>
+              )}
+
               {ignoredCount > 0 && (
                 <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
                   {/* 記録カードの「集計対象外」チップと同じ塗り(solid)・同じ warning で揃える */}
@@ -749,6 +757,16 @@ export default function DeckById({
                   </div>
                   <div className="text-[0.625rem] text-default-400">
                     対戦していないため、勝率や先攻・後攻の集計には含まれません
+                  </div>
+                </>
+              ) : ignoredMatchCount > 0 ? (
+                /* 集計から外した対戦しか無い。これも記録はあるので「まだ対戦記録がありません」とは出さない */
+                <>
+                  <div className="text-tiny font-bold text-default-600">
+                    集計対象外の対戦のみ{ignoredMatchCount}件です
+                  </div>
+                  <div className="text-[0.625rem] text-default-400">
+                    集計から外しているため、勝率や先攻・後攻の集計には含まれません
                   </div>
                 </>
               ) : (

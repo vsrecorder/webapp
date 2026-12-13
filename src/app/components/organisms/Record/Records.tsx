@@ -205,9 +205,9 @@ export default function Records({
   const autoLoadPending = pendingReopenId !== null && !reopenTargetFound && hasMore && !error;
   /*
    * 全件読み込んでも見つからなかった(削除済み等)、または取得に失敗した。
-   * スクロールする対象も無いので、覆いも外す。フラグは残しておく: 取得の失敗なら、
+   * スクロールする対象も無いので、覆いも外す。取得の失敗ならフラグは残しておく:
    * 末尾の再読み込みで取り直して対象が現れたときにカード側で再開できる
-   * (そのときは自動読み込みも続きから再開する)
+   * (そのときは自動読み込みも続きから再開する)。全件読んで無かったときは下の effect で捨てる
    */
   const reopenGaveUp =
     pendingReopenId !== null &&
@@ -380,6 +380,18 @@ export default function Records({
       releaseScreen();
     }
   }, [pendingReopenId, reopenGaveUp, lockScreen, releaseScreen]);
+
+  /*
+   * 全件読んでも対象が無かった(詳細ページで使用デッキを変えた・絞り込みの条件から外れた等)ときは、
+   * 再開のフラグを捨てる。残すと、セッションが終わるまで、この後に開くどの一覧も対象を探して
+   * 全ページを読みにいき、デッキの記録一覧モーダルは保存したタブ・条件を戻そうとする。
+   * 取得の失敗(取り直せば現れ得る)と、件数を切った一覧(limit。対象が切った先にあり得る)では捨てない。
+   */
+  useEffect(() => {
+    if (!reopenGaveUp || error || limit !== 0) return;
+    writeSessionStorage(REOPEN_MODAL_RECORD_ID, null);
+    writeSessionStorage(REOPEN_MODAL_EVENT_TYPE, null);
+  }, [reopenGaveUp, error, limit]);
 
   // 初回ロードが終わり、追加読み込みも無く、1件も無い状態を「空」として親へ通知する。
   const isEmpty = isInitialLoaded && !isLoading && !hasMore && !error && items.length === 0;

@@ -122,6 +122,55 @@ describe("Matches", () => {
       expect(chip.closest(".capture-hide")).not.toBeNull();
     }
   });
+
+  it("集計から外した対戦は、行とバッジを勝敗の色にしない(シェア画像では勝敗の色に戻す)", () => {
+    renderMatches({
+      matches: [
+        { ...match, id: "m1", opponents_deck_info: "数える相手" },
+        { ...match, id: "m2", opponents_deck_info: "外した相手", ignore_stats_flg: true },
+      ],
+    });
+
+    // 勝敗のバッジ(どちらも勝ち)。1件目は緑、2件目は warning の色(引き分けの無彩色とも分ける)
+    const [counted, ignored] = screen.getAllByText("W");
+    expect(counted.className).toContain("text-success");
+    expect(counted.dataset.captureClass).toBeUndefined();
+    expect(ignored.className).not.toContain("success");
+    expect(ignored.className).toContain("text-warning-700");
+    expect(ignored.className).not.toContain("default");
+    // 書き出し用には勝ちの色を持たせておく
+    expect(ignored.dataset.captureClass).toContain("text-success");
+
+    // 行の背景も同じ。外した行は緑のグラデーションを持たず、書き出し用にだけ持つ
+    const ignoredRow = ignored.closest("[data-capture-class*='from-']") as HTMLElement | null;
+    expect(ignoredRow).not.toBeNull();
+    expect(ignoredRow!.className).not.toContain("from-success");
+    expect(ignoredRow!.className).toContain("from-warning");
+    expect(ignoredRow!.dataset.captureClass).toContain("from-success");
+  });
+
+  it("集計から外したチーム戦は、チームと個人のどちらのバッジも勝敗の色にしない", () => {
+    renderMatches({
+      matches: [
+        {
+          ...match,
+          id: "m1",
+          group_match_flg: true,
+          group_match_victory_flg: true,
+          victory_flg: false,
+          ignore_stats_flg: true,
+        },
+      ],
+    });
+
+    const team = screen.getByText("W");
+    const individual = screen.getByText("L");
+    for (const badge of [team, individual]) {
+      expect(badge.className).not.toMatch(/success|danger/);
+    }
+    expect(team.dataset.captureClass).toContain("text-success");
+    expect(individual.dataset.captureClass).toContain("text-danger");
+  });
 });
 
 /*

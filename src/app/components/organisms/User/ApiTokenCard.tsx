@@ -303,7 +303,7 @@ export default function ApiTokenCard({ initial, initialFetchedAt = null, mcpUrl 
                   つなぎ方
                 </summary>
                 <div className="pt-2">
-                  <ApiTokenConnectGuide mcpUrl={mcpUrl} />
+                  <ApiTokenConnectGuide mcpUrl={mcpUrl} showRecreateHint />
                 </div>
               </details>
             </>

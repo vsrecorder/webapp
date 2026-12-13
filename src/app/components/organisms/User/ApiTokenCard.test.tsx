@@ -524,6 +524,20 @@ describe("ApiTokenCard: 一覧", () => {
     fireEvent.click(screen.getByRole("button", { name: "Muse に送る文をコピーする" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(musePrompt(MCP_URL)));
   });
+
+  it("つなぎ方に、あとから増えた機能が使えないときはコネクタを作り直すよう案内する", () => {
+    renderCard(list());
+
+    // AI エージェントは、コネクタを作ったときの機能の一覧を使い続ける
+    const hint = screen.getByText(/あとから増えた機能が AI から使えないときは/);
+    expect(hint.textContent).toContain("コネクタ（接続の設定）を作り直してください");
+    // 作り直すにはキーをもう一度入れる。キーは発行のときにしか見せていないので、無ければ発行し直す
+    expect(hint.textContent).toContain("アクセスキーをもう一度入力します");
+    expect(hint.textContent).toContain("新しいキーを発行してください");
+    // どちらのタブを選んでいても出す(タブの外に置く)
+    fireEvent.click(screen.getByRole("button", { name: "ほかの AI エージェント" }));
+    expect(screen.getByText(/あとから増えた機能が AI から使えないときは/)).toBeTruthy();
+  });
 });
 
 describe("ApiTokenCard: 発行", () => {
@@ -572,6 +586,16 @@ describe("ApiTokenCard: 発行", () => {
 
     fireEvent.change(input, { target: { value: "Muse" } });
     expect(screen.getByRole("button", { name: "発行" })).toHaveProperty("disabled", false);
+  });
+
+  it("発行した直後の画面のつなぎ方には、コネクタの作り直しの案内を出さない", async () => {
+    renderCard(list(), issuing);
+    await issue();
+
+    // これからつなぐ人には要らない案内で、キーの下が長くなるだけなので、カードの「つなぎ方」にだけ出す
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("group", { name: "Muse に送る文" })).toBeTruthy();
+    expect(within(dialog).queryByText(/作り直してください/)).toBeNull();
   });
 
   it("既定の期限は 90日 で、選び直した期限で発行する", async () => {

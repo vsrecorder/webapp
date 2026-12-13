@@ -129,6 +129,18 @@ describe("DisplayRecordsModal の絞り込み", () => {
     expect(screen.queryByRole("button", { name: "バーで条件を選ぶ" })).toBeNull();
   });
 
+  it("本文は縦にだけ送る(iOS で一覧が左右に跳ねない)", async () => {
+    // iOS では react-aria の overscroll-behavior: contain のせいで、横にも auto の本文が横の動きを受け取って
+    // 跳ね返る。横の跳ね返りを切り(overscroll-x-none)、横の指の動きをスクロールに使わない(touch-pan-y)
+    renderModal();
+
+    const list = await screen.findByTestId("records-all");
+    const body = list.closest<HTMLElement>("[class*='overflow-y-auto']");
+    expect(body).toBeTruthy();
+    expect(body!.className).toContain("overscroll-x-none");
+    expect(body!.className).toContain("touch-pan-y");
+  });
+
   it("読み込み終えるまではバーを出さない(記録の無いデッキで一瞬出て消えないように)。場所は空けておく", async () => {
     state.has = { all: null };
     renderModal();

@@ -314,9 +314,21 @@ export default function DisplayRecordsModal({
                 </Tabs>
               </div>
             </ModalHeader>
+            {/*
+              本文は縦にだけ送る。iOS では、指を斜め・横に動かすと絞り込みのバーと一覧が左右にずれて
+              跳ね返っていた(横にはみ出す中身は無い)。モーダルを開いている間、react-aria の usePreventScroll が
+              全要素に overscroll-behavior: contain を付け、WebKit はそれを「親へスクロールを渡さない」に
+              変えるため、横にも auto になっているこの箱(overflow-y-auto だけだと overflow-x も auto)が
+              横の動きを自分で受け取って跳ね返る。
+                - overscroll-x-none: この箱の横の跳ね返りを切る(WebKit は none の向きだけ bounces を切る)
+                - touch-pan-y: 横の指の動きをスクロールに使わない。touch-action は途中のスクロールの箱で
+                  初期値に戻るので、記録カードの本体(HeroUI の CardBody は overflow-y-auto)にも付けてある
+                  (RecordCardBase)。タグ・チップの列(横スクロール)は自分の箱で初期値に戻るので、
+                  これまでどおり横に送れる
+            */}
             <ModalBody
               ref={bodyRef}
-              className="px-2 py-2 flex flex-col overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] scrollbar-none"
+              className="px-2 py-2 flex flex-col overflow-y-auto overscroll-x-none touch-pan-y [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] scrollbar-none"
             >
               {/*
                 絞り込みのバー。本文のスクロールに対して上端(タブの下)に貼り付ける(sticky)。

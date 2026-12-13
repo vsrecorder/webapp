@@ -235,4 +235,70 @@ describe("DeckCard", () => {
       expect(screen.getByText("まだ対戦記録がありません")).toBeTruthy();
     });
   });
+
+  /*
+   * 対戦単位で集計から外した対戦(match.ignore_stats_flg)は戦績の数に入らない。外した対戦しか無い
+   * デッキは対戦数が 0 で届くので、件数を見ないと「まだ対戦記録がありません」と事実に反する案内が出る。
+   */
+  describe("集計から外した対戦", () => {
+    const usage = (count: number, ignoredMatchCount: number) =>
+      ({
+        deck_id: "deck-1",
+        name: "デッキ",
+        count,
+        usage_rate: 0,
+        wins: count,
+        losses: 0,
+        win_rate: count > 0 ? 1 : 0,
+        game_count: 0,
+        go_first_count: 0,
+        go_second_count: 0,
+        go_first_rate: 0,
+        go_first_wins: 0,
+        go_first_win_rate: 0,
+        go_second_wins: 0,
+        go_second_win_rate: 0,
+        ignored_match_count: ignoredMatchCount,
+        pokemon_sprites: [],
+      }) as unknown as NonNullable<React.ComponentProps<typeof DeckCard>["deckUsageStat"]>;
+
+    const card = (count: number, ignoredMatchCount: number, view: "list" | "gallery") => (
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <DeckCard
+          deckData={deckWith(oldVersion)}
+          deckcodeData={oldVersion}
+          deckUsageStat={usage(count, ignoredMatchCount)}
+          usageStatus="ready"
+          onRemove={() => {}}
+          enableShowDeckModal={false}
+          view={view}
+        />
+      </SWRConfig>
+    );
+
+    const expand = () =>
+      fireEvent.click(screen.getByRole("button", { name: "デッキコード・戦績を開く" }));
+
+    it.each(["list", "gallery"] as const)(
+      "外した対戦しか無いデッキは、記録が無いとは言わず件数を伝える(%s)",
+      (view) => {
+        render(card(0, 2, view));
+        expand();
+
+        expect(screen.queryByText("まだ対戦記録がありません")).toBeNull();
+        expect(screen.getByText("集計対象外の対戦のみ2件です")).toBeTruthy();
+      },
+    );
+
+    it.each(["list", "gallery"] as const)(
+      "戦績があるデッキでは、外した件数を添える(%s)",
+      (view) => {
+        render(card(3, 1, view));
+        expand();
+
+        expect(screen.getByText("集計対象外の対戦1件を除いて集計しています")).toBeTruthy();
+        expect(screen.queryByText("集計対象外の対戦のみ1件です")).toBeNull();
+      },
+    );
+  });
 });

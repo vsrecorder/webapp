@@ -238,6 +238,10 @@ type Props = {
 
 // この対戦だけを戦績集計から外している印。チップの行の先頭に置き、勝率に入っていないことが
 // 一覧で分かるようにする(記録ごと外しているときは記録の側で示すので、ここでは見ない)。
+//
+// シェア画像には含めない(capture-hide は captureThemedPng が複製後に取り除く目印)。記録ごと
+// 外したときのバナー(RecordHero の IgnoreStatsBanner)と同じ扱いで、集計の設定は本人の管理用の
+// 情報であり、人に見せる結果の画像に「この試合は数えていない」と写す必要は無い。
 function IgnoreStatsChip() {
   return (
     <Chip
@@ -246,7 +250,7 @@ function IgnoreStatsChip() {
       radius="sm"
       color="warning"
       classNames={{
-        base: "h-4 px-1",
+        base: "capture-hide h-4 px-1",
         content: "px-1 text-[0.5rem] font-bold",
       }}
     >

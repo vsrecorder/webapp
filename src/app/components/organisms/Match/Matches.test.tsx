@@ -114,7 +114,13 @@ describe("Matches", () => {
       ],
     });
 
-    expect(screen.getAllByText("集計対象外")).toHaveLength(2);
+    const chips = screen.getAllByText("集計対象外");
+    expect(chips).toHaveLength(2);
+    // シェア画像には写さない(captureThemedPng が .capture-hide を取り除く)。
+    // 記録ごと外したときのバナーをシェア画像に含めないのと同じ扱い
+    for (const chip of chips) {
+      expect(chip.closest(".capture-hide")).not.toBeNull();
+    }
   });
 });
 

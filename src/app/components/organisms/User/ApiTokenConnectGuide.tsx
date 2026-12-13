@@ -95,6 +95,10 @@ export function CopyRow({
 type Props = {
   // 接続先(MCP エンドポイント)の URL
   mcpUrl: string;
+  // つないだあとで新しい機能が使えないときの案内(コネクタの作り直し)も出すか。
+  // カードの「つなぎ方」で出す。発行した直後の画面では出さない(これからつなぐ人には要らず、
+  // キーの下が長くなるだけなので)
+  showRecreateHint?: boolean;
 };
 
 type GuideTarget = "muse" | "other";
@@ -132,8 +136,13 @@ function GuidePanel({ active, children }: { active: boolean; children: ReactNode
  *
  * アクセスキーは Muse に送る文に入れない。文は会話に残り、だれにでも見せられる形でコピーされるため。
  * キーは、返答で認証情報を求められたときに入れてもらう。
+ *
+ * コネクタの作り直しの案内(showRecreateHint)は、バトレコ側で AI に返せる内容を増やしたときのためのもの。
+ * AI エージェント(Muse で確認)は、コネクタを作ったときの機能の一覧を使い続けるので、増やした機能は
+ * 作り直すまで呼ばれない。作り直すにはキーをもう一度入れることになるが、キーは発行のときにしか
+ * 見せていないので、手元に無ければ発行し直してもらう。
  */
-export default function ApiTokenConnectGuide({ mcpUrl }: Props) {
+export default function ApiTokenConnectGuide({ mcpUrl, showRecreateHint = false }: Props) {
   const [target, setTarget] = useState<GuideTarget>("muse");
 
   return (
@@ -189,6 +198,12 @@ export default function ApiTokenConnectGuide({ mcpUrl }: Props) {
       <p>
         つながったら、「最近の対戦を振り返って」「よく負けている相手のデッキは？」のように聞いてください。
       </p>
+
+      {showRecreateHint && (
+        <p>
+          あとから増えた機能が AI から使えないときは、AI エージェント側でコネクタ（接続の設定）を作り直してください。作り直すときは、アクセスキーをもう一度入力します。手元に残っていなければ、新しいキーを発行してください。
+        </p>
+      )}
     </div>
   );
 }

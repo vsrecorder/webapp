@@ -80,11 +80,13 @@ function OptionChip({
   );
 }
 
-function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+function Section({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
+      {/* 見出しは縮めない。補足が長いと見出しが押されて「キーワー/ド」のように折れるため、
+          折り返すのは補足だけにする(狭い画面で補足が2行になっても見出しは1行のまま) */}
       <div className="flex items-baseline gap-2">
-        <h3 className="text-sm font-bold">{title}</h3>
+        <h3 className="shrink-0 text-sm font-bold">{title}</h3>
         {note && <span className="text-tiny text-default-400">{note}</span>}
       </div>
       {children}
@@ -314,7 +316,18 @@ export default function RecordListFilterSheet({
             </ModalHeader>
 
             <ModalBody ref={bodyRef} style={scrollEdgeFadeStyle("y", bodyEdges, 40)} className="flex flex-col gap-5 pb-4">
-              <Section title="キーワード" note="大会名・会場・相手のデッキ・対戦のメモ">
+              <Section
+                title="キーワード"
+                note={
+                  // 2行に折れるときに「メ/モ」と語の途中で切れないよう、区切りの「・」の後でだけ折る
+                  <span className="break-keep">
+                    大会名・<wbr />
+                    会場・<wbr />
+                    相手のデッキ・<wbr />
+                    対戦のメモ
+                  </span>
+                }
+              >
                 <Input
                   aria-label="キーワード"
                   value={keyword}

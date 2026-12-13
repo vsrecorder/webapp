@@ -151,6 +151,16 @@ export default function DeckPicker({
     };
   }, [open, overlayOnWide]);
 
+  /*
+   * デッキ名など、長くなり得る文字の入れ物。幅に収まらない分は … で省く。
+   *
+   * truncate だけでは足りない。省略されて見えても、要素の「中身の最小幅」は全文の幅のまま外へ伝わり、
+   * それが包むシート(HeroUI のモーダルは flex の子で、既定で中身の最小幅より狭くならない)を押し広げて、
+   * 左右の余白(mx-1)が消える(2026-12-13、Android で一覧を開くとシートの幅が変わった)。min-w-0 でも直らない。
+   * 幅を 0 にして flex-1 で残りを埋めると、外へ伝える幅が 0 になる。
+   */
+  const labelClass = "w-0 flex-1 truncate";
+
   const small = size === "sm";
   const buttonClass = small
     ? "h-9 rounded-lg pl-3 pr-7 text-xs"
@@ -173,7 +183,7 @@ export default function DeckPicker({
         className={`relative flex w-full items-center gap-2 border border-default-200 bg-default-100 text-left font-bold text-default-700 focus:outline-none focus:ring-2 focus:ring-primary/50 ${buttonClass}`}
       >
         {deck && <DeckSprites sprites={deck.sprites} size={SPRITE_SIZE} className="-ml-1" />}
-        <span className="truncate">{label}</span>
+        <span className={labelClass}>{label}</span>
         <span
           className={`pointer-events-none absolute top-1/2 -translate-y-1/2 text-default-400 transition-transform ${
             small ? "right-2 text-[0.625rem]" : "right-3 text-xs"
@@ -206,7 +216,7 @@ export default function DeckPicker({
               onClick={() => choose(entry.value)}
               className={rowClass(value === entry.value)}
             >
-              <span className="flex-1 truncate">{entry.label}</span>
+              <span className={labelClass}>{entry.label}</span>
               {value === entry.value && <LuCheck className="shrink-0" />}
             </button>
           ))}
@@ -244,7 +254,7 @@ export default function DeckPicker({
               className={rowClass(value === option.id)}
             >
               <DeckSprites sprites={option.sprites} size={SPRITE_SIZE} loading="lazy" />
-              <span className="flex-1 truncate">{option.name}</span>
+              <span className={labelClass}>{option.name}</span>
               {value === option.id && <LuCheck className="shrink-0" />}
             </button>
           ))}

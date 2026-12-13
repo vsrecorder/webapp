@@ -106,6 +106,22 @@ const reducedMotion: Variants = {
 const BOTTOM_SHEET_BASE = "sm:my-0";
 
 /*
+ * モーダル本体を、中身に押し広げさせない。
+ *
+ * HeroUI のモーダル本体(base)は、横並び(flex)の wrapper の中に w-full と左右の余白(mx-1。sm 以上は mx-6)で
+ * 置かれる。flex の子は既定(min-width:auto)で中身の最小幅より狭くならないので、中身に縮められない幅
+ * (… で省く長い名前、横スクロールの列、空白の無い長い英数字など)があると、本体が余白を食い潰して画面いっぱいに
+ * 広がる(PC では max-w も越える)。省略や横スクロールは見た目には効いていても、要素の「中身の最小幅」は
+ * 全文・全体の幅のまま外へ伝わるため。
+ * 2026-12-13 に、記録の絞り込みシートの使用デッキ・デッキ情報の更新のタグの列・Myジムの編集の店舗の住所で
+ * 実際に起きていた(Android の実機の録画と、幅 384px での実測)。
+ *
+ * min-w-0 で本体の幅を本来の幅(画面幅 - 余白、max-w まで)に固定する。中身はその中で省かれるか、横スクロールになる。
+ * 呼び出し側が min-w-* を指定すれば、後勝ち(tailwind-merge)でそちらが効く。
+ */
+const MODAL_BASE = "min-w-0";
+
+/*
  * 中央ダイアログ(placement="center")の wrapper の高さ。
  *
  * HeroUI は wrapper の高さを h-(--visual-viewport-height)、つまり react-aria の useViewportSize が
@@ -222,8 +238,8 @@ export function Modal({
       classNames={{
         ...classNames,
         closeButton: cn(CLOSE_BUTTON_SIZE, classNames?.closeButton),
+        base: cn(MODAL_BASE, isSheet && BOTTOM_SHEET_BASE, classNames?.base),
         ...(isSheet && {
-          base: cn(BOTTOM_SHEET_BASE, classNames?.base),
           header: cn(sheetHeaderClass, classNames?.header),
         }),
         ...(isCenteredDialog && {

@@ -1,8 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-
-import { useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Tabs, Tab } from "@heroui/react";
 
@@ -21,14 +19,8 @@ import { RecordGetResponseType } from "@app/types/record";
 import { RECORDS_TABS, RecordsTab } from "@app/utils/recordListPrefs";
 import { writeRecordsSelectedTab } from "@app/utils/recordsSelectedTab";
 import { TOP_CHROME } from "@app/utils/headerBar";
-import {
-  EMPTY_RECORD_LIST_FILTER,
-  RECORD_LIST_FILTER_KEYS,
-  RecordListFilter,
-  parseRecordListFilter,
-  recordListFilterKey,
-  recordListFilterToSearchParams,
-} from "@app/utils/recordListFilter";
+import { EMPTY_RECORD_LIST_FILTER, RecordListFilter, recordListFilterKey } from "@app/utils/recordListFilter";
+import { useRecordListFilterInUrl } from "@app/hooks/useRecordListFilterInUrl";
 
 const TAB_TITLES: Record<RecordsTab, string> = {
   all: "すべて",
@@ -36,6 +28,11 @@ const TAB_TITLES: Record<RecordsTab, string> = {
   tonamel: "Tonamel",
   unofficial: "自由形式",
 };
+
+// 条件を変えたあと、一覧の先頭へ戻す
+function scrollToTop() {
+  window.scrollTo({ top: 0, behavior: "auto" });
+}
 
 type Props = {
   // サーバで取った initialTab のタブの1ページ目。無ければクライアントで取る
@@ -58,9 +55,6 @@ export default function TemplateRecords({
   // 以前は sessionStorage からマウント後に復元していたので、別のタブを選んでいた人には
   // 「すべて」の一覧が一瞬出てから切り替わって見えていた
   const [selectedKey, setSelectedKey] = useState<RecordsTab>(initialTab);
-  // いま選んでいるタブ。あとから呼ばれる処理(シートを閉じ終えてからの条件の反映)が、
-  // 作られた時点のタブではなく、呼ばれた時点のタブを見るために持つ
-  const selectedKeyRef = useRef<RecordsTab>(initialTab);
   /*
    * 一度でも選んだタブ。選んだタブの一覧(Records)だけをマウントし、以後は hidden で残す。
    *
@@ -104,88 +98,33 @@ export default function TemplateRecords({
 
   /*
    * 絞り込みの条件。全タブに共通(タブを切り替えても条件は保つ)。
-   *
-   * 条件は URL のクエリにも書く。詳細から戻ったときやリロードしたときに、サーバ描画の
-   * 時点から同じ条件の一覧になる。履歴は積まない(replaceState)。戻るで条件を1つずつ
-   * 遡るより、一覧に入る前の画面へ戻れるほうが期待に合うため。
+   * 条件は URL のクエリに持つ(useRecordListFilterInUrl)。詳細から戻ったときやリロードしたときに、
+   * サーバ描画の時点から同じ条件の一覧になる。サーバで取った1ページ目は条件が一致するときだけ使うので、
+   * URL の条件と食い違えば取り直しになる。
+   * 条件を変えたら、一覧の先頭から見せる
    */
-  /*
-   * 初期値は props(サーバが読んだ条件)ではなく、いまの URL から読む。
-   * 条件を変えたあと詳細へ進んで「戻る」と、Next は最初に描いたときの内容(古い initialFilter)を
-   * 使い回すことがあり、URL は新しい条件なのに一覧は古い条件で描かれていた(手元で確認)。
-   * サーバで取った1ページ目は条件が一致するときだけ使うので、食い違えば取り直しになる。
-   * useSearchParams はサーバ描画でもリクエストの URL を返すので、ハイドレーションでずれない。
-   */
-  const searchParams = useSearchParams();
-  const urlFilter = useMemo(
-    () => (searchParams ? parseRecordListFilter((key) => searchParams.get(key)) : null),
-    [searchParams],
-  );
-  const urlFilterKey = urlFilter ? recordListFilterKey(urlFilter) : null;
-  const [filter, setFilter] = useState<RecordListFilter>(() => urlFilter ?? initialFilter);
-  const filterKey = recordListFilterKey(filter);
+  const { filter, filterKey, applyFilter, clearFilter } = useRecordListFilterInUrl({
+    initialFilter,
+    onApplied: scrollToTop,
+  });
   const initialFilterKey = recordListFilterKey(initialFilter);
 
   /*
-   * この画面に居るまま URL の条件だけが変わったら、一覧の条件を URL に合わせ直す。
-   *
-   * 絞り込み中に下部ナビの「記録一覧」を押す(/records へ進む)、適用のあとに「進む」で
-   * シートを開いたときの履歴へ入る、などで起きる。Next はクエリだけの違いではこの部品を
-   * 作り直さないので、合わせないと URL は条件なしなのにチップと一覧は絞り込んだまま残り、
-   * リロードや詳細からの「戻る」で条件が変わって見える。
-   *
-   * 自分で書き換えたとき(applyFilter)は、URL が追いついた時点で一覧の条件と同じなので何もしない。
+   * 条件が変わると一覧は先頭から取り直しになる。ほかのタブは選ばれたときに取るので、
+   * マウントは表示中のタブだけに戻す(見ていないタブの取り直しを走らせない)。
+   * シートを閉じ終えるのを待つ間にタブが切り替わっていても、いま選んでいるタブを残す。
+   * 描画中に合わせるので、古いマウントのまま新しい条件の一覧が一瞬作られることはない
    */
-  const [syncedUrlFilterKey, setSyncedUrlFilterKey] = useState(urlFilterKey);
-  if (urlFilterKey !== syncedUrlFilterKey) {
-    setSyncedUrlFilterKey(urlFilterKey);
-    if (urlFilter && urlFilterKey !== filterKey) {
-      setFilter(urlFilter);
-      setMountedTabs(new Set([selectedKey]));
-    }
+  const [mountedFilterKey, setMountedFilterKey] = useState(filterKey);
+  if (mountedFilterKey !== filterKey) {
+    setMountedFilterKey(filterKey);
+    setMountedTabs(new Set([selectedKey]));
   }
 
   // 条件が変わると一覧は先頭から取り直しになるので、覚えていたタブごとのスクロール位置は捨てる
   useEffect(() => {
     for (const tab of RECORDS_TABS) scrollPositions.current[tab] = 0;
   }, [filterKey]);
-
-  // この画面が出ているか。シートを閉じ終えるのを待つ間に画面が外れたら、条件を反映しない
-  const mountedRef = useRef(false);
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  const applyFilter = useCallback(
-    (next: RecordListFilter) => {
-      // 待ちの間にほかのページへ移っていたら、そのページの URL に条件を書いてしまう
-      if (!mountedRef.current) return;
-      if (recordListFilterKey(next) === filterKey) return;
-
-      const url = new URL(window.location.href);
-      for (const key of RECORD_LIST_FILTER_KEYS) url.searchParams.delete(key);
-      for (const [key, value] of recordListFilterToSearchParams(next)) {
-        url.searchParams.set(key, value);
-      }
-      // state は null で渡す。window.history.state(Next の __NA 付き)を渡すと Next は自分の
-      // 書き込みとみなして router の URL を更新せず、次に router の状態が変わったときに
-      // 元の URL へ書き戻してしまう(手元で確認)。null なら Next が内部の状態を写したうえで URL を取り込む
-      window.history.replaceState(null, "", url.toString());
-
-      setFilter(next);
-      // 条件が変わると一覧は先頭から取り直しになる。ほかのタブは選ばれたときに取るので、
-      // マウントは表示中のタブだけに戻す(見ていないタブの取り直しを走らせない)。
-      // 待ちの間にタブが切り替わっていても、いま選んでいるタブを残す
-      setMountedTabs(new Set([selectedKeyRef.current]));
-      window.scrollTo({ top: 0, behavior: "auto" });
-    },
-    [filterKey],
-  );
-
-  const clearFilter = useCallback(() => applyFilter(EMPTY_RECORD_LIST_FILTER), [applyFilter]);
 
   const handleSelectionChange = (key: React.Key) => {
     const tab = key as RecordsTab;
@@ -196,7 +135,6 @@ export default function TemplateRecords({
     // リロード後もサーバ描画の時点から同じタブで描けるように保存する
     writeRecordsSelectedTab(tab);
 
-    selectedKeyRef.current = tab;
     setSelectedKey(tab);
     setMountedTabs((prev) => (prev.has(tab) ? prev : new Set(prev).add(tab)));
   };

@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 
 import { Button, Card, CardBody, CardHeader } from "@heroui/react";
-import { Chip, Tabs, Tab, useDisclosure, addToast } from "@heroui/react";
+import { Chip, useDisclosure, addToast } from "@heroui/react";
 import { DropdownTrigger, DropdownMenu, DropdownItem } from "@heroui/dropdown";
 
 import { LuCalendar } from "react-icons/lu";
@@ -49,7 +49,7 @@ import DeckCodeCard from "@app/components/organisms/Deck/DeckCodeCard";
 import DeckCardDetailRow from "@app/components/organisms/Deck/DeckCardDetailRow";
 import DeckOpponentAnalysisPanel from "@app/components/organisms/Deck/DeckOpponentAnalysisPanel";
 import DeckUnavailable from "@app/components/organisms/Deck/DeckUnavailable";
-import Records from "@app/components/organisms/Record/Records";
+import DeckRecordsSection from "@app/components/organisms/Deck/DeckRecordsSection";
 import FetchError from "@app/components/molecules/FetchError";
 
 import PanelShareModal from "@app/components/organisms/Share/PanelShareModal";
@@ -74,7 +74,6 @@ import { DeckDetailInitialDataType, DeckGetByIdResponseType } from "@app/types/d
 import { DeckCodeType } from "@app/types/deck_code";
 import { formatJSTDate, formatJSTDateWithWeekday, isZeroDate } from "@app/utils/date";
 
-type RecordTabKey = "all" | "official" | "tonamel" | "unofficial";
 
 // バージョン履歴の初期表示数と、「更に読み込む」1回あたりの追加数。
 // デッキコードは1回のリクエストで全件返るため、これは取得ではなく表示の段階分けだが、
@@ -243,8 +242,6 @@ export default function DeckById({
     deck ? deck.pokemon_sprites.map((s) => s.id) : null,
     initial?.env,
   );
-
-  const [recordTab, setRecordTab] = useState<RecordTabKey>("all");
 
   // バージョン履歴の表示件数。新しい順に並ぶため、増やすと古いバージョンが下に伸びる。
   const [visibleVersionCount, setVisibleVersionCount] = useState(VERSIONS_PER_PAGE);
@@ -922,28 +919,8 @@ export default function DeckById({
         </CardBody>
       </Card>
 
-      {/* 対戦記録一覧 */}
-      <Card className="w-full">
-        <CardHeader className="px-3 pt-3 pb-2 flex flex-col items-start gap-2">
-          <span className="font-bold text-medium">記録一覧</span>
-          <Tabs
-            fullWidth
-            size="sm"
-            selectedKey={recordTab}
-            onSelectionChange={(key) => setRecordTab(key as RecordTabKey)}
-            classNames={{ tab: "h-8", tabContent: "font-bold" }}
-          >
-            <Tab key="all" title="すべて" />
-            <Tab key="official" title="公式イベント" />
-            <Tab key="tonamel" title="Tonamel" />
-            <Tab key="unofficial" title="自由形式" />
-          </Tabs>
-        </CardHeader>
-        <CardBody className="px-2 pt-0 pb-3">
-          {/* タブ切り替えごとに Records を作り直す（再開用の重複排除ロジックを避けるため）。 */}
-          <Records key={recordTab} event_type={recordTab} deck_id={deck.id} />
-        </CardBody>
-      </Card>
+      {/* 対戦記録一覧(タブと絞り込み) */}
+      <DeckRecordsSection deckId={deck.id} userId={deck.user_id} hasMatches={hasStats} />
 
       {/* シェア：デッキ成績を画像化し、ポスト文とともに共有する（記録情報のシェアと同じ流れ）。 */}
       <PanelShareModal

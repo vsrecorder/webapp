@@ -38,6 +38,7 @@ describe("parseRecordListFilter", () => {
       tag: TAG,
       type: "1",
       q: "サーナイト",
+      stats: "",
     });
   });
 
@@ -52,6 +53,16 @@ describe("parseRecordListFilter", () => {
     expect(fromParams("year=0000")).toEqual(EMPTY_RECORD_LIST_FILTER);
     expect(fromParams("reg=5")).toEqual(EMPTY_RECORD_LIST_FILTER);
     expect(fromParams("reg=HIJ")).toEqual(EMPTY_RECORD_LIST_FILTER);
+    expect(fromParams("stats=all")).toEqual(EMPTY_RECORD_LIST_FILTER);
+  });
+
+  it("戦績の集計は集計対象・集計対象外のどちらかで、ほかの条件と一緒に指定できる", () => {
+    expect(fromParams("stats=excluded&reg=1")).toMatchObject({ stats: "excluded", reg: "1" });
+    expect(fromParams("stats=included")).toMatchObject({ stats: "included" });
+    expect(countRecordListFilter({ ...EMPTY_RECORD_LIST_FILTER, stats: "excluded", reg: "1" })).toBe(2);
+    expect(toUpstreamRecordFilterQuery({ ...EMPTY_RECORD_LIST_FILTER, stats: "excluded" })).toMatchObject({
+      stats_status: "excluded",
+    });
   });
 
   it("タグはカンマ区切りで複数読む。形の合わない ID と重複は捨て、上限を超えたぶんは落とす", () => {
@@ -228,6 +239,7 @@ describe("toUpstreamRecordFilterQuery", () => {
       keyword: "幕張",
       tag_id: TAG,
       official_type_id: "2",
+      stats_status: "",
     });
   });
 });

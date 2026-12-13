@@ -33,6 +33,10 @@ export type RecordListFilter = {
   type: string;
   // キーワード(空白区切りの語をすべて含む記録)
   q: string;
+  // 戦績の集計に含めるかどうか("included" 集計対象 / "excluded" 集計対象外)。空文字なら絞らない。
+  // 集計対象外は記録ごと外した記録(record.ignore_stats_flg。記録カードの「集計対象外」と同じ)。
+  // 一部の対戦だけ外した記録は、記録としては集計に入るので集計対象の側に入る(上流が判定する)
+  stats: string;
 };
 
 export const EMPTY_RECORD_LIST_FILTER: RecordListFilter = {
@@ -47,10 +51,11 @@ export const EMPTY_RECORD_LIST_FILTER: RecordListFilter = {
   tag: "",
   type: "",
   q: "",
+  stats: "",
 };
 
 // URL・BFF のキー。並びは URL に書き出す順
-export const RECORD_LIST_FILTER_KEYS = ["month", "year", "env", "season", "mark", "reg", "decks", "deck", "tag", "type", "q"] as const;
+export const RECORD_LIST_FILTER_KEYS = ["month", "year", "env", "season", "mark", "reg", "decks", "deck", "tag", "type", "q", "stats"] as const;
 
 // 上流と同じ上限(core の entity.RecordListKeywordMaxLength・RecordListKeywordMaxWords)。
 // 超えると上流が 400 を返すので、入力欄でも同じ上限で止める
@@ -59,6 +64,12 @@ export const RECORD_LIST_KEYWORD_MAX_WORDS = 5;
 // 使用デッキの状態。値は上流の deck_status と同じ
 export const RECORD_LIST_DECK_STATUSES = ["inuse", "archived"] as const;
 export type RecordListDeckStatus = (typeof RECORD_LIST_DECK_STATUSES)[number];
+
+// 戦績の集計に含めるかどうか。値は上流の stats_status と同じ(core の entity.RecordListStatsStatus*)
+export const RECORD_LIST_STATS_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: "included", label: "集計対象" },
+  { value: "excluded", label: "集計対象外" },
+];
 
 // 上流と同じ上限(core の entity.RecordListTagMaxCount)
 export const RECORD_LIST_TAG_MAX_COUNT = 10;
@@ -147,6 +158,7 @@ export function parseRecordListFilter(get: (key: string) => string | null | unde
   const tag = read("tag");
   const type = read("type");
   const q = read("q");
+  const stats = read("stats");
 
   // 0 年は上流(PostgreSQL の DATE)が扱えず 400 になる
   const validMonth = isValidYearMonth(month) && !month.startsWith("0000") ? month : "";
@@ -172,6 +184,7 @@ export function parseRecordListFilter(get: (key: string) => string | null | unde
     ),
     type: OFFICIAL_EVENT_TYPE_OPTIONS.some((option) => option.value === type) ? type : "",
     q: isValidRecordListKeyword(q) ? q : "",
+    stats: RECORD_LIST_STATS_OPTIONS.some((option) => option.value === stats) ? stats : "",
   };
 }
 
@@ -207,7 +220,7 @@ export function isRecordListFilterEmpty(filter: RecordListFilter): boolean {
 // (バーのチップの数と同じ)
 export function countRecordListFilter(filter: RecordListFilter): number {
   return (
-    [filter.month || filter.year || filter.env || filter.season || filter.mark, filter.reg, filter.deck || filter.decks, filter.type, filter.q].filter(Boolean).length +
+    [filter.month || filter.year || filter.env || filter.season || filter.mark, filter.reg, filter.deck || filter.decks, filter.type, filter.q, filter.stats].filter(Boolean).length +
     recordListTagIds(filter).length
   );
 }
@@ -248,6 +261,7 @@ export function toUpstreamRecordFilterQuery(filter: RecordListFilter): Record<st
     keyword: filter.q,
     tag_id: filter.tag,
     official_type_id: filter.type,
+    stats_status: filter.stats,
   };
 }
 
@@ -286,6 +300,13 @@ export function recordListYearLabel(year: string): string {
 // 年月の表示("2026年11月")。チップに使う
 export function recordListMonthLabel(month: string): string {
   return yearMonthLabel(month);
+}
+
+// 戦績の集計の表示。チップに使う
+export function recordListStatsLabel(stats: string): string {
+  if (stats === "included") return "集計対象の記録";
+  if (stats === "excluded") return "集計対象外の記録";
+  return "";
 }
 
 export function officialEventTypeLabel(type: string): string {

@@ -817,7 +817,10 @@ export default function OpponentDecks() {
         />
       ) : (
         <>
-          <div className="flex items-center gap-2">
+          {/* 検索欄は表記(「ドラパルトex」くらい)が読める幅を必ず取る。並び順のタブと並べきれない
+              幅(スマホのほとんど)ではタブを次の行へ回す。並べたままだとタブに押されて
+              360px でもプレースホルダが「表記で」で切れていた */}
+          <div className="flex flex-wrap items-center gap-2">
             <Input
               aria-label="相手のデッキを検索"
               value={query}
@@ -826,7 +829,7 @@ export default function OpponentDecks() {
               startContent={<CgSearch className="shrink-0 text-lg text-default-400" />}
               isClearable
               onClear={() => setQuery("")}
-              classNames={{ input: "text-base" }}
+              classNames={{ base: "w-auto min-w-48 flex-1", input: "text-base" }}
             />
             <Tabs
               aria-label="並び順"

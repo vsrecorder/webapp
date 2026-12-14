@@ -14,6 +14,7 @@ import { scrollIntoViewAfterKeyboard } from "@app/utils/keyboard";
 
 import { PokemonSpriteType } from "@app/types/pokemon_sprite";
 import PokemonSprite from "@app/components/atoms/PokemonSprite";
+import { H_SCROLL_ROW } from "@app/utils/hScrollRow";
 
 // ポケモンを2体まで選ぶための共通パネル。
 // 2枠をタップで切り替え、検索または一覧からそれぞれに割り当てる。
@@ -315,7 +316,7 @@ export default function SpritePickerPanel({
           // (検索結果をグリッドで積むと縦に伸びて、キーボード表示中に候補が隠れる)
           <ul
             ref={listRef}
-            className="-mx-1 flex min-h-20 snap-x gap-2 overflow-x-auto px-1 pb-1"
+            className={`-mx-1 flex min-h-20 snap-x gap-2 ${H_SCROLL_ROW} px-1 pb-1`}
           >
             {candidates.map((sprite) => (
               <li key={sprite.id} className="w-20 shrink-0 snap-start">

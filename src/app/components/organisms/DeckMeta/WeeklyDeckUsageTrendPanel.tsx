@@ -39,6 +39,7 @@ import {
   WeeklyDeckUsageTrendSeriesType,
   WeeklyDeckUsageTrendType,
 } from "@app/types/weekly_deck_usage_trend";
+import { H_SCROLL_ROW } from "@app/utils/hScrollRow";
 
 // 1順位ぶんの行の高さ(px)と、左右の「順位＋スプライト」の列幅(px)
 const ROW = 28;
@@ -579,7 +580,7 @@ export default function WeeklyDeckUsageTrendPanel() {
                   // 横にだけ送れるようにする。overflow-x を auto にすると縦も auto 扱いになり、
                   // 文字の描画が行の高さから数px はみ出しただけで縦にスクロールできてしまうため、
                   // 縦は明示的に止める。スクロールバーは数値に重なるので隠す(指・ホイールでは横に送れる)
-                  className="overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                  className={`${H_SCROLL_ROW} [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}
                 >
                   <div
                     className="grid gap-0.5"

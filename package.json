@@ -33,7 +33,7 @@
     "deepmerge": "file:vendor/deepmerge",
     "firebase": "^13.4.0",
     "firebase-admin": "^14.5.1",
-    "framer-motion": "^14.14.0",
+    "framer-motion": "^15.0.1",
     "html-to-image": "^1.11.13",
     "jsonwebtoken": "^9.0.3",
     "modern-screenshot": "^4.7.0",

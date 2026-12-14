@@ -35,6 +35,7 @@ import {
   SharedDecksReturnState,
   sharedDeckPostAnchorId,
 } from "@app/utils/sharedDecksReturn";
+import { H_SCROLL_ROW } from "@app/utils/hScrollRow";
 
 /*
  * 絞り込みチップの共通の形。高さは 32px(h-8)で固定する。
@@ -249,7 +250,7 @@ function SharedDecksList({
               固定位置・横幅の合わせ方・スクロール時の挙動を揃える(詳細はそのコメント)。
               上の余白(pt-12 / pt-2)もデッキ一覧と同じにしてあるので、空き枠の計算がそのまま合う。 */}
           <DeckViewToggleBar>
-            <div className="flex items-center gap-1.5 overflow-x-auto px-0.5 [scrollbar-width:none]">
+            <div className={`flex items-center gap-1.5 ${H_SCROLL_ROW} px-0.5 [scrollbar-width:none]`}>
               <button
                 type="button"
                 onClick={environmentModal.onOpen}

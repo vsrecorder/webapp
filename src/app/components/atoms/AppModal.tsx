@@ -122,6 +122,36 @@ const BOTTOM_SHEET_BASE = "sm:my-0";
 const MODAL_BASE = "min-w-0";
 
 /*
+ * 本文(body)は縦にだけ送る。
+ *
+ * iOS では、縦にスクロールする本文の上で指を斜め・横に動かすと、本文ごと左右にずれて跳ね返る
+ * (横にはみ出す中身が無くても起きる。2026-12-13 にデッキの記録一覧モーダルの録画で確認)。
+ * モーダルを開いている間、react-aria の usePreventScroll が iOS でだけ全要素に overscroll-behavior: contain を
+ * 付け、WebKit は contain の向きを「親へスクロールを渡さない」に変える。overflow-y-auto だけの箱は
+ * overflow-x も auto に計算されるので、横の動きを自分で受け取って跳ね返る、という見立て。
+ *
+ *   - overscroll-x-none: 本文の横の跳ね返りを切る(WebKit は none の向きだけ bounces を切る)
+ *   - touch-pan-y: 本文の上では、横の指の動きをスクロールに使わない
+ *   - touch-pinch-zoom: 2本指の拡大は残す(touch-pan-y だけだと拡大もできなくなる)
+ *
+ * touch-action は途中のスクロールの箱で初期値に戻る。そのため、
+ *   - 本文の中の横スクロールの列(utils/hScrollRow.ts の H_SCROLL_ROW、タブの列)は、自分の箱で初期値に
+ *     戻るので、これまでどおり横に送れる
+ *   - 本文の中の「縦にだけスクロールする箱」の上では、本文の touch-pan-y が効かない。HeroUI の CardBody は
+ *     既定で overflow-y-auto なので、カードを並べた本文ではカードの上が丸ごと抜ける。本文の中の
+ *     .overflow-y-auto の要素にも同じ指定を掛ける(横にも送る箱は除く)
+ *
+ * 最初はデッキの記録一覧モーダルだけに入れた(webapp #155)。同じ作りの本文は 2026-12-13 の精査で 31 個
+ * あったので、すべてのモーダルが通るここへ移した。呼び出し側が classNames.body で touch-* や
+ * overscroll-x-* を指定すれば、後勝ち(tailwind-merge)でそちらが効く。
+ */
+const MODAL_BODY = [
+  "overscroll-x-none touch-pan-y touch-pinch-zoom",
+  "[&_.overflow-y-auto:not(.overflow-x-auto,.overflow-x-scroll)]:touch-pan-y",
+  "[&_.overflow-y-auto:not(.overflow-x-auto,.overflow-x-scroll)]:touch-pinch-zoom",
+].join(" ");
+
+/*
  * 中央ダイアログ(placement="center")の wrapper の高さ。
  *
  * HeroUI は wrapper の高さを h-(--visual-viewport-height)、つまり react-aria の useViewportSize が
@@ -239,6 +269,7 @@ export function Modal({
         ...classNames,
         closeButton: cn(CLOSE_BUTTON_SIZE, classNames?.closeButton),
         base: cn(MODAL_BASE, isSheet && BOTTOM_SHEET_BASE, classNames?.base),
+        body: cn(MODAL_BODY, classNames?.body),
         ...(isSheet && {
           header: cn(sheetHeaderClass, classNames?.header),
         }),

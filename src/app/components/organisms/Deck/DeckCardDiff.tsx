@@ -16,6 +16,7 @@ import { useInView } from "@app/hooks/useInView";
 import { useSeededResource } from "@app/hooks/useSeededResource";
 
 import { DeckCardType, CardType } from "@app/types/deckcard";
+import { H_SCROLL_ROW } from "@app/utils/hScrollRow";
 
 /*
  * デッキコードごとのカード一覧を、差分の部品どうしで使い回す。
@@ -172,7 +173,7 @@ export default function DeckCardDiff({ current_code, previous_code }: Props) {
       <div ref={rootRef} className="flex flex-col gap-3" aria-busy="true">
         <div className="pb-0.5 pr-0">
           <div className="font-bold text-tiny pb-1">追加されたカード</div>
-          <div className="pl-1 pb-1 flex flex-nowrap gap-1 overflow-x-auto">
+          <div className={`pl-1 pb-1 flex flex-nowrap gap-1 ${H_SCROLL_ROW}`}>
             <div className="shrink-0">
               <Skeleton className="h-5.5 w-20 rounded-2xl" />
             </div>
@@ -186,7 +187,7 @@ export default function DeckCardDiff({ current_code, previous_code }: Props) {
         </div>
         <div className="pb-0.5 pr-0">
           <div className="font-bold text-tiny pb-1">削除されたカード</div>
-          <div className="pl-1 pb-1 flex flex-nowrap gap-1 overflow-x-auto">
+          <div className={`pl-1 pb-1 flex flex-nowrap gap-1 ${H_SCROLL_ROW}`}>
             <div className="shrink-0">
               <Skeleton className="h-5.5 w-16 rounded-2xl" />
             </div>
@@ -217,7 +218,7 @@ export default function DeckCardDiff({ current_code, previous_code }: Props) {
       <div className="flex flex-col gap-3">
         <div className="pb-0.5 pr-0">
           <div className="font-bold text-tiny pb-1">追加されたカード</div>
-          <div className="pl-1 flex flex-nowrap gap-1 overflow-x-auto">
+          <div className={`pl-1 flex flex-nowrap gap-1 ${H_SCROLL_ROW}`}>
             {diff.added.map(
               (deckcard, index) => (
                 <div
@@ -246,7 +247,7 @@ export default function DeckCardDiff({ current_code, previous_code }: Props) {
         </div>
         <div className="pb-0.5 pr-0">
           <div className="font-bold text-tiny pb-1">削除されたカード</div>
-          <div className="pl-1 flex flex-nowrap gap-1 overflow-x-auto">
+          <div className={`pl-1 flex flex-nowrap gap-1 ${H_SCROLL_ROW}`}>
             {diff.removed.map(
               (deckcard, index) => (
                 <div

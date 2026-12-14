@@ -22,6 +22,7 @@ import {
   WeeklyDeckUsageTrendSeriesType,
   WeeklyDeckUsageTrendWeekType,
 } from "@app/types/weekly_deck_usage_trend";
+import { H_SCROLL_ROW } from "@app/utils/hScrollRow";
 
 // 内訳の一覧の高さ。組み合わせの数(1〜十数件)や読み込み状態でシートの大きさが
 // 変わらないよう固定し、収まらない分はこの中だけをスクロールする
@@ -167,7 +168,7 @@ export default function WeeklyDeckUsageTrendMembersSheet({
 
             <ModalBody className="gap-3 pb-6">
               {/* 期間の週。記録の無い週は選べない */}
-              <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+              <div className={`-mx-1 flex gap-1.5 ${H_SCROLL_ROW} px-1 pb-1`}>
                 {weeks.map((w, i) => {
                   const p = series?.points[i];
                   const hasRecords = (p?.count ?? 0) > 0;

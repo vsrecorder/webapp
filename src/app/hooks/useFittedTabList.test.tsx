@@ -55,4 +55,15 @@ describe("useFittedTabList", () => {
     expect(tabList.className).toContain("overflow-x-scroll");
     expect(tabList.className).not.toContain("overflow-x-visible");
   });
+
+  it("収まらない間は、縦をスクロールの箱にせず、列の上から始めた縦の動きを外へ渡す", () => {
+    // overflow-x-scroll だけだと縦も auto に計算され、iOS ではタブの上から本文を縦に送れない
+    widths = { scrollWidth: 364, clientWidth: 312 };
+    render(<Probe />);
+
+    const classes = screen.getByRole("tablist").className.split(/\s+/);
+    expect(classes).toContain("overflow-y-hidden");
+    expect(classes).toContain("overscroll-x-contain");
+    expect(classes).toContain("overscroll-y-auto");
+  });
 });

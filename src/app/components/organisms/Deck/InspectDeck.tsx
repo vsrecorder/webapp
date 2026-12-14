@@ -24,6 +24,7 @@ import { DeckCodeType } from "@app/types/deck_code";
 import { DeckCardListType } from "@app/types/deckcard";
 
 import { CardType } from "@app/types/deckcard";
+import { H_SCROLL_ROW } from "@app/utils/hScrollRow";
 
 function unbiasedRandom(max: number): number {
   const limit = Math.floor(2 ** 32 / max) * max;
@@ -381,7 +382,7 @@ export default function InspectDeck({ deckcode, holdSkeleton = false }: Props) {
                   isHandOverflowing
                     ? // 溢れているときに justify-center のままだと、はみ出した左側が
                       // スクロールで辿り着けない位置に固定されてしまう
-                      "justify-start overflow-x-auto"
+                      `justify-start ${H_SCROLL_ROW}`
                     : "justify-center overflow-x-visible"
                 }`}
               >

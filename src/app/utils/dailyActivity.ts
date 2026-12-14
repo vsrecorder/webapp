@@ -19,6 +19,15 @@ export const ACTIVITY_ONBOARDING_CTA = "onboarding_cta";
 export const ACTIVITY_RECORD_FORM = "record_form";
 export const ACTIVITY_DECK_FORM = "deck_form";
 
+// 記録フォーム(record_form)を開いてから保存するまでのどこで止まったか
+// (engagement-weekly-2026-12-14.md §5.3。送るのは hooks/useRecordFormSteps)。
+//   record_form_filled … 必須項目がそろい、保存を押せる状態になった
+//   record_form_deck   … 使用デッキが選ばれていた(任意の項目なので脇の列として読む)
+//   record_form_submit … 保存を押した
+export const ACTIVITY_RECORD_FORM_FILLED = "record_form_filled";
+export const ACTIVITY_RECORD_FORM_DECK = "record_form_deck";
+export const ACTIVITY_RECORD_FORM_SUBMIT = "record_form_submit";
+
 // D-4(ウィンバック)の効果測定(D4_WINBACK_PLAN.md §5.3)。
 // 登録済みの人が戻ってきても UTM では数えられないため、「おかえりカードを見た日」と
 // 「呼び戻しのリンクに着地した日」を残し、7日以内に記録したかを records と突き合わせる。

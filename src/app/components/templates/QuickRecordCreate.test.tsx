@@ -169,6 +169,26 @@ describe("QuickRecordCreate の保存のやり直し", () => {
     expect(posts("/api/matches")[0].body?.record_id).toBe(RECORD_ID);
   });
 
+  it("必須を入れると record_form_filled、保存を押すと record_form_submit を送る(フォームのどこで止まったかの計測)", async () => {
+    localStorage.clear();
+    const { posts } = stubFetch();
+    renderForm();
+
+    const sent = () => posts("/api/users/activity").flatMap((c) => c.body?.categories as string[]);
+    // 入れる前はどちらも送らない
+    expect(sent()).not.toContain("record_form_filled");
+
+    fillRequired();
+    await waitFor(() => expect(sent()).toContain("record_form_filled"));
+    expect(sent()).not.toContain("record_form_submit");
+    // デッキは選んでいない
+    expect(sent()).not.toContain("record_form_deck");
+
+    fireEvent.click(submitButton());
+    await waitFor(() => expect(push).toHaveBeenCalledWith(`/records/${RECORD_ID}`));
+    expect(sent()).toContain("record_form_submit");
+  });
+
   it("対戦の保存に失敗したあとのやり直しでは、記録を作り直さず対戦だけを送る", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { posts } = stubFetch(new Set(["match"]));

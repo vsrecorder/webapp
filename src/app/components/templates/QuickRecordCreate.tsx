@@ -69,6 +69,7 @@ import { fetchOpponentMatchup, OpponentMatchup } from "@app/utils/deckMatchup";
 import { JST_TIME_ZONE } from "@app/utils/date";
 import { ACCORDION_MOTION_PROPS } from "@app/utils/accordionMotion";
 import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
+import { markRecordFormSubmitted, useRecordFormSteps } from "@app/hooks/useRecordFormSteps";
 
 // ひらがなをカタカナに統一して比較できるようにする
 const toKatakana = (str: string) =>
@@ -261,7 +262,9 @@ export default function TemplateQuickRecordCreate({
     eventType === "unofficial",
   );
 
-  const canSubmit =
+  // 必須項目がそろったか(canSubmit から送信中を除いたもの)。
+  // フォームのどこで止まったかの計測にも使う(hooks/useRecordFormSteps)
+  const isRequiredFilled =
     // 開催日の年を打ち直している途中(3 桁以下など)は押せない(utils/eventDate の isRecordableEventDate)
     isRecordableEventDate(eventDate) &&
     opponentsDeckInfo.trim() !== "" &&
@@ -271,8 +274,9 @@ export default function TemplateQuickRecordCreate({
     victory !== null &&
     (eventType === "unofficial" ||
       (eventType === "official" && officialEventId !== null) ||
-      (eventType === "tonamel" && tonamelEventId.trim() !== "" && tonamelValid)) &&
-    !isSubmitting;
+      (eventType === "tonamel" && tonamelEventId.trim() !== "" && tonamelValid));
+  const canSubmit = isRequiredFilled && !isSubmitting;
+  useRecordFormSteps({ filled: isRequiredFilled, hasDeck: selectedDeckId !== "" });
 
   // 使用デッキの選択。選択中のデッキをもう一度押すと解除する(相手のデッキの候補と同じ操作感)。
   // デッキコードは選んだデッキの最新版を使う(バージョンの選択は記録の詳細ページで行える)。
@@ -305,6 +309,7 @@ export default function TemplateQuickRecordCreate({
 
     submittingRef.current = true;
     setIsSubmitting(true);
+    markRecordFormSubmitted();
 
     const toastId = addToast({
       title: "記録作成中",

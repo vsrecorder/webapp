@@ -90,6 +90,7 @@ import {
   UnofficialEventCreateResponseType,
 } from "@app/types/unofficial_event";
 import { HEADER_BAR } from "@app/utils/headerBar";
+import { markRecordFormSubmitted, useRecordFormSteps } from "@app/hooks/useRecordFormSteps";
 import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
 
 type DeckOption = {
@@ -767,6 +768,18 @@ export default function TemplateRecordCreate({
     !isRecordableEventDate(unofficialEventDate) ||
     isSubmitting;
 
+  // 開いているタブの必須項目がそろったか(上の3つから送信中を除いたもの)。
+  // フォームのどこで止まったかの計測にだけ使う(hooks/useRecordFormSteps)
+  const isRequiredFilled =
+    selectedTab === "official"
+      ? !!selectedOfficialEventOption
+      : selectedTab === "tonamel"
+        ? isValidTonamelEvent && isRecordableEventDate(tonamelEventDate)
+        : unofficialEventTitle.trim() !== "" &&
+          !isUnofficialEventTitleTooLong &&
+          isRecordableEventDate(unofficialEventDate);
+  useRecordFormSteps({ filled: isRequiredFilled, hasDeck: selectedDeckOption !== null });
+
   /*
    * デッキが変更されたとき、SWR でデッキコードが取得され次第
    * 最初のバージョンをデフォルトとして設定する。
@@ -825,6 +838,7 @@ export default function TemplateRecordCreate({
    */
   async function submitRecord(prepare: () => Promise<RecordCreateRequestType>) {
     setIsSubmitting(true);
+    markRecordFormSubmitted();
 
     const toastId = addToast({
       title: "記録作成中",

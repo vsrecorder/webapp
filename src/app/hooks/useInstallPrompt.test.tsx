@@ -2,7 +2,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useInstallPrompt } from "@app/hooks/useInstallPrompt";
+import { INSTALL_DISMISS_DURATION_MS, useInstallPrompt } from "@app/hooks/useInstallPrompt";
 
 const DISMISS_KEY = "pwa_install_dismissed_at";
 
@@ -87,5 +87,65 @@ describe("useInstallPrompt", () => {
 
     expect(result.current.installState).toBe("idle");
     expect(result.current.awaitingInstallEvent).toBe(false);
+  });
+
+  it("再表示しない期間は30日", () => {
+    expect(INSTALL_DISMISS_DURATION_MS).toBe(30 * 24 * 60 * 60 * 1000);
+  });
+
+  it("閉じてから29日後はまだ出さず、30日を過ぎると出す", () => {
+    setUserAgent(UA_IOS);
+    const day = 24 * 60 * 60 * 1000;
+
+    // 7日だった頃なら出ていた日数(8日)でも、まだ出さない
+    localStorage.setItem(DISMISS_KEY, String(Date.now() - 8 * day));
+    expect(renderHook(() => useInstallPrompt()).result.current.installState).toBe("idle");
+
+    localStorage.setItem(DISMISS_KEY, String(Date.now() - 29 * day));
+    expect(renderHook(() => useInstallPrompt()).result.current.installState).toBe("idle");
+
+    localStorage.setItem(DISMISS_KEY, String(Date.now() - 30 * day - 1000));
+    expect(renderHook(() => useInstallPrompt()).result.current.installState).toBe("ios");
+  });
+
+  it("Android でネイティブの確認をキャンセルすると、閉じたのと同じく出さなくなる", async () => {
+    setUserAgent(UA_ANDROID);
+    const { result } = renderHook(() => useInstallPrompt());
+
+    const event = Object.assign(new Event("beforeinstallprompt"), {
+      prompt: async () => {},
+      userChoice: Promise.resolve({ outcome: "dismissed" as const }),
+    });
+    act(() => {
+      window.dispatchEvent(event);
+    });
+    expect(result.current.installState).toBe("android");
+
+    await act(async () => {
+      await result.current.install();
+    });
+
+    expect(result.current.installState).toBe("idle");
+    expect(localStorage.getItem(DISMISS_KEY)).not.toBeNull();
+  });
+
+  it("Android でネイティブの確認を受け入れたときは、閉じた日時を残さない", async () => {
+    setUserAgent(UA_ANDROID);
+    const { result } = renderHook(() => useInstallPrompt());
+
+    const event = Object.assign(new Event("beforeinstallprompt"), {
+      prompt: async () => {},
+      userChoice: Promise.resolve({ outcome: "accepted" as const }),
+    });
+    act(() => {
+      window.dispatchEvent(event);
+    });
+
+    await act(async () => {
+      await result.current.install();
+    });
+
+    expect(result.current.installState).toBe("idle");
+    expect(localStorage.getItem(DISMISS_KEY)).toBeNull();
   });
 });

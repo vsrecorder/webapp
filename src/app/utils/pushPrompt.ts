@@ -14,8 +14,8 @@ import { writeLocalStorage } from "@app/utils/localStorageStore";
 const RECORD_CREATED_TRIGGER_KEY = "vsrec:push-prompt:record-created";
 
 // 「あとで」を押した時刻。14日間は再表示しない。
-// ホーム画面追加バナー(useInstallPrompt)の7日より長くしているのは、
-// 通知の再勧誘はインストールより嫌われやすいため。
+// (ホーム画面追加バナー(useInstallPrompt)は 2026-12-14 に7日 → 30日へ延ばしたので、
+// いまはこちらのほうが短い。)
 export const PUSH_PROMPT_DISMISSED_AT_KEY = "vsrec:push-prompt:dismissed-at";
 const DISMISS_DURATION_MS = 14 * 24 * 60 * 60 * 1000;
 

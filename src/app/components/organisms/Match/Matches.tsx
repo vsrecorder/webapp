@@ -40,6 +40,7 @@ import { getSpriteBySlot } from "@app/utils/spriteSlot";
 import { hasPrizeCards } from "@app/utils/match";
 import { useTagResolver } from "@app/hooks/useTagResolver";
 import { errorMessageOf, httpErrorMessage } from "@app/utils/httpError";
+import { H_SCROLL_ROW } from "@app/utils/hScrollRow";
 
 type SectionKey = "qualifying" | "final" | "other";
 
@@ -795,7 +796,7 @@ export default function Matches({
                                                     {/* 種別・先後・サイド数・タグを chip で表示。
                                                         タグが多くても行が縦に伸びて情報が見切れないよう、
                                                         折り返さず1行で横スクロールさせる([&>*]:shrink-0 で各chipを潰さない)。 */}
-                                                    <div className="mt-1 flex flex-nowrap items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
+                                                    <div className={`mt-1 flex flex-nowrap items-center gap-1 ${H_SCROLL_ROW} [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0`}>
                                                       {match.ignore_stats_flg && <IgnoreStatsChip />}
                                                       {/* BO3は独立したチップで示す
                                                           (チーム戦は勝敗バッジの「チーム/個人」表記で判別できるためチップ不要) */}

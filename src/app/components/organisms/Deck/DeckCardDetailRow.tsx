@@ -18,6 +18,7 @@ import { writeLocalStorage } from "@app/utils/localStorageStore";
 import { useHorizontalScrollEdges } from "@app/hooks/useHorizontalScrollEdges";
 import { useLocalStorageItem } from "@app/hooks/useLocalStorageItem";
 import { useSeededResource } from "@app/hooks/useSeededResource";
+import { H_SCROLL_ROW_AXIS } from "@app/utils/hScrollRow";
 
 
 // カードの表示モードを localStorage に保存するキー。
@@ -105,7 +106,10 @@ const CARD_DETAIL_HEIGHT_CLASS = "h-48 sm:h-[clamp(12.5rem,45dvh,18rem)]";
 const TABS_CLASS_NAMES = {
   base: "flex flex-col",
   // タブバーの縦幅を詰める。既定の余白(p-1)と各タブ高さ(h-8)を一段小さくする
-  tabList: "shrink-0 bg-content1 shadow-sm p-0.5",
+  // H_SCROLL_ROW_AXIS: タブバーは 6 カテゴリーが 1 列に並び、スマホでは横にはみ出す。HeroUI 既定の
+  // overflow-x-scroll だけだと縦も auto に計算され、iOS のモーダル(デッキの詳細)ではタブの上から始めた
+  // 縦の動きをタブバーが受け取って、本文を縦に送れない(utils/hScrollRow.ts)
+  tabList: `shrink-0 bg-content1 shadow-sm p-0.5 ${H_SCROLL_ROW_AXIS}`,
   tab: "h-6",
   // カード画像1枚分の高さを確保するため、パネルの上下余白は既定より詰める
   panel: "flex-1 overflow-hidden py-2",
@@ -260,10 +264,11 @@ function CardRow<T extends { card_name: string; card_count: number; image_url: s
   // ラバーバンドで跳ね返るため、カード画像が引き伸びて見え、ページも下にスクロールできなくなる。
   // overflow-y-hidden を明示して縦スクロールコンテナ化を防ぎ、縦スワイプはページへ委ねる。
   // overscroll-x-contain は横スクロールを端まで送っても背面へ伝播させないため。
+  // overscroll-y-auto は、モーダルの中で列の上から始めた縦の動きを本文へ渡すため(utils/hScrollRow.ts)。
   // items-start は、行の高さ変動時に子が縦へ引き伸ばされないよう上詰めで固定する。
   return (
     <div
-      className={`pt-2.5 pl-1 flex items-start gap-2 overflow-x-auto overflow-y-hidden overscroll-x-contain scrollbar-hide ${CARD_ROW_CONTAINER_CLASS}`}
+      className={`pt-2.5 pl-1 flex items-start gap-2 overflow-x-auto overflow-y-hidden overscroll-x-contain overscroll-y-auto scrollbar-hide ${CARD_ROW_CONTAINER_CLASS}`}
     >
       {cards.map((deckcard, index) => (
         <button

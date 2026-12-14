@@ -23,6 +23,7 @@ import {
   WeeklyDeckUsageItemType,
   WeeklyDeckUsageStatType,
 } from "@app/types/weekly_deck_usage_stat";
+import { H_SCROLL_ROW } from "@app/utils/hScrollRow";
 
 // 「環境ウィンドウ(E-2)」と「対戦環境分析(週次デッキ使用率)」を1枚に組み合わせたパネル。
 //
@@ -398,7 +399,7 @@ function DeckSelector({
   onSelect: (id: string) => void;
 }) {
   return (
-    <div className="flex gap-1.5 overflow-x-auto pb-1">
+    <div className={`flex gap-1.5 ${H_SCROLL_ROW} pb-1`}>
       {positions.map((p) => {
         const active = p.deck.id === selectedId;
         return (

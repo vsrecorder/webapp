@@ -3,6 +3,7 @@
 import { ReactNode, useRef } from "react";
 
 import { useHorizontalOverflow } from "@app/hooks/useHorizontalOverflow";
+import { H_SCROLL_ROW } from "@app/utils/hScrollRow";
 
 /*
  * 横スクロール行。中身が実際に横へ溢れているときだけ overflow-x-auto にする。
@@ -14,6 +15,9 @@ import { useHorizontalOverflow } from "@app/hooks/useHorizontalOverflow";
  * 溢れていないときは overflow-x-visible へ切り替えて、スワイプを親のスクロールへ通す。
  * (hidden にすると CSS 仕様で overflow-y が auto に計算され、判定に引っかかったまま。
  *  visible なら両軸 visible になり判定を外れる。溢れていないのでクリップ有無の視覚差もない)
+ *
+ * 溢れているときは H_SCROLL_ROW(縦はスクロールの箱にせず、列の上からの縦の動きを外へ渡す)にする。
+ * overflow-x-auto だけだと縦も auto になり、iOS のモーダルでは列の上から本文を縦に送れない
  */
 export default function HScrollRow({
   className = "",
@@ -29,7 +33,7 @@ export default function HScrollRow({
   return (
     <div
       ref={ref}
-      className={`${isOverflowing ? "overflow-x-auto" : "overflow-x-visible"} ${className}`}
+      className={`${isOverflowing ? H_SCROLL_ROW : "overflow-x-visible"} ${className}`}
     >
       {children}
     </div>

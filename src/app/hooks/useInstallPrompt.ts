@@ -12,9 +12,11 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
-// 7日間は再表示しない
+// 追加しなかった(閉じた・ネイティブの確認をキャンセルした)人には、30日間は再表示しない。
+// 以前は7日だったが、毎週のように出ると「追加しない」と決めた人の邪魔になる(2026-12-14 に変更)。
+// 値は閉じた時刻。7日だった頃に保存された値も、そのまま30日の判定に使われる。
 const DISMISS_KEY = "pwa_install_dismissed_at";
-const DISMISS_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
+export const INSTALL_DISMISS_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
 
 // beforeinstallprompt はページ読み込みの少しあとに非同期で飛んでくる。
 // 発火を待たずに同じ位置の別バナー(Web Push の soft ask)を出すと、直後に
@@ -47,7 +49,7 @@ function detectPlatform(): Platform {
 }
 
 function isRecentlyDismissedAt(dismissedAt: string | null): boolean {
-  return dismissedAt !== null && Date.now() - Number(dismissedAt) < DISMISS_DURATION_MS;
+  return dismissedAt !== null && Date.now() - Number(dismissedAt) < INSTALL_DISMISS_DURATION_MS;
 }
 
 /*
@@ -106,13 +108,19 @@ export function useInstallPrompt() {
     if (!deferredPrompt) return;
     await deferredPrompt.prompt();
     const { outcome } = await deferredPrompt.userChoice;
-    if (outcome === "accepted") setInstallAccepted(true);
+    if (outcome === "accepted") {
+      setInstallAccepted(true);
+    } else {
+      // ネイティブの確認をキャンセルした = 追加しなかった。閉じたのと同じく30日間出さない
+      // (deferredPrompt は一度しか使えないので、残しておいても押して何も起きない帯になる)
+      dismiss();
+    }
     setDeferredPrompt(null);
   };
 
-  const dismiss = () => {
+  function dismiss() {
     writeLocalStorage(DISMISS_KEY, String(Date.now()));
-  };
+  }
 
   return { installState, install, dismiss, awaitingInstallEvent };
 }

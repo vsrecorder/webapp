@@ -32,7 +32,12 @@ import PokemonSpriteSelectButton from "@app/components/molecules/PokemonSpriteSe
 import PrizeCardsStepper from "@app/components/molecules/PrizeCardsStepper";
 import PokemonSpriteModal from "@app/components/organisms/Match/Modal/PokemonSpriteModal";
 import TagSelectorAccordion from "@app/components/organisms/Tag/TagSelectorAccordion";
+import MatchIgnoreStatsOption from "@app/components/organisms/Match/MatchIgnoreStatsOption";
 import BO3GamesInput from "@app/components/organisms/Match/BO3GamesInput";
+import {
+  latestMatchStage,
+  type MatchStage,
+} from "@app/components/organisms/Match/latestMatchStage";
 import EnvironmentReturnModal from "@app/components/organisms/Record/Modal/EnvironmentReturnModal";
 
 import { RecordGetByIdResponseType } from "@app/types/record";
@@ -43,6 +48,7 @@ import { PokemonSpriteType, MatchPokemonSpriteType } from "@app/types/pokemon_sp
 import { triggerNotificationsRefresh } from "@app/utils/notificationEvents";
 import { fetchOpponentMatchup, OpponentMatchup } from "@app/utils/deckMatchup";
 
+import { useFittedTabList } from "@app/hooks/useFittedTabList";
 import { useModalDragToClose } from "@app/hooks/useModalDragToClose";
 import {
   scrollIntoViewAfterKeyboard,
@@ -114,6 +120,8 @@ function CardDeckName({ text }: { text: string }) {
 
 type Props = {
   record: RecordGetByIdResponseType | null;
+  // この記録の対戦一覧。開いたときの「予選/本戦」の初期値を、最後に追加した対戦から決めるのに使う
+  matches: MatchGetResponseType[] | null;
   setMatches: Dispatch<SetStateAction<MatchGetResponseType[] | null>>;
   isOpen: boolean;
   onOpenChange: () => void;
@@ -122,6 +130,7 @@ type Props = {
 
 export default function CreateMatchModal({
   record,
+  matches,
   setMatches,
   isOpen,
   onOpenChange,
@@ -130,6 +139,8 @@ export default function CreateMatchModal({
   // 選択中のタブ（"bo1" / "bo3" / "team"）。
   // "bo3" はBO3(2本先取)、"team" はチーム戦として登録する（BO3とチーム戦は排他）
   const [selectedTab, setSelectedTab] = useState("bo1");
+  // タブの列は、収まっている間だけスクロールの箱でなくす(はみ出す幅の端末では横に送れるようにする)
+  const { tabListRef, tabListFitClass } = useFittedTabList();
 
   // BO3の各ゲームの入力値（最大3ゲーム）
   const [bo3Games, setBo3Games] = useState<GameInput[]>(newGameInputs());
@@ -143,6 +154,20 @@ export default function CreateMatchModal({
 
   const [qualifyingRoundFlg, setQualifyingRoundFlg] = useState(false);
   const [finalTournamentFlg, setFinalTournamentFlg] = useState(false);
+
+  // 開いたときは、この記録で最後に追加した対戦と同じ「予選/本戦」を選んでおく(latestMatchStage)。
+  // 大会では予選・本戦をそれぞれ続けて記録するので、毎回選び直さずに済む。
+  // effect で整えると未選択の描画が一度挟まるので、前回の開閉を控えて描画中に整える
+  const [prevIsOpen, setPrevIsOpen] = useState(false);
+  if (prevIsOpen !== isOpen) {
+    setPrevIsOpen(isOpen);
+
+    if (isOpen) {
+      const stage = latestMatchStage(matches);
+      setQualifyingRoundFlg(stage.qualifyingRoundFlg);
+      setFinalTournamentFlg(stage.finalTournamentFlg);
+    }
+  }
 
   const [opponentsDeckInfo, setOpponentsDeckInfo] = useState<string>("");
 
@@ -165,6 +190,8 @@ export default function CreateMatchModal({
 
   const [memo, setMemo] = useState("");
   const [tagIds, setTagIds] = useState<string[]>([]);
+  // この対戦を戦績集計から外すか。続けて追加するときも1戦ごとに選び直す(resetForm で戻す)
+  const [ignoreStatsFlg, setIgnoreStatsFlg] = useState(false);
   // タグ管理中は「作成」やモーダルのクローズを無効化する
   const [isTagManaging, setIsTagManaging] = useState<boolean>(false);
 
@@ -193,7 +220,7 @@ export default function CreateMatchModal({
   const [pokemonSprite1, setPokemonSprite1] = useState<PokemonSpriteType | null>(null);
   const [pokemonSprite2, setPokemonSprite2] = useState<PokemonSpriteType | null>(null);
 
-  // モーダルが開いているときだけ相手デッキ候補を取得する。
+  // モーダルが開いているときだけ相手のデッキ候補を取得する。
   // 自身の履歴を先頭に、不足分を他ユーザの候補で埋めたものを上流が返す
   // （併合・重複排除・期間の絞り込み・出現回数の集計はすべて上流で済んでいる）
   const { data: candidates, mutate: mutateCandidates } =
@@ -227,11 +254,15 @@ export default function CreateMatchModal({
     onOpenChange: onOpenChangeForPokemonSpriteModal,
   } = useDisclosure();
 
-  const resetForm = () => {
+  // stage は「予選/本戦」をリセット後にどうするか。閉じるときは未選択に戻し(次に開いたときに
+  // 最後の対戦から選び直す)、開いたまま続けて入力させるときは直前に登録した値を残す
+  const resetForm = (
+    stage: MatchStage = { qualifyingRoundFlg: false, finalTournamentFlg: false },
+  ) => {
     setSelectedTab("bo1");
 
-    setQualifyingRoundFlg(false);
-    setFinalTournamentFlg(false);
+    setQualifyingRoundFlg(stage.qualifyingRoundFlg);
+    setFinalTournamentFlg(stage.finalTournamentFlg);
 
     setOpponentsDeckInfo("");
 
@@ -249,6 +280,7 @@ export default function CreateMatchModal({
 
     setMemo("");
     setTagIds([]);
+    setIgnoreStatsFlg(false);
     setIsTagManaging(false);
 
     setPokemonSprite1(null);
@@ -421,6 +453,7 @@ export default function CreateMatchModal({
       games: games,
       pokemon_sprites: pokemon_sprites,
       tag_ids: tagIds,
+      ignore_stats_flg: ignoreStatsFlg,
     };
 
     const toastId = addToast({
@@ -446,6 +479,14 @@ export default function CreateMatchModal({
         body: JSON.stringify(match),
       });
 
+      // 1つの記録に入れられる対戦結果の上限(core-apiserver の MaxMatchesPerRecord)に達している。
+      // 対戦結果の追加が 409 を返すのは、この場合だけ
+      if (res.status === 409) {
+        throw new Error(
+          "この記録に追加できる対戦結果の上限に達しています。続きは、新しい記録を作って追加してください",
+        );
+      }
+
       if (!res.ok) {
         throw new Error(await httpErrorMessage(res));
       }
@@ -468,17 +509,18 @@ export default function CreateMatchModal({
       // 使用デッキのきずなLv.が動く(対戦の数・勝敗・メモ)
       refreshKizuna();
 
-      // 「続けて対戦結果を追加する」で直前に入力した相手デッキ(スプライト含む)が候補に出るよう、
-      // 相手デッキ候補を取り直しておく(自身の履歴は上流でキャッシュしていないので即座に反映される)。
+      // 「続けて対戦結果を追加する」で直前に入力した相手のデッキ(スプライト含む)が候補に出るよう、
+      // 相手のデッキ候補を取り直しておく(自身の履歴は上流でキャッシュしていないので即座に反映される)。
       mutateCandidates();
 
-      // 施策E-1: 現在の対戦環境で、使用デッキがこの相手デッキに何勝何敗かを返す。
+      // 施策E-1: 現在の対戦環境で、使用デッキがこの相手のデッキに何勝何敗かを返す。
       // 出すときはフォームを閉じずにリセットして背後に残し(「続けて追加」でそのまま入力可)、
       // その上にリターンのシートを重ねる。シートが「追加しました」を伝えるため成功トーストは出さない。
       // 記録が集計対象外(ignore_stats_flg)のときは出さない(集計に今の1戦が入らないため)。
       // 使用デッキ・相手のスプライトが無いとき、記録が現在の対戦環境に入っていない(遡り記録)ときも
       // 出さない(fetchOpponentMatchup が null を返す)。
-      const includeInStats = !record?.ignore_stats_flg;
+      // この対戦だけを集計から外したときも同じ理由で出さない。
+      const includeInStats = !record?.ignore_stats_flg && !ignoreStatsFlg;
       // 環境リターンは添えもの。用意できなければ、出さずにいつもの完了へ進む
       let matchup: OpponentMatchup | null = null;
       if (includeInStats && record) {
@@ -504,7 +546,9 @@ export default function CreateMatchModal({
           draw: drawFlg,
         });
         setReturnOpen(true);
-        resetForm();
+        // 背後のフォームは開いたままなので、開き直しでの初期化は走らない。
+        // 「続けて追加」で次の対戦に同じ予選/本戦が選ばれているよう、登録した値を残す
+        resetForm({ qualifyingRoundFlg, finalTournamentFlg });
       } else {
         addToast({
           title: "対戦結果の追加が完了",
@@ -579,6 +623,17 @@ export default function CreateMatchModal({
               isInvalid={!isValidedFlg}
               errorMessage="予選と本戦は同時に選択できません"
               orientation="horizontal"
+              // 選択状態はグループの value で持たせる。グループの中では各 Checkbox の isSelected は
+              // 無視され、グループの内部状態だけで表示が決まる。そのままだと、開いたときに
+              // 最後の対戦から選んだ予選/本戦(やリセット)が画面に出ない
+              value={[
+                ...(qualifyingRoundFlg ? ["qualifying_round"] : []),
+                ...(finalTournamentFlg ? ["final_tournament"] : []),
+              ]}
+              onValueChange={(values) => {
+                setQualifyingRoundFlg(values.includes("qualifying_round"));
+                setFinalTournamentFlg(values.includes("final_tournament"));
+              }}
               classNames={{
                 base: "w-full",
                 // 2枚のカードを等幅で並べ、タップ領域を広く取る
@@ -589,10 +644,6 @@ export default function CreateMatchModal({
                 name="create-match-round-type"
                 value="qualifying_round"
                 color="warning"
-                isSelected={qualifyingRoundFlg}
-                onChange={(e) => {
-                  setQualifyingRoundFlg(e.target.checked);
-                }}
                 classNames={{
                   // チェックマークは表示せず、カード全体の枠線・背景で選択状態を示す
                   wrapper: "hidden",
@@ -606,10 +657,6 @@ export default function CreateMatchModal({
                 name="create-match-round-type"
                 value="final_tournament"
                 color="warning"
-                isSelected={finalTournamentFlg}
-                onChange={(e) => {
-                  setFinalTournamentFlg(e.target.checked);
-                }}
                 classNames={{
                   wrapper: "hidden",
                   base: "inline-flex max-w-full w-full m-0 items-center justify-center cursor-pointer rounded-xl gap-0 p-3 border-2 border-default-200 bg-default-50 data-[selected=true]:border-warning data-[selected=true]:bg-warning/10",
@@ -896,7 +943,7 @@ export default function CreateMatchModal({
         isKeyboardDismissDisabled={isSubmitting}
         isOpen={isOpen}
         onOpenChange={onOpenChange}
-        onClose={resetForm}
+        onClose={() => resetForm()}
         hideCloseButton
         /*
          * --visual-viewport-height は HeroUI が wrapper に付ける「実際に見えている高さ」。
@@ -933,9 +980,10 @@ export default function CreateMatchModal({
                   fullWidth
                   size="sm"
                   className="left-0 right-0 pl-1 pr-1 font-bold"
-                  // fullWidth のため溢れない overflow-x-scroll を打ち消す。
+                  // 収まっている間は overflow-x-scroll を打ち消す(useFittedTabList)。
                   // 残すとタブバー上のスワイプが iOS でモーダルのスクロールに繋がらない
-                  classNames={{ tabList: "overflow-x-visible" }}
+                  ref={tabListRef}
+                  classNames={{ tabList: tabListFitClass }}
                   selectedKey={selectedTab}
                   onSelectionChange={(key) => setSelectedTab(key as string)}
                 >
@@ -954,11 +1002,17 @@ export default function CreateMatchModal({
                 {/* タグ付与は全タブ共通。たたんだアコーディオンで本文の一番下に置く。
                     下端がフッターに詰まらないよう余白を確保する。 */}
                 {!isSubmitting && (
-                  <div className="px-2 pt-1 pb-5">
+                  <div className="flex flex-col gap-3 px-2 pt-1 pb-5">
                     <TagSelectorAccordion
                       selectedTagIds={tagIds}
                       onChange={setTagIds}
                       onManageModeChange={setIsTagManaging}
+                    />
+                    <MatchIgnoreStatsOption
+                      name="create-match-ignore-stats"
+                      isSelected={ignoreStatsFlg}
+                      onValueChange={setIgnoreStatsFlg}
+                      recordIgnored={record?.ignore_stats_flg ?? false}
                     />
                   </div>
                 )}

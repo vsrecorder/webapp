@@ -18,6 +18,8 @@
  *   - 3 文目を「入力中の内容はそのまま残ります。」にしている(上の理由)
  *   - 計画メンテナンス(maintenance.html)だと分かったら、ページを読み込み直して nginx の
  *     メンテナンス画面(終了予定日時が載っている)を出す。「まもなく戻ります」と出し続けないため
+ *   - 読み込み直すと取り返しがつかない表示(発行直後のアクセスキー。utils/pageReloadHold.ts)が
+ *     出ている間は、router.refresh も読み込み直しもしない。復旧すれば覆いが外れて、下の表示に戻る
  *
  * z-index は HeroUI のモーダル(z-50)より上、トースト(z-100)より下。書き込みに失敗したときは
  * モーダルが開いたままここが出るので、下に回ると見えない。
@@ -28,6 +30,7 @@ import { useRouter } from "next/navigation";
 import { mutate } from "swr";
 
 import { CDN_ORIGIN } from "@app/utils/cdn";
+import { isPageReloadHeld } from "@app/utils/pageReloadHold";
 import {
   checkUpstream,
   getUpstreamOutageServerSnapshot,
@@ -76,7 +79,9 @@ function OverlayBody({
 
     const result = await checkUpstream();
 
-    if (result === "maintenance") {
+    // 読み込み直すと消える表示が出ている間は、メンテナンスでも読み込み直さずに待ち続ける
+    // (下の「まだ止まっている」と同じ扱い。表示が閉じられたあとの確認で読み込み直す)
+    if (result === "maintenance" && !isPageReloadHeld()) {
       window.location.reload();
       return;
     }
@@ -90,8 +95,10 @@ function OverlayBody({
     if (result !== "ok") return;
 
     leaveUpstreamOutage();
-    // 失敗したまま描かれていたサーバコンポーネントを描き直す(クライアントの状態は残る)
-    if (!webappRestarted) router.refresh();
+    // 失敗したまま描かれていたサーバコンポーネントを描き直す(クライアントの状態は残る)。
+    // 読み込み直すと消える表示が出ている間は見送る(取得に失敗すると Next がページ全体を
+    // 読み込み直すため。描き直しは、その表示を出している側が閉じたあとで行う)
+    if (!webappRestarted && !isPageReloadHeld()) router.refresh();
     // SWR で取っていたものを全部取り直す(引数1つだと値は変えずに再検証だけする)
     void mutate(() => true);
   }, [router, webappRestarted]);

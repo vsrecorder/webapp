@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  applyCaptureClassSwaps,
   fillCanvasBackground,
   getCaptureStyleProperties,
   inlineSvgVarPaints,
@@ -150,5 +151,31 @@ describe("getCaptureStyleProperties", () => {
     const second = getCaptureStyleProperties();
     expect(second).toBe(first);
     expect(spy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("applyCaptureClassSwaps", () => {
+  it("data-capture-class を持つ要素の class を、その値へ差し替えて目印を外す", () => {
+    const root = document.createElement("div");
+    root.innerHTML =
+      '<div class="row bg-gray" data-capture-class="row bg-green"><span class="badge">W</span></div>';
+
+    applyCaptureClassSwaps(root);
+
+    const row = root.firstElementChild as HTMLElement;
+    expect(row.className).toBe("row bg-green");
+    expect(row.hasAttribute("data-capture-class")).toBe(false);
+    // 目印の無い要素には触らない
+    expect((row.firstElementChild as HTMLElement).className).toBe("badge");
+  });
+
+  it("書き出す要素そのものに目印があっても差し替える", () => {
+    const root = document.createElement("div");
+    root.className = "screen";
+    root.dataset.captureClass = "image";
+
+    applyCaptureClassSwaps(root);
+
+    expect(root.className).toBe("image");
   });
 });

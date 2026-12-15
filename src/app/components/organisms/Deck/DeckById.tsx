@@ -1,13 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 
 import { Button, Card, CardBody, CardHeader } from "@heroui/react";
-import { Chip, Tabs, Tab, useDisclosure, addToast } from "@heroui/react";
+import { Chip, useDisclosure, addToast } from "@heroui/react";
 import { DropdownTrigger, DropdownMenu, DropdownItem } from "@heroui/dropdown";
 
 import { LuCalendar } from "react-icons/lu";
@@ -37,8 +37,10 @@ import { navigateAfterModalClose } from "@app/utils/modalHistory";
 import DeckKizunaPanel from "@app/components/organisms/Deck/DeckKizunaPanel";
 import BackLink from "@app/components/molecules/BackLink";
 import PinnedBar from "@app/components/molecules/PinnedBar";
-import DeckValueMeter from "@app/components/organisms/Deck/DeckValueMeter";
-import { fetchDeckEnv } from "@app/utils/deckEnv";
+import PulseBar from "@app/components/atoms/PulseBar";
+import DeckValueMeter, {
+  DeckValueMeterSkeleton,
+} from "@app/components/organisms/Deck/DeckValueMeter";
 import CopyableDeckCode from "@app/components/atoms/CopyableDeckCode";
 import DeckSprites from "@app/components/molecules/DeckSprites";
 import { resolveVersionSprites } from "@app/utils/deckSprite";
@@ -46,7 +48,8 @@ import KizunaDeckSprites from "@app/components/molecules/KizunaDeckSprites";
 import DeckCodeCard from "@app/components/organisms/Deck/DeckCodeCard";
 import DeckCardDetailRow from "@app/components/organisms/Deck/DeckCardDetailRow";
 import DeckOpponentAnalysisPanel from "@app/components/organisms/Deck/DeckOpponentAnalysisPanel";
-import Records from "@app/components/organisms/Record/Records";
+import DeckUnavailable from "@app/components/organisms/Deck/DeckUnavailable";
+import DeckRecordsSection from "@app/components/organisms/Deck/DeckRecordsSection";
 import FetchError from "@app/components/molecules/FetchError";
 
 import PanelShareModal from "@app/components/organisms/Share/PanelShareModal";
@@ -60,17 +63,17 @@ import ArchiveDeckModal from "@app/components/organisms/Deck/Modal/ArchiveDeckMo
 import UnarchiveDeckModal from "@app/components/organisms/Deck/Modal/UnarchiveDeckModal";
 
 import { useDeckCodes, getDeckCodeVersionNumber } from "@app/hooks/useDeckCodes";
+import { useDeckUsageAllTime } from "@app/hooks/useDeckUsageStats";
+import { useDeckEnvWinRate } from "@app/hooks/useDeckEnvWinRate";
 import { useClientValue } from "@app/hooks/useClientValue";
 import { useSeededResource } from "@app/hooks/useSeededResource";
 import { useSyncOnChange } from "@app/hooks/useSyncOnChange";
+import { useIsFreshServerRender } from "@app/utils/serverRenderFreshness";
 
-import { DeckGetByIdResponseType } from "@app/types/deck";
+import { DeckDetailInitialDataType, DeckGetByIdResponseType } from "@app/types/deck";
 import { DeckCodeType } from "@app/types/deck_code";
-import { DeckUsageItemType, DeckUsageStatType } from "@app/types/deck_usage_stat";
 import { formatJSTDate, formatJSTDateWithWeekday, isZeroDate } from "@app/utils/date";
-import { DECK_USAGE_ALL_TIME_QUERY } from "@app/utils/excludeDefaultMatches";
 
-type RecordTabKey = "all" | "official" | "tonamel" | "unofficial";
 
 // バージョン履歴の初期表示数と、「更に読み込む」1回あたりの追加数。
 // デッキコードは1回のリクエストで全件返るため、これは取得ではなく表示の段階分けだが、
@@ -115,12 +118,18 @@ function readLocationOrigin(): string {
 }
 
 // デッキ本体を取得する。
-async function fetchDeckById(id: string): Promise<DeckGetByIdResponseType> {
+// 開いた人に見せられないデッキ(他人の非公開デッキ・削除済み・存在しない ID)なら null を返す。
+// 再読み込みしても変わらないので、取得の失敗(FetchError)とは分けて「表示できません」を出す
+async function fetchDeckById(id: string): Promise<DeckGetByIdResponseType | null> {
   const res = await fetch(`/api/decks/${id}`, {
     cache: "no-store",
     method: "GET",
     headers: { Accept: "application/json" },
   });
+
+  if (res.status === 400 || res.status === 403 || res.status === 404) {
+    return null;
+  }
 
   if (!res.ok) {
     throw new Error("Failed to fetch");
@@ -129,57 +138,66 @@ async function fetchDeckById(id: string): Promise<DeckGetByIdResponseType> {
   return res.json();
 }
 
-// このデッキの全期間の対戦数・勝率・先攻/後攻情報を取得する。
-// deck-usage は全デッキ分をまとめて返すため、対象デッキ分だけ抜き出す。
-// 対戦記録が無いデッキは結果に含まれないため null を返す。
-async function fetchDeckUsageStat(
-  userId: string,
-  deckId: string,
-): Promise<DeckUsageItemType | null> {
-  try {
-    const res = await fetch(`/api/users/${userId}/deck-usage?${DECK_USAGE_ALL_TIME_QUERY}`, {
-      cache: "no-store",
-      method: "GET",
-      headers: { Accept: "application/json" },
-    });
-
-    if (!res.ok) return null;
-
-    const stat: DeckUsageStatType = await res.json();
-
-    return stat.decks.find((d) => d.deck_id === deckId) ?? null;
-  } catch {
-    return null;
-  }
-}
-
 type Props = {
   id: string;
   // 施策E-3「価値メーター＋暫定値の環境補完」の表示可否（サーバーから props で受け取る）。
   valueMeterEnabled?: boolean;
+  /*
+   * サーバで取った初期データ(デッキ本体・戦績・きずな・環境平均)。
+   *
+   * これがあると最初の描画から中身が出そろう。クライアントで取ると、デッキ本体 → 戦績 →
+   * 環境平均 がばらばらに届き、届くたびに対戦成績・価値メーターの高さが変わって、
+   * 下のきずな以降が何度も押し下がる。無い・取れなかったものだけクライアントが取る。
+   */
+  initial?: DeckDetailInitialDataType;
+  /*
+   * サイトのオリジン(https://ドメイン)。サーバ(ページ)が環境変数から渡す。
+   * 「ページのURLをコピー」の URL を、サーバ描画の時点から完全な形で出すのに使う。
+   * 渡さないと、サーバ描画ではオリジンが分からずパスだけを出し、ハイドレーション後に
+   * 完全な URL へ差し替わって一瞬表示が変わる(サーバ描画にした #148 で見えるようになった)。
+   */
+  siteOrigin?: string;
 };
 
-export default function DeckById({ id, valueMeterEnabled = false }: Props) {
+export default function DeckById({
+  id,
+  valueMeterEnabled = false,
+  initial,
+  siteOrigin = "",
+}: Props) {
   const router = useRouter();
-  const { data: session } = useSession();
+  const { data: session, status: sessionStatus } = useSession();
   const userId = session?.user?.id;
 
   // デッキモーダルの「詳細」から遷移してきた場合、バック遷移で戻ったときだけ
   // デッキモーダルを開き直せるよう、再開フラグをこのページで預かる。
   useReopenFlagsOnBack(DECK_MODAL_REOPEN_KEYS);
 
+  /*
+   * initial がこの描画で取られたものか(戻る操作で使い回された結果なら false)。
+   *
+   * 使い回しのときは古いかもしれない(このページで編集した・記録を付けてから戻った)ので、
+   * デッキ本体・戦績・きずなは先に出して裏で取り直す(各フックの isInitialFresh)。
+   * 環境平均は週が変わるまで動かないのでそのまま使う。
+   */
+  const isInitialFresh = useIsFreshServerRender(initial?.renderId);
+
   // デッキ本体。失敗時は retry(FetchError のリロード)で取り直し、
-  // 編集モーダルの結果(setDeck)で差し替える
+  // 編集モーダルの結果(setDeck)で差し替える。
+  // 戻る操作で使い回された初期値は、取り直しが終わるまでそのまま出しておく
+  // (以前は使わずに取り直していたため、戻るたびにページ全体が「読み込み中...」になっていた)
   const {
     data: deck,
     setData: setDeck,
     loading,
     error: deckError,
     retry: loadDeck,
-  } = useSeededResource(id, fetchDeckById);
+  } = useSeededResource(id, fetchDeckById, initial?.deck ?? undefined, {
+    revalidateInitial: !isInitialFresh,
+  });
 
   // きずな。灯の濃さ・スプライトの揺れ方と、きずなカードの表示に使う
-  const kizuna = useKizunaDeck(userId, id);
+  const kizuna = useKizunaDeck(userId, id, initial?.kizuna, isInitialFresh);
   const kizunaLevel = kizuna?.level ?? null;
 
   // 画面上部に表示する代表デッキコード（＝最新バージョン）。
@@ -190,20 +208,48 @@ export default function DeckById({ id, valueMeterEnabled = false }: Props) {
   useSyncOnChange({ deck }, () => {
     setDeckCode(deck?.latest_deck_code ?? null);
   });
-  const [usageStat, setUsageStat] = useState<DeckUsageItemType | null>(null);
+  /*
+   * このデッキの全期間の対戦数・勝率・先攻/後攻情報。デッキ一覧と同じ取得(SWR)を使う。
+   * 全デッキ分がまとめて返るので、このデッキ分だけ抜き出す。
+   *
+   * 対戦記録が無いデッキは結果に含まれず null になる。null だけでは「まだ取得していない」
+   * 「取得に失敗した」と見分けられず、以前はどちらも「まだ対戦記録がありません」と
+   * 出していた(開いた直後に一瞬出る・失敗すると出たままになる)。取得中と失敗を別に受け取り、
+   * 記録が無いと言えるのは取得できたときだけにする。
+   * デッキ一覧から来たときはキャッシュがあるので、取得を待たずに出る。
+   */
+  const {
+    stats: usageStats,
+    isLoading: usageFetching,
+    isValidating: usageValidating,
+    failed: usageFailed,
+    isRetrying: usageRetrying,
+    retry: retryUsage,
+  } = useDeckUsageAllTime(userId, initial?.usage, isInitialFresh);
+  const usageStat = deck ? (usageStats.get(deck.id) ?? null) : null;
+  // セッションの確認中は取得も始まっていないので、取得中に含める
+  const usageLoading = sessionStatus === "loading" || usageFetching;
+  // 対戦成績について何か言える状態か(取得できた。記録が無い場合も含む)
+  const usageReady = !usageLoading && !usageFailed;
 
   // 施策E-3: 同デッキの先週の環境平均勝率（0〜1）。価値メーターの「借りて→返す」で
   // 個人勝率の錨として併記する。環境データが引けない・圏外なら null のまま。
-  const [deckEnvWinRate, setDeckEnvWinRate] = useState<number | null>(null);
-
-  const [recordTab, setRecordTab] = useState<RecordTabKey>("all");
+  // ふつうはサーバで突き合わせ済みの値(initial.env)をそのまま使い、スプライトを編集した
+  // ときなど使えない場合だけクライアントが取る(useDeckEnvWinRate)。
+  // 価値メーターが有効なときだけ引く。
+  const { winRate: deckEnvWinRate, ready: deckEnvReady } = useDeckEnvWinRate(
+    valueMeterEnabled,
+    deck ? deck.pokemon_sprites.map((s) => s.id) : null,
+    initial?.env,
+  );
 
   // バージョン履歴の表示件数。新しい順に並ぶため、増やすと古いバージョンが下に伸びる。
   const [visibleVersionCount, setVisibleVersionCount] = useState(VERSIONS_PER_PAGE);
 
   // このページの絶対URL（NFCタグに書き込む用途でコピーできるものにする）。
-  // window はクライアントでのみ参照できるため、ハイドレーション後に組み立てる。
-  const origin = useClientValue(readLocationOrigin, "");
+  // サーバ描画とハイドレーションではサーバが渡したオリジンを使い、その後は実際に開いている
+  // オリジン(window.location)に合わせる。ふつうは同じなので表示は変わらない
+  const origin = useClientValue(readLocationOrigin, siteOrigin);
   const pageUrl = deck && origin ? `${origin}/decks/${deck.id}` : "";
   const [copied, setCopied] = useState(false);
 
@@ -241,36 +287,6 @@ export default function DeckById({ id, valueMeterEnabled = false }: Props) {
   const { deckcodes } = useDeckCodes(deck?.id, deckcode?.id);
   const versionCount = deckcodes?.length ?? null;
 
-  // 対戦成績（勝率など）は userId とデッキ確定後に取得する。
-  useEffect(() => {
-    if (!userId || !deck) return;
-    let cancelled = false;
-
-    fetchDeckUsageStat(userId, deck.id).then((stat) => {
-      if (!cancelled) setUsageStat(stat);
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [userId, deck]);
-
-  // 施策E-3: 自分のデッキのスプライトから、先週の環境での立ち位置（環境平均勝率）を引く。
-  // 価値メーターが有効なときだけ取得する。圏外・データ無しは null のまま（環境併記を出さない）。
-  useEffect(() => {
-    if (!valueMeterEnabled || !deck) return;
-    let cancelled = false;
-
-    fetchDeckEnv(deck.pokemon_sprites.map((s) => s.id)).then((env) => {
-      if (cancelled) return;
-      setDeckEnvWinRate(env?.position?.row.win_rate ?? null);
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [valueMeterEnabled, deck]);
-
   // 削除・アーカイブ操作の完了後はデッキ一覧へ戻す（このデッキはもう表示できないため）。
   // モーダルを閉じるときの履歴の巻き戻しを待ってから遷移する。待たずに遷移すると
   // 打ち消されてこのページに残ってしまう（navigateAfterModalClose のコメントを参照）。
@@ -301,7 +317,8 @@ export default function DeckById({ id, valueMeterEnabled = false }: Props) {
     }
   }, [pageUrl]);
 
-  if (loading) {
+  // 手元にデッキがあれば(戻る操作で使い回した初期値)、取り直しの間もそれを出す
+  if (loading && !deck) {
     return (
       <div className="flex justify-center py-16 text-default-400">読み込み中...</div>
     );
@@ -311,8 +328,11 @@ export default function DeckById({ id, valueMeterEnabled = false }: Props) {
     return <FetchError onRetry={loadDeck} />;
   }
 
-  if (!deck) {
-    return null;
+  // 見せられないデッキ(取得の結果が null)と、他人のデッキ。公開デッキは他人でも取れて
+  // しまうが、デッキ詳細は持ち主だけのページなので出さない(ふつうはサーバの notFound() で
+  // 止まり、ここに来るのは戻る操作やサーバ側の取得失敗のあとに取り直したときだけ)
+  if (!deck || (userId && deck.user_id && deck.user_id !== userId)) {
+    return <DeckUnavailable />;
   }
 
   const createdDate = formatJSTDateWithWeekday(deck.created_at);
@@ -326,6 +346,8 @@ export default function DeckById({ id, valueMeterEnabled = false }: Props) {
   const ignoredCount = usageStat?.ignored_count ?? 0;
   // 不戦勝・不戦敗として勝率の集計から外した対戦数
   const defaultMatchCount = usageStat?.default_match_count ?? 0;
+  // 対戦単位で集計から外した対戦数(記録ごと外したぶんは ignoredCount)
+  const ignoredMatchCount = usageStat?.ignored_match_count ?? 0;
 
   const goFirstHasStats = !!usageStat && usageStat.go_first_count > 0;
   const goSecondHasStats = !!usageStat && usageStat.go_second_count > 0;
@@ -359,12 +381,15 @@ export default function DeckById({ id, valueMeterEnabled = false }: Props) {
         <button
           type="button"
           onClick={() => setShareOpen(true)}
+          // 対戦成績が出そろうまでは押せなくする。シェア画像は開いた時点の内容で作るので、
+          // 取得前・失敗時に開くと、記録があるのに「まだ対戦記録がありません」の画像になる
+          disabled={!usageReady}
           aria-label="このデッキをシェアする"
           /* 左の BackLink と同じ大きさ・同じ浮きにする。あちらが使う bg-content1 は
              ダークでだけ 1px の境界線を持ち(実測: ライト 32px / ダーク 34px)、
              その白い縁と影で浮いて見える。こちらも同じ境界線(実測 rgba(255,255,255,0.3))と
              shadow-small を置いて揃える */
-          className="inline-flex items-center gap-1 rounded-full border-white/30 bg-primary/10 py-1.5 pl-2 pr-3.5 text-sm font-bold text-primary shadow-small active:opacity-70 dark:border"
+          className="inline-flex items-center gap-1 rounded-full border-white/30 bg-primary/10 py-1.5 pl-2 pr-3.5 text-sm font-bold text-primary shadow-small active:opacity-70 disabled:opacity-50 dark:border"
         >
           <LuShare2 className="shrink-0 text-base" />
           <span className="truncate">シェア</span>
@@ -511,7 +536,47 @@ export default function DeckById({ id, valueMeterEnabled = false }: Props) {
           <span className="font-bold text-medium">対戦成績</span>
         </CardHeader>
         <CardBody className="px-3 pt-1 pb-3 flex flex-col gap-3">
-          {hasStats ? (
+          {usageLoading ? (
+            // 取得が終わるまでは、戦績があるときの形(勝率リング＋戦績＋先攻/後攻)を出す。
+            // 低い形にしておくと、届いたときにカードが伸びて下のきずな以降が押し下がる
+            // (詳細ページを開くのは記録のあるデッキが多いので、そちらの大きさに合わせる)
+            <div className="flex flex-col gap-3" aria-busy="true">
+              <span className="sr-only">対戦成績を読み込み中</span>
+              <div className="flex items-center gap-4">
+                <div className="h-20 w-20 shrink-0 animate-pulse rounded-full bg-default-200" />
+                <div className="flex flex-col gap-2">
+                  <div className="h-6 w-16 animate-pulse rounded-full bg-default-200" />
+                  <div className="h-3 w-20 animate-pulse rounded-full bg-default-100" />
+                </div>
+              </div>
+              {/* 先攻/後攻の枠。実物と同じ文字の箱に棒を置き、行の高さを実物に合わせる */}
+              <div aria-hidden className="grid grid-cols-2 gap-2">
+                {[0, 1].map((i) => (
+                  <div key={i} className="rounded-lg bg-default-100 px-2.5 py-2">
+                    <div className="mb-1 text-tiny font-bold">
+                      <PulseBar className="h-2.5 w-8" />
+                    </div>
+                    <div className="grid grid-cols-1 gap-y-0.5 text-[0.6875rem]">
+                      <span>
+                        <PulseBar className="h-2 w-full" />
+                      </span>
+                      <span>
+                        <PulseBar className="h-2 w-full" />
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : usageFailed ? (
+            // 取得できなかったときは「記録が無い」とは言わず、その場で取り直せるようにする
+            <FetchError
+              message="対戦成績を取得できませんでした"
+              onRetry={retryUsage}
+              isRetrying={usageRetrying}
+              compact
+            />
+          ) : hasStats ? (
             <>
               <div className="flex items-center gap-4">
                 {/* 勝率リング */}
@@ -641,6 +706,12 @@ export default function DeckById({ id, valueMeterEnabled = false }: Props) {
                 </span>
               )}
 
+              {ignoredMatchCount > 0 && (
+                <span className="text-[0.625rem] text-default-400">
+                  集計対象外の対戦{ignoredMatchCount}件を除いて集計しています
+                </span>
+              )}
+
               {ignoredCount > 0 && (
                 <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
                   {/* 記録カードの「集計対象外」チップと同じ塗り(solid)・同じ warning で揃える */}
@@ -688,6 +759,16 @@ export default function DeckById({ id, valueMeterEnabled = false }: Props) {
                     対戦していないため、勝率や先攻・後攻の集計には含まれません
                   </div>
                 </>
+              ) : ignoredMatchCount > 0 ? (
+                /* 集計から外した対戦しか無い。これも記録はあるので「まだ対戦記録がありません」とは出さない */
+                <>
+                  <div className="text-tiny font-bold text-default-600">
+                    集計対象外の対戦のみ{ignoredMatchCount}件です
+                  </div>
+                  <div className="text-[0.625rem] text-default-400">
+                    集計から外しているため、勝率や先攻・後攻の集計には含まれません
+                  </div>
+                </>
               ) : (
                 <>
                   <div className="text-tiny font-bold text-default-600">
@@ -706,13 +787,26 @@ export default function DeckById({ id, valueMeterEnabled = false }: Props) {
       {/* 施策E-3「価値メーター＋暫定値の環境補完」。勝率パネルの直下・きずなの直前に置き、
         「あと◯件で勝率が"参考になる"精度に解錠」＋件数が少ないうちの環境平均併記で、
         後払いの報酬を"見える距離"に変える。件数十分・環境データ無しなら自身で非表示にする。 */}
-      {valueMeterEnabled && (
-        <DeckValueMeter
-          count={usageStat?.count ?? 0}
-          winRate={winRate}
-          envWinRate={deckEnvWinRate}
-        />
-      )}
+      {/* 戦績が届くまでは場所取りの枠を置き、届いたら出す。件数 0 として出すと
+          「あと10戦」と一瞬出てしまう。環境平均は戦績より遅れて届くので、待たずに出して
+          その欄だけを読み込み中にする(待ってから出すと、後から割り込んで下を押し下げる)。
+          表示時に1回だけ送る計測(value_meter_impression)は、環境平均が届き、戦績の
+          取り直しも済んでから送る(手元に残っていた古い対戦数で送らないため)。
+          対戦成績が取れなかったときは出さない(0戦として案内することになるため) */}
+      {valueMeterEnabled &&
+        !usageFailed &&
+        (usageLoading ? (
+          <DeckValueMeterSkeleton />
+        ) : (
+          <DeckValueMeter
+            count={usageStat?.count ?? 0}
+            winRate={winRate}
+            envWinRate={deckEnvWinRate}
+            envLoading={!deckEnvReady}
+            // 古い戦績を先に出して裏で取り直しているあいだは、計測を送らせない
+            impressionReady={!usageValidating}
+          />
+        ))}
 
       {/* きずな：対戦成績（勝率）のすぐ下に置き、
         「強かったか」と「どう歩んできたか」を対等に並べる */}
@@ -843,28 +937,8 @@ export default function DeckById({ id, valueMeterEnabled = false }: Props) {
         </CardBody>
       </Card>
 
-      {/* 対戦記録一覧 */}
-      <Card className="w-full">
-        <CardHeader className="px-3 pt-3 pb-2 flex flex-col items-start gap-2">
-          <span className="font-bold text-medium">記録一覧</span>
-          <Tabs
-            fullWidth
-            size="sm"
-            selectedKey={recordTab}
-            onSelectionChange={(key) => setRecordTab(key as RecordTabKey)}
-            classNames={{ tab: "h-8", tabContent: "font-bold" }}
-          >
-            <Tab key="all" title="すべて" />
-            <Tab key="official" title="公式イベント" />
-            <Tab key="tonamel" title="Tonamel" />
-            <Tab key="unofficial" title="自由形式" />
-          </Tabs>
-        </CardHeader>
-        <CardBody className="px-2 pt-0 pb-3">
-          {/* タブ切り替えごとに Records を作り直す（再開用の重複排除ロジックを避けるため）。 */}
-          <Records key={recordTab} event_type={recordTab} deck_id={deck.id} />
-        </CardBody>
-      </Card>
+      {/* 対戦記録一覧(タブと絞り込み) */}
+      <DeckRecordsSection deckId={deck.id} userId={deck.user_id} hasMatches={hasStats} />
 
       {/* シェア：デッキ成績を画像化し、ポスト文とともに共有する（記録情報のシェアと同じ流れ）。 */}
       <PanelShareModal

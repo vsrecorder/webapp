@@ -20,7 +20,7 @@ vi.mock("@heroui/react", async (importOriginal) => ({
 }));
 
 /*
- * 相手デッキの一括編集の流れ: 一覧 → 組み合わせを選ぶ → 変更後を入力 → 確認 → 置き換え。
+ * 相手のデッキの一括編集の流れ: 一覧 → 組み合わせを選ぶ → 変更後を入力 → 確認 → 置き換え。
  * 置き換えの指定(from / to)が一覧の組み合わせと入力どおりに送られることを確かめる
  */
 
@@ -147,15 +147,15 @@ const renderPage = () => {
 const waitForList = () =>
   waitFor(() => expect(screen.getByText("ドラパ")).toBeTruthy(), { timeout: 3000 });
 
-describe("OpponentDecks(相手デッキの一括編集)", () => {
-  it("自分の相手デッキを件数と最終対戦日つきで並べ、検索で絞れる", async () => {
+describe("OpponentDecks(相手のデッキの一括編集)", () => {
+  it("自分の相手のデッキを件数と最終対戦日つきで並べ、検索で絞れる", async () => {
     renderPage();
     await waitForList();
 
     expect(screen.getByText("12戦")).toBeTruthy();
     expect(screen.getByText("最終 2026/9/28")).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText("相手デッキを検索"), {
+    fireEvent.change(screen.getByLabelText("相手のデッキを検索"), {
       target: { value: "どらぱると" },
     });
 
@@ -217,7 +217,7 @@ describe("OpponentDecks(相手デッキの一括編集)", () => {
         ),
       ).toHaveLength(2),
     );
-    expect(await screen.findByLabelText("相手デッキを検索")).toBeTruthy();
+    expect(await screen.findByLabelText("相手のデッキを検索")).toBeTruthy();
     expect(window.location.search).toBe("");
   });
 
@@ -274,7 +274,7 @@ describe("OpponentDecks(相手デッキの一括編集)", () => {
     await waitForList();
 
     fireEvent.click(screen.getByText("ドラパ"));
-    fireEvent.change(await screen.findByLabelText("変更後の相手デッキ"), {
+    fireEvent.change(await screen.findByLabelText("変更後の相手のデッキ"), {
       target: { value: "  " },
     });
 
@@ -283,7 +283,7 @@ describe("OpponentDecks(相手デッキの一括編集)", () => {
       submit.hasAttribute("disabled") || submit.getAttribute("data-disabled") === "true",
     ).toBe(true);
     // 押せない理由を入力欄で伝える
-    expect(screen.getByText("相手デッキの表記を入力してください")).toBeTruthy();
+    expect(screen.getByText("相手のデッキの表記を入力してください")).toBeTruthy();
   });
 
   // 一覧を開いたあとに別の画面で直していると 0 件になる。成功とは言わず、一覧を取り直す
@@ -301,7 +301,7 @@ describe("OpponentDecks(相手デッキの一括編集)", () => {
     await waitForList();
 
     fireEvent.click(screen.getByText("ドラパ"));
-    fireEvent.change(await screen.findByLabelText("変更後の相手デッキ"), {
+    fireEvent.change(await screen.findByLabelText("変更後の相手のデッキ"), {
       target: { value: "ドラパルト" },
     });
     fireEvent.click(screen.getByRole("button", { name: "3戦をまとめて変更" }));
@@ -320,13 +320,13 @@ describe("OpponentDecks(相手デッキの一括編集)", () => {
       await waitForList();
 
       fireEvent.click(screen.getByText("ドラパ"));
-      expect(await screen.findByLabelText("変更後の相手デッキ")).toBeTruthy();
+      expect(await screen.findByLabelText("変更後の相手のデッキ")).toBeTruthy();
       expect(new URLSearchParams(window.location.search).get("edit")).toBe("ドラパ||");
 
       window.history.back();
 
-      expect(await screen.findByLabelText("相手デッキを検索")).toBeTruthy();
-      expect(screen.queryByLabelText("変更後の相手デッキ")).toBeNull();
+      expect(await screen.findByLabelText("相手のデッキを検索")).toBeTruthy();
+      expect(screen.queryByLabelText("変更後の相手のデッキ")).toBeNull();
       expect(window.location.search).toBe("");
     });
 
@@ -337,7 +337,7 @@ describe("OpponentDecks(相手デッキの一括編集)", () => {
       fireEvent.click(screen.getByText("ドラパ"));
       fireEvent.click(await screen.findByText("一覧に戻る"));
 
-      expect(await screen.findByLabelText("相手デッキを検索")).toBeTruthy();
+      expect(await screen.findByLabelText("相手のデッキを検索")).toBeTruthy();
       expect(window.location.search).toBe("");
     });
 
@@ -345,14 +345,14 @@ describe("OpponentDecks(相手デッキの一括編集)", () => {
       window.history.replaceState(null, "", `/?edit=${encodeURIComponent("ドラパ||")}`);
       renderPage();
 
-      const input = (await screen.findByLabelText("変更後の相手デッキ", undefined, {
+      const input = (await screen.findByLabelText("変更後の相手のデッキ", undefined, {
         timeout: 3000,
       })) as HTMLInputElement;
       expect(input.value).toBe("ドラパ");
 
       // 積んだ履歴が無いので、「一覧に戻る」は URL を書き換えて一覧を出す
       fireEvent.click(screen.getByText("一覧に戻る"));
-      expect(await screen.findByLabelText("相手デッキを検索")).toBeTruthy();
+      expect(await screen.findByLabelText("相手のデッキを検索")).toBeTruthy();
       expect(window.location.search).toBe("");
     });
 
@@ -369,11 +369,11 @@ describe("OpponentDecks(相手デッキの一括編集)", () => {
         Object.defineProperty(window, "scrollY", { configurable: true, value: 700 });
         try {
           fireEvent.click(screen.getByText("ドラパ"));
-          await screen.findByLabelText("変更後の相手デッキ");
+          await screen.findByLabelText("変更後の相手のデッキ");
           await waitFor(() => expect(scrollTo()).toHaveBeenLastCalledWith({ top: 0 }));
 
           window.history.back();
-          await screen.findByLabelText("相手デッキを検索");
+          await screen.findByLabelText("相手のデッキを検索");
           await waitFor(() => expect(scrollTo()).toHaveBeenLastCalledWith({ top: 700 }));
         } finally {
           Object.defineProperty(window, "scrollY", { configurable: true, value: 0 });
@@ -385,7 +385,7 @@ describe("OpponentDecks(相手デッキの一括編集)", () => {
         scrollTo().mockClear();
         renderPage();
 
-        await screen.findByLabelText("変更後の相手デッキ", undefined, { timeout: 3000 });
+        await screen.findByLabelText("変更後の相手のデッキ", undefined, { timeout: 3000 });
         expect(scrollTo()).not.toHaveBeenCalled();
       });
     });
@@ -396,7 +396,7 @@ describe("OpponentDecks(相手デッキの一括編集)", () => {
       await waitForList();
 
       await waitFor(() => expect(window.location.search).toBe(""));
-      expect(screen.queryByLabelText("変更後の相手デッキ")).toBeNull();
+      expect(screen.queryByLabelText("変更後の相手のデッキ")).toBeNull();
     });
   });
 });

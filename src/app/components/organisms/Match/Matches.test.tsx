@@ -7,7 +7,7 @@ import { RecordGetByIdResponseType } from "@app/types/record";
 import { MatchGetResponseType } from "@app/types/match";
 
 /*
- * 対戦の編集・詳細モーダルは、マウントすると相手デッキ候補などの取得が走る。
+ * 対戦の編集・詳細モーダルは、マウントすると相手のデッキ候補などの取得が走る。
  * ここで見たいのはパネルの状態(骨格 / 対戦一覧 / 0件 / 取得失敗)の描き分けなので、
  * 中身は出さない形に置き換える。
  */
@@ -103,6 +103,73 @@ describe("Matches", () => {
 
     expect(screen.getByText("リザードンex")).toBeTruthy();
     expect(screen.queryByText("対戦結果がありません")).toBeNull();
+  });
+
+  it("集計から外した対戦にだけ「集計対象外」を出す(不戦勝の行も)", () => {
+    renderMatches({
+      matches: [
+        { ...match, id: "m1", opponents_deck_info: "数える相手" },
+        { ...match, id: "m2", opponents_deck_info: "外した相手", ignore_stats_flg: true },
+        { ...match, id: "m3", default_victory_flg: true, ignore_stats_flg: true },
+      ],
+    });
+
+    const chips = screen.getAllByText("集計対象外");
+    expect(chips).toHaveLength(2);
+    // シェア画像には写さない(captureThemedPng が .capture-hide を取り除く)。
+    // 記録ごと外したときのバナーをシェア画像に含めないのと同じ扱い
+    for (const chip of chips) {
+      expect(chip.closest(".capture-hide")).not.toBeNull();
+    }
+  });
+
+  it("集計から外した対戦は、行とバッジを勝敗の色にしない(シェア画像では勝敗の色に戻す)", () => {
+    renderMatches({
+      matches: [
+        { ...match, id: "m1", opponents_deck_info: "数える相手" },
+        { ...match, id: "m2", opponents_deck_info: "外した相手", ignore_stats_flg: true },
+      ],
+    });
+
+    // 勝敗のバッジ(どちらも勝ち)。1件目は緑、2件目は warning の色(引き分けの無彩色とも分ける)
+    const [counted, ignored] = screen.getAllByText("W");
+    expect(counted.className).toContain("text-success");
+    expect(counted.dataset.captureClass).toBeUndefined();
+    expect(ignored.className).not.toContain("success");
+    expect(ignored.className).toContain("text-warning-700");
+    expect(ignored.className).not.toContain("default");
+    // 書き出し用には勝ちの色を持たせておく
+    expect(ignored.dataset.captureClass).toContain("text-success");
+
+    // 行の背景も同じ。外した行は緑のグラデーションを持たず、書き出し用にだけ持つ
+    const ignoredRow = ignored.closest("[data-capture-class*='from-']") as HTMLElement | null;
+    expect(ignoredRow).not.toBeNull();
+    expect(ignoredRow!.className).not.toContain("from-success");
+    expect(ignoredRow!.className).toContain("from-warning");
+    expect(ignoredRow!.dataset.captureClass).toContain("from-success");
+  });
+
+  it("集計から外したチーム戦は、チームと個人のどちらのバッジも勝敗の色にしない", () => {
+    renderMatches({
+      matches: [
+        {
+          ...match,
+          id: "m1",
+          group_match_flg: true,
+          group_match_victory_flg: true,
+          victory_flg: false,
+          ignore_stats_flg: true,
+        },
+      ],
+    });
+
+    const team = screen.getByText("W");
+    const individual = screen.getByText("L");
+    for (const badge of [team, individual]) {
+      expect(badge.className).not.toMatch(/success|danger/);
+    }
+    expect(team.dataset.captureClass).toContain("text-success");
+    expect(individual.dataset.captureClass).toContain("text-danger");
   });
 });
 
@@ -218,7 +285,7 @@ describe("Matches の並び替え", () => {
    * 並び替えの PUT は押した時点の予選/決勝のしるしを持っている。送信中に編集でしるしを
    * 付け替えると、あとから届いた並び替えがサーバ側のしるしを古い値へ戻してしまう
    */
-  // 対戦のボタン(相手デッキ名の入った行)
+  // 対戦のボタン(相手のデッキ名の入った行)
   const matchButton = (deck: string) => screen.getByText(deck).closest("button")!;
 
   it("並び替えの送信中は、対戦の編集を開かない。終わったら開ける", async () => {

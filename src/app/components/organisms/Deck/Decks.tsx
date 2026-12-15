@@ -133,6 +133,7 @@ export default function Decks({
   // SWR で持ち、タブ切替や戻り遷移で Decks が作り直されても取り直しを待たずに出す
   const {
     stats: deckUsageStats,
+    isLoading: usageLoading,
     failed: usageFailed,
     isRetrying: usageRetrying,
     retry: retryUsage,
@@ -645,8 +646,8 @@ export default function Decks({
         </div>
       )}
 
-      {/* デッキの戦績(対戦数・勝率)だけが取れなかったとき。カード側は戦績を出さないので、
-          黙っていると「まだ使っていないデッキ」と同じ見た目になる。一覧に1つだけ理由を出し、
+      {/* デッキの戦績(対戦数・勝率)だけが取れなかったとき。カード側は「取得できませんでした」と
+          だけ出す(usageStatus)。取り直しのボタンをカードごとに並べず、一覧に1つだけ理由を出し、
           ここから取り直す(デッキの並び自体は出ているので、一覧ごと隠さない)。
           デッキが1つも無いときは出さない。載せる先が無く、空状態の邪魔になるだけなので */}
       {settled && usageFailed && items.length > 0 && (
@@ -681,6 +682,8 @@ export default function Decks({
                 deckcodeData={deck.data.latest_deck_code}
                 refreshCount={refreshCount}
                 deckUsageStat={deckUsageStats.get(deck.data.id) ?? null}
+                // 戦績がまだ届いていない・取れなかったあいだは、カードに「対戦なし」と言わせない
+                usageStatus={usageFailed ? "failed" : usageLoading ? "loading" : "ready"}
                 kizunaLevel={kizunaDecks.get(deck.data.id)?.level ?? null}
                 onRemove={handleRemove}
                 enableShowDeckModal={true}

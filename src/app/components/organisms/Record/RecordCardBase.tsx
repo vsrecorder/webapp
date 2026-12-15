@@ -159,7 +159,12 @@ export default function RecordCardBase({
           </div>
         )}
 
-        <CardBody className="relative p-0">
+        {/* touch-pan-y: カードの上では縦の動きだけをスクロールに使う。HeroUI の CardBody は
+            overflow-y-auto(スクロールの箱)で、touch-action は箱ごとに初期値へ戻る。付けないと、
+            モーダルの本文に付けた touch-pan-y がカードの上では効かず、iOS で一覧が左右に跳ねる
+            (DisplayRecordsModal の本文のコメント)。カードの中の横スクロール(タグの列)は
+            自分の箱で初期値に戻るので、これまでどおり横に送れる */}
+        <CardBody className="relative p-0 touch-pan-y">
           <div className="flex">
             {/* イベント種別/ブランドごとの左アクセントバー */}
             <div className={`w-1 shrink-0 ${accentColorClass}`} />
@@ -181,9 +186,16 @@ export default function RecordCardBase({
                 {/* タグ。タグが多いときはここが縮んで横スクロールになり、
                     後ろの「集計対象外」は押し出されずに残る。
                     行を増やすとタグ数でカードの高さが変わって一覧がガタつくため、
-                    この行の高さ(h-5)は保ったままにする。 */}
+                    この行の高さ(h-5)は保ったままにする。
+                    overflow-y-hidden は、横スクロールの列を縦のスクロールの箱にしないため。
+                    overflow-x-auto だけだと overflow-y も auto に計算され、iOS では横にあふれた
+                    この列が縦のフリックを受け取ってタグが上下に跳ねる(モーダルの中では react-aria が
+                    overscroll-behavior: contain を付けるので外へ渡らない。DeckCardDetailRow と同じ対策)。
+                    overscroll-x-contain は、横の端まで送ったときにモーダルの外枠へ伝えないため。
+                    overscroll-y-auto は、列の上から始めた縦の動きを外の一覧へ渡すため(WebKit は contain の
+                    向きを親へ渡さないので、react-aria の contain を縦だけ auto に戻す) */}
                 {tags && tags.length > 0 && (
-                  <div className="min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  <div className="min-w-0 overflow-x-auto overflow-y-hidden overscroll-x-contain overscroll-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                     <TagChips tags={tags} nowrap />
                   </div>
                 )}
@@ -218,7 +230,7 @@ export default function RecordCardBase({
                           ⚠ この記録は分析・集計の対象外です
                         </span>
                         <span className="text-xs text-default-500">
-                          勝率・使用デッキ分析・相手デッキ分析・週次レポートから除外されています
+                          勝率・使用デッキ分析・相手のデッキ分析・週次レポートから除外されています
                         </span>
                       </div>
                     </PopoverContent>

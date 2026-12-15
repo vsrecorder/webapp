@@ -10,6 +10,7 @@ import {
   MIN_MATCHES_FOR_VERSION_WIN_RATE,
   hasEnoughMatchesForWinRate,
 } from "@app/utils/deckVersionStats";
+import { H_SCROLL_ROW } from "@app/utils/hScrollRow";
 
 // 割合(0〜1)を小数点第1位までのパーセント表記にする(".0" は落とす)
 function formatPercent(rate: number): string {
@@ -111,7 +112,7 @@ export function DeckVersionWinRateOverview({
         <div
           ref={scrollerRef}
           onScroll={updateEdges}
-          className="relative overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] scrollbar-none"
+          className={`relative ${H_SCROLL_ROW} [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] scrollbar-none`}
         >
           <ol className="flex gap-1.5 min-w-max">
             {deckcodes.map((dc, index) => {

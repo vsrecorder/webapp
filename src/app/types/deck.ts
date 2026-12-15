@@ -21,6 +21,16 @@ export type DeckData = {
   tags: TagType[];
 };
 
+// 記録一覧の絞り込みで使用デッキに選べるデッキ(GET /api/decks/selectable の1件)。本人のデッキすべて
+// (利用中・アーカイブ済み。記録の無いデッキも含む)と、記録に残っている削除済みのデッキ。
+// archived は利用中でないこと(アーカイブ済み・削除済み)。pokemon_sprites はデッキのいまのスプライト
+export type SelectableDeckType = {
+  id: string;
+  name: string;
+  archived: boolean;
+  pokemon_sprites: DeckPokemonSpriteType[];
+};
+
 export type DeckType = {
   cursor: string;
   data: DeckData;
@@ -50,6 +60,28 @@ export type DecksInitialDataType = {
   kizuna: KizunaType | null;
   // 全期間の戦績
   usage: DeckUsageStatType | null;
+};
+
+// デッキ詳細(/decks/[id])の初期表示のためにサーバで取っておくデータ。
+// 取れなかったものは null(クライアントが取り直す)
+export type DeckDetailInitialDataType = {
+  // このサーバ描画を識別する値(DecksInitialDataType の renderId と同じ使い方)
+  renderId: string;
+  // 開いた人に見せられないデッキか(他人のデッキ・削除済み・存在しない ID)。true ならページは
+  // notFound() で「このデッキは表示できません」を出す
+  deckUnavailable: boolean;
+  deck: DeckGetByIdResponseType | null;
+  // 全デッキのきずなLv.(このデッキ分だけ抜き出して使う)
+  kizuna: KizunaType | null;
+  // 全期間の戦績(同上)
+  usage: DeckUsageStatType | null;
+  /*
+   * 先週の環境での同デッキの平均勝率(0〜1。圏外・スプライト未設定なら winRate が null)。
+   * week と spriteKey は、この値がどの週・どのスプライトの組に対するものか。
+   * クライアントは、今の週・今のスプライトと一致するあいだだけこの値を使う
+   * (スプライトを編集したら取り直す)。価値メーターが無効・取得失敗なら null
+   */
+  env: { week: string; spriteKey: string; winRate: number | null } | null;
 };
 
 export type DeckCreateRequestType = {

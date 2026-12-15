@@ -165,4 +165,140 @@ describe("DeckCard", () => {
     expect(dialog.textContent).toContain(NEW_CODE);
     expect(dialog.textContent).not.toContain(OLD_CODE);
   });
+  /*
+   * 対戦記録が無いデッキは戦績が null で渡る。取得中・取得失敗も null なので、
+   * 区別しないと記録のあるデッキに「対戦なし」「まだ対戦記録がありません」と出てしまう。
+   */
+  describe("戦績の取得状態", () => {
+    const statusCard = (
+      usageStatus: "ready" | "loading" | "failed" | undefined,
+      view: "list" | "gallery",
+    ) => (
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <DeckCard
+          deckData={deckWith(oldVersion)}
+          deckcodeData={oldVersion}
+          deckUsageStat={null}
+          usageStatus={usageStatus}
+          onRemove={() => {}}
+          enableShowDeckModal={false}
+          view={view}
+        />
+      </SWRConfig>
+    );
+
+    const expand = () =>
+      fireEvent.click(screen.getByRole("button", { name: "デッキコード・戦績を開く" }));
+
+    it("取得できていて戦績が無ければ「対戦なし」「まだ対戦記録がありません」を出す", () => {
+      render(statusCard(undefined, "list"));
+
+      expect(screen.getByText("対戦なし")).toBeTruthy();
+      expect(screen.queryByText("戦績を読み込み中")).toBeNull();
+
+      expand();
+      expect(screen.getByText("まだ対戦記録がありません")).toBeTruthy();
+    });
+
+    it("取得中は「対戦なし」「まだ対戦記録がありません」と言わない(リスト)", () => {
+      render(statusCard("loading", "list"));
+
+      expect(screen.queryByText("対戦なし")).toBeNull();
+      expect(screen.getAllByText("戦績を読み込み中").length).toBeGreaterThan(0);
+
+      expand();
+      expect(screen.queryByText("まだ対戦記録がありません")).toBeNull();
+    });
+
+    it("取得に失敗したら、記録が無いとは言わず取得できなかったと伝える(リスト)", () => {
+      render(statusCard("failed", "list"));
+
+      expect(screen.queryByText("対戦なし")).toBeNull();
+      expect(screen.getByText("戦績を取得できず")).toBeTruthy();
+
+      expand();
+      expect(screen.queryByText("まだ対戦記録がありません")).toBeNull();
+      expect(screen.getByText("戦績を取得できませんでした")).toBeTruthy();
+    });
+
+    it("ギャラリー表示でも、取得中・失敗のあいだは「まだ対戦記録がありません」と言わない", () => {
+      const { rerender } = render(statusCard("loading", "gallery"));
+      expand();
+      expect(screen.queryByText("まだ対戦記録がありません")).toBeNull();
+      expect(screen.getByText("戦績を読み込み中")).toBeTruthy();
+
+      rerender(statusCard("failed", "gallery"));
+      expect(screen.queryByText("まだ対戦記録がありません")).toBeNull();
+      expect(screen.getByText("戦績を取得できませんでした")).toBeTruthy();
+
+      rerender(statusCard("ready", "gallery"));
+      expect(screen.getByText("まだ対戦記録がありません")).toBeTruthy();
+    });
+  });
+
+  /*
+   * 対戦単位で集計から外した対戦(match.ignore_stats_flg)は戦績の数に入らない。外した対戦しか無い
+   * デッキは対戦数が 0 で届くので、件数を見ないと「まだ対戦記録がありません」と事実に反する案内が出る。
+   */
+  describe("集計から外した対戦", () => {
+    const usage = (count: number, ignoredMatchCount: number) =>
+      ({
+        deck_id: "deck-1",
+        name: "デッキ",
+        count,
+        usage_rate: 0,
+        wins: count,
+        losses: 0,
+        win_rate: count > 0 ? 1 : 0,
+        game_count: 0,
+        go_first_count: 0,
+        go_second_count: 0,
+        go_first_rate: 0,
+        go_first_wins: 0,
+        go_first_win_rate: 0,
+        go_second_wins: 0,
+        go_second_win_rate: 0,
+        ignored_match_count: ignoredMatchCount,
+        pokemon_sprites: [],
+      }) as unknown as NonNullable<React.ComponentProps<typeof DeckCard>["deckUsageStat"]>;
+
+    const card = (count: number, ignoredMatchCount: number, view: "list" | "gallery") => (
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <DeckCard
+          deckData={deckWith(oldVersion)}
+          deckcodeData={oldVersion}
+          deckUsageStat={usage(count, ignoredMatchCount)}
+          usageStatus="ready"
+          onRemove={() => {}}
+          enableShowDeckModal={false}
+          view={view}
+        />
+      </SWRConfig>
+    );
+
+    const expand = () =>
+      fireEvent.click(screen.getByRole("button", { name: "デッキコード・戦績を開く" }));
+
+    it.each(["list", "gallery"] as const)(
+      "外した対戦しか無いデッキは、記録が無いとは言わず件数を伝える(%s)",
+      (view) => {
+        render(card(0, 2, view));
+        expand();
+
+        expect(screen.queryByText("まだ対戦記録がありません")).toBeNull();
+        expect(screen.getByText("集計対象外の対戦のみ2件です")).toBeTruthy();
+      },
+    );
+
+    it.each(["list", "gallery"] as const)(
+      "戦績があるデッキでは、外した件数を添える(%s)",
+      (view) => {
+        render(card(3, 1, view));
+        expand();
+
+        expect(screen.getByText("集計対象外の対戦1件を除いて集計しています")).toBeTruthy();
+        expect(screen.queryByText("集計対象外の対戦のみ1件です")).toBeNull();
+      },
+    );
+  });
 });

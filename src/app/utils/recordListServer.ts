@@ -23,6 +23,12 @@ import {
   toRecordPage,
 } from "@app/utils/recordListPage";
 import { RecordsTab, recordsTabToEventType } from "@app/utils/recordListPrefs";
+import {
+  EMPTY_RECORD_LIST_FILTER,
+  RecordListFilter,
+  parseRecordListFilter,
+  toUpstreamRecordFilterQuery,
+} from "@app/utils/recordListFilter";
 import { fetchUpstream, upstreamUrl } from "@app/utils/upstream";
 import { signUpstreamToken } from "@app/utils/upstreamToken";
 
@@ -122,7 +128,25 @@ export type RecordPageQuery = {
   // デッキで絞る(デッキの記録一覧モーダル)。空文字なら絞らない
   deckId: string;
   cursor: string;
+  // 記録一覧の絞り込み(utils/recordListFilter)。filter.deck は deckId より優先する
+  filter?: RecordListFilter;
 };
+
+// 上流(GET /api/v1beta/records)へ渡すクエリ。絞り込みの空の項目も空文字のまま渡す(上流は空を「絞らない」とする)
+function recordsUpstreamQuery({
+  eventType,
+  deckId,
+  cursor,
+  filter = EMPTY_RECORD_LIST_FILTER,
+}: RecordPageQuery): URLSearchParams {
+  return new URLSearchParams({
+    limit: String(RECORD_PAGE_LIMIT + 1),
+    event_type: eventType,
+    deck_id: filter.deck || deckId,
+    cursor,
+    ...toUpstreamRecordFilterQuery(filter),
+  });
+}
 
 /*
  * 1ページ(limit+1 件で取って limit 件 + has_next に整える)と、その記録の周辺情報を取る。
@@ -130,12 +154,12 @@ export type RecordPageQuery = {
  */
 export async function fetchRecordsPageWithDetails(
   userId: string,
-  { eventType, deckId, cursor }: RecordPageQuery,
+  query: RecordPageQuery,
 ): Promise<RecordGetResponseType> {
   const headers = authHeaders(signUpstreamToken(userId));
 
   const fetched = await fetchUpstream<RecordGetResponseType>(
-    upstreamUrl`/api/v1beta/records?limit=${RECORD_PAGE_LIMIT + 1}&event_type=${eventType}&deck_id=${deckId}&cursor=${cursor}`,
+    upstreamUrl`/api/v1beta/records?${recordsUpstreamQuery(query)}`,
     { method: "GET", headers },
   );
 
@@ -226,15 +250,18 @@ export async function fetchRecordsPageWithDetails(
 /*
  * 記録一覧(/records)の初期表示用。選択中タブの1ページ目を周辺情報ごと取る。
  * 取れなければ null にしてページは出す(クライアントが取り直す)。
- * 同じリクエスト内で同じ引数で二度呼ばれても1回で済ませる
+ * 同じリクエスト内で同じ引数で二度呼ばれても1回で済ませる。
+ * そのため絞り込みはオブジェクトではなく文字列(recordListFilterKey)で受ける(cache は引数の同一性で引く)
  */
 export const getRecordsInitialData = cache(
-  async (userId: string, tab: RecordsTab): Promise<RecordGetResponseType | null> => {
+  async (userId: string, tab: RecordsTab, filterKey = ""): Promise<RecordGetResponseType | null> => {
     try {
+      const params = new URLSearchParams(filterKey);
       const page = await fetchRecordsPageWithDetails(userId, {
         eventType: recordsTabToEventType(tab),
         deckId: "",
         cursor: "",
+        filter: parseRecordListFilter((key) => params.get(key)),
       });
       return Array.isArray(page?.records) ? page : null;
     } catch (error) {

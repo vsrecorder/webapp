@@ -1,15 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Card, CardBody, useDisclosure } from "@heroui/react";
 import { LuHouse } from "react-icons/lu";
 
+import PanelHeading from "@app/components/atoms/PanelHeading";
 import FetchErrorBox from "@app/components/molecules/FetchErrorBox";
 import MyGymEditModal from "@app/components/organisms/MyGym/MyGymEditModal";
 import MyGymShopRow from "@app/components/organisms/MyGym/MyGymShopRow";
 
 import { UserGymGetResponseType } from "@app/types/user_gym";
 import { useSeededResource } from "@app/hooks/useSeededResource";
+import { noteServerSnapshot } from "@app/utils/serverSnapshot";
 
 async function fetchMyGyms(): Promise<UserGymGetResponseType> {
   const res = await fetch("/api/users/my_gyms", { cache: "no-store" });
@@ -44,7 +46,14 @@ function MyGymCardSkeleton() {
   );
 }
 
-export default function MyGymCard() {
+type Props = {
+  // サーバ(ページ)が取って渡した一覧。取れなかったときは undefined(カードが自分で取る)
+  initial?: UserGymGetResponseType;
+  // それを取った時刻(ミリ秒)。取りたてでなければ、マウント直後に裏で取り直す
+  initialFetchedAt?: number | null;
+};
+
+export default function MyGymCard({ initial, initialFetchedAt = null }: Props) {
   /*
    * Myジムの一覧と上限。登録・解除の後は load(retry)で取り直す。
    *
@@ -57,7 +66,24 @@ export default function MyGymCard() {
    * 登録済みの一覧も空に見えるので、空状態として見せること自体が誤りになる。
    * 取得できるまでは編集へ入れない。
    */
-  const { data, loading, error, retry: load } = useSeededResource("my_gyms", fetchMyGyms);
+  //
+  // サーバが渡した一覧があれば、最初の描画から中身を出す(骨格を挟むと、ページを読み直すたびに
+  // カードが一瞬骨格に戻ってちらつく。utils/userPageServer)。
+  const { data, loading, error, retry: load } = useSeededResource(
+    "my_gyms",
+    fetchMyGyms,
+    initial,
+  );
+
+  // 渡された一覧が取りたてでなければ(「戻る」でルータキャッシュの描画結果が使い回されたとき)、
+  // マウント直後に1回だけ裏で取り直す。取り直している間も、出している一覧のままにする
+  const revalidated = useRef(false);
+  useEffect(() => {
+    const fresh = noteServerSnapshot("my_gyms", initialFetchedAt);
+    if (revalidated.current) return;
+    revalidated.current = true;
+    if (initial !== undefined && !fresh) load();
+  }, [initial, initialFetchedAt, load]);
   const userGyms = data?.user_gyms ?? [];
   const limit = data?.limit ?? 0;
   // 一度でも取得できたか
@@ -91,12 +117,7 @@ export default function MyGymCard() {
     <>
       <Card className="shadow-md">
         <CardBody className="flex flex-col gap-3 p-4">
-          <div className="flex items-center gap-2">
-            <LuHouse className="h-4 w-4 shrink-0 text-default-400" />
-            <span className="text-[0.5625rem] font-bold uppercase tracking-widest text-default-400">
-              Myジム
-            </span>
-          </div>
+          <PanelHeading icon={LuHouse}>Myジム</PanelHeading>
 
           {userGyms.length === 0 ? (
             <span className="text-xs text-default-500">まだ登録されていません</span>

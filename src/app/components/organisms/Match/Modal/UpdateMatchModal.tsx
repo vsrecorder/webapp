@@ -34,6 +34,7 @@ import PokemonSpriteSelectButton from "@app/components/molecules/PokemonSpriteSe
 import PrizeCardsStepper from "@app/components/molecules/PrizeCardsStepper";
 import PokemonSpriteModal from "@app/components/organisms/Match/Modal/PokemonSpriteModal";
 import TagSelectorAccordion from "@app/components/organisms/Tag/TagSelectorAccordion";
+import MatchIgnoreStatsOption from "@app/components/organisms/Match/MatchIgnoreStatsOption";
 import DeleteMatchModal from "@app/components/organisms/Match/Modal/DeleteMatchModal";
 import BO3GamesInput from "@app/components/organisms/Match/BO3GamesInput";
 
@@ -42,6 +43,7 @@ import { MatchUpdateRequestType, MatchUpdateResponseType } from "@app/types/matc
 import { GameRequestType } from "@app/types/game";
 import { PokemonSpriteType, MatchPokemonSpriteType } from "@app/types/pokemon_sprite";
 
+import { useFittedTabList } from "@app/hooks/useFittedTabList";
 import { useModalDragToClose } from "@app/hooks/useModalDragToClose";
 import { useSyncOnChange } from "@app/hooks/useSyncOnChange";
 import {
@@ -136,6 +138,8 @@ export default function UpdateMatchModal({
   // 選択中のタブ（"bo1" / "bo3" / "team"）。
   // "bo3" はBO3(2本先取)、"team" はチーム戦として登録する（BO3とチーム戦は排他）
   const [selectedTab, setSelectedTab] = useState("bo1");
+  // タブの列は、収まっている間だけスクロールの箱でなくす(はみ出す幅の端末では横に送れるようにする)
+  const { tabListRef, tabListFitClass } = useFittedTabList();
 
   // BO3の各ゲームの入力値（最大3ゲーム）
   const [bo3Games, setBo3Games] = useState<GameInput[]>(newGameInputs());
@@ -171,6 +175,8 @@ export default function UpdateMatchModal({
 
   const [memo, setMemo] = useState("");
   const [tagIds, setTagIds] = useState<string[]>([]);
+  // この対戦を戦績集計から外すか
+  const [ignoreStatsFlg, setIgnoreStatsFlg] = useState(false);
   // タグ管理中は「更新」やモーダルのクローズを無効化する
   const [isTagManaging, setIsTagManaging] = useState<boolean>(false);
 
@@ -185,7 +191,7 @@ export default function UpdateMatchModal({
   const [pokemonSprite1, setPokemonSprite1] = useState<PokemonSpriteType | null>(null);
   const [pokemonSprite2, setPokemonSprite2] = useState<PokemonSpriteType | null>(null);
 
-  // モーダルが開いているときだけ相手デッキ候補を取得する。
+  // モーダルが開いているときだけ相手のデッキ候補を取得する。
   // 自身の履歴を先頭に、不足分を他ユーザの候補で埋めたものを上流が返す
   // （併合・重複排除・期間の絞り込み・出現回数の集計はすべて上流で済んでいる）
   const { data: candidates } = useSWR<OpponentDeckCandidatesGetResponseType>(
@@ -210,6 +216,7 @@ export default function UpdateMatchModal({
     if (isDefaultVictory !== (match.default_victory_flg ?? false)) return true;
     if (isDefaultDefeat !== (match.default_defeat_flg ?? false)) return true;
     if (memo !== (match.memo ?? "")) return true;
+    if (ignoreStatsFlg !== (match.ignore_stats_flg ?? false)) return true;
 
     // タグ付与の変更。表示は付与順(position)なので、集合だけでなく並び順の入れ替えも
     // 変更として扱う(同じ集合でも順序が変われば更新できるようにする)。
@@ -276,6 +283,7 @@ export default function UpdateMatchModal({
     isDefaultVictory,
     isDefaultDefeat,
     memo,
+    ignoreStatsFlg,
     opponentsDeckInfo,
     isGoFirst,
     isVictory,
@@ -343,6 +351,7 @@ export default function UpdateMatchModal({
 
     setMemo(match.memo ?? "");
     setTagIds((match.tags ?? []).map((tag) => tag.id));
+    setIgnoreStatsFlg(match.ignore_stats_flg ?? false);
 
     // position でスロットを固定して初期値を復元する(空スロットは化けない)
     const initialSprite1 = getSpriteBySlot(match.pokemon_sprites, 1);
@@ -529,6 +538,7 @@ export default function UpdateMatchModal({
       games: games,
       pokemon_sprites: pokemon_sprites,
       tag_ids: tagIds,
+      ignore_stats_flg: ignoreStatsFlg,
     };
 
     const toastId = addToast({
@@ -625,6 +635,17 @@ export default function UpdateMatchModal({
               isInvalid={!isValidedFlg}
               errorMessage="予選と本戦は同時に選択できません"
               orientation="horizontal"
+              // 選択状態はグループの value で持たせる。グループの中では各 Checkbox の isSelected は
+              // 無視され、グループの内部状態だけで表示が決まる。そのままだと、予選や本戦の付いた
+              // 対戦を開いても未選択に見え、外すのに2回押す必要があった
+              value={[
+                ...(qualifyingRoundFlg ? ["qualifying_round"] : []),
+                ...(finalTournamentFlg ? ["final_tournament"] : []),
+              ]}
+              onValueChange={(values) => {
+                setQualifyingRoundFlg(values.includes("qualifying_round"));
+                setFinalTournamentFlg(values.includes("final_tournament"));
+              }}
               classNames={{
                 base: "w-full",
                 // 2枚のカードを等幅で並べ、タップ領域を広く取る
@@ -635,10 +656,6 @@ export default function UpdateMatchModal({
                 name="update-match-round-type"
                 value="qualifying_round"
                 color="warning"
-                isSelected={qualifyingRoundFlg}
-                onChange={(e) => {
-                  setQualifyingRoundFlg(e.target.checked);
-                }}
                 classNames={{
                   // チェックマークは表示せず、カード全体の枠線・背景で選択状態を示す
                   wrapper: "hidden",
@@ -652,10 +669,6 @@ export default function UpdateMatchModal({
                 name="update-match-round-type"
                 value="final_tournament"
                 color="warning"
-                isSelected={finalTournamentFlg}
-                onChange={(e) => {
-                  setFinalTournamentFlg(e.target.checked);
-                }}
                 classNames={{
                   wrapper: "hidden",
                   base: "inline-flex max-w-full w-full m-0 items-center justify-center cursor-pointer rounded-xl gap-0 p-3 border-2 border-default-200 bg-default-50 data-[selected=true]:border-warning data-[selected=true]:bg-warning/10",
@@ -946,6 +959,7 @@ export default function UpdateMatchModal({
           setOpponentsPrizeCards(0);
 
           setMemo("");
+          setIgnoreStatsFlg(false);
 
           setIsDisabled(false);
 
@@ -1009,9 +1023,10 @@ export default function UpdateMatchModal({
                   fullWidth
                   size="sm"
                   className="left-0 right-0 pl-1 pr-1 font-bold"
-                  // fullWidth のため溢れない overflow-x-scroll を打ち消す。
+                  // 収まっている間は overflow-x-scroll を打ち消す(useFittedTabList)。
                   // 残すとタブバー上のスワイプが iOS でモーダルのスクロールに繋がらない
-                  classNames={{ tabList: "overflow-x-visible" }}
+                  ref={tabListRef}
+                  classNames={{ tabList: tabListFitClass }}
                   selectedKey={selectedTab}
                   onSelectionChange={(key) => setSelectedTab(key as string)}
                 >
@@ -1047,13 +1062,18 @@ export default function UpdateMatchModal({
                 {/* タグ付与は全タブ共通。たたんだアコーディオンで本文の一番下に置く。
                     下端がフッターに詰まらないよう余白を確保する。 */}
                 {!isSubmitting && (
-                  <div className="px-2 pt-1 pb-5">
+                  <div className="flex flex-col gap-3 px-2 pt-1 pb-5">
                     <TagSelectorAccordion
                       selectedTagIds={tagIds}
                       onChange={setTagIds}
                       // 付与済みチップをタグ一覧の到着より先に描くため、対戦結果が持っているタグを渡す
                       knownTags={match?.tags ?? undefined}
                       onManageModeChange={setIsTagManaging}
+                    />
+                    <MatchIgnoreStatsOption
+                      name="update-match-ignore-stats"
+                      isSelected={ignoreStatsFlg}
+                      onValueChange={setIgnoreStatsFlg}
                     />
                   </div>
                 )}

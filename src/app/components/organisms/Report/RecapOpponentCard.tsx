@@ -12,7 +12,7 @@ import {
 
 type Props = {
   period: RecapPeriod;
-  // その期間に多く当たった相手デッキ（対面数の多い順・最大3件）。先頭が主役
+  // その期間に多く当たった相手のデッキ（対面数の多い順・最大3件）。先頭が主役
   opponents: OpponentDeckUsageItemType[];
   // その期間の総試合数（「N戦中M回」の分母）
   totalMatches: number;
@@ -22,7 +22,7 @@ type Props = {
   envTotalVotes: number | null;
 };
 
-// 相手デッキ名も自由入力なので、長さに応じて字を詰める。
+// 相手のデッキ名も自由入力なので、長さに応じて字を詰める。
 function opponentNameFontSize(name: string): number {
   const length = [...name].length;
   if (length <= 8) return 68;
@@ -36,7 +36,7 @@ function barWidth(rate: number): string {
 }
 
 /*
- * 3枚目。最も多く当たった相手デッキを、同じ期間の環境全体の使用率と並べる。
+ * 3枚目。最も多く当たった相手のデッキを、同じ期間の環境全体の使用率と並べる。
  *
  * 「自分がどれだけ当たったか」と「環境にどれだけ居るか」の差は、公式結果だけを持つ
  * サイトにも、記録だけのアプリにも出せない。このカードの主役はその比較。

@@ -4,12 +4,13 @@ import { NONCE_HEADER, generateNonce, pageCsp } from "@app/utils/csp";
 import { hasSessionCookie } from "@app/utils/sessionCookie";
 import { signInQuery } from "@app/utils/signInReturn";
 
-// このファイルは3つの役目を持つ。
+// このファイルは4つの役目を持つ。
 //
 //   1. ログイン必須ページへの未認証アクセスを、描画に入る前に 307 で / へ返す
 //      (/?next=<元のパスとクエリ> で返し、ログイン後に元のページへ戻す。utils/signInReturn)
 //   2. UTM付きリンクからの着地で、流入元を first-party Cookie に保存する(施策0-4)
 //   3. ページの応答に、要求ごとの nonce を載せた Content-Security-Policy を付ける
+//   4. 他サイトのページから送られてきた、API への書き込みを断る
 //
 // Next.js 16 では middleware.ts が proxy.ts に改名された。1プロジェクトに1ファイルしか
 // 置けないため、すべてをここに集約している(utm-attribution-plan.md §3.3 は middleware.ts を
@@ -186,7 +187,64 @@ function saveAttribution(request: NextRequest, response: NextResponse): NextResp
   return response;
 }
 
+// ---------------------------------------------------------------------------
+// 4. 他サイトからの書き込みを断る
+// ---------------------------------------------------------------------------
+//
+// API ルート(/api/*)の書き込みは、ログインの Cookie だけで本人と認めている。Cookie は
+// SameSite=Lax なので、別サイト(cross-site)のページからの POST などには付かない。ただし
+// 同じサイトの別ホスト(same-site。lab.vsrecorder.mobi など *.vsrecorder.mobi)のページからの
+// 要求には付く。そのどれかにスクリプトを差し込まれると、ログイン中の利用者のブラウザに
+// 記録の作成・削除やアクセスキーの発行をさせられる。
+//
+// ブラウザは、要求がどこのページから出たかを Sec-Fetch-Site で知らせる(ページのスクリプトからは
+// 書き換えられない)。バトレコの画面は自分のオリジンの API しか呼ばないので、書き込みで
+// この値が cross-site・same-site になることは無い。その2つのときだけ断る。
+//
+//   - same-origin(画面・サービスワーカーからの呼び出し)と none(利用者の操作)は通す
+//   - ヘッダが無い要求(curl など、ブラウザ以外。Sec-Fetch-Site を送らない古いブラウザ)は通す。
+//     ブラウザ以外は Cookie を勝手に持たないので、この手口の対象にならない。古いブラウザへの
+//     備えは readJsonBody の Content-Type の検査
+//   - 読み取り(GET・HEAD・OPTIONS)は通す。別オリジンのページは応答を読めない
+//   - /api/auth/* は通す。Auth.js が自前の CSRF トークンで守っていて、外部の認証先から
+//     戻ってくる要求を断らないため
+//
+// 断るときは 400 を返す。403 にしないのは、proxy の fail2ban が 403 を数えていて、よそのページが
+// 利用者のブラウザに 403 を繰り返し出させると、その利用者の IP が締め出されるため。
+//
+// 新しい API ルートを足しても、ここを通るので検査の書き忘れが起きない。
+const READ_ONLY_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+const FOREIGN_SITES = new Set(["cross-site", "same-site"]);
+
+function isApiPath(pathname: string): boolean {
+  return pathname === "/api" || pathname.startsWith("/api/");
+}
+
+function isForeignWrite(request: NextRequest): boolean {
+  if (READ_ONLY_METHODS.has(request.method.toUpperCase())) {
+    return false;
+  }
+
+  if (request.nextUrl.pathname.startsWith("/api/auth/")) {
+    return false;
+  }
+
+  const site = request.headers.get("sec-fetch-site")?.trim().toLowerCase();
+
+  return site !== undefined && FOREIGN_SITES.has(site);
+}
+
 export function proxy(request: NextRequest) {
+  // API ルートは、下の matcher で「Sec-Fetch-Site が cross-site・same-site の要求」だけがここへ来る。
+  // ページ用の処理(ログインのガード・流入元の保存・CSP)は掛けない。
+  if (isApiPath(request.nextUrl.pathname)) {
+    if (isForeignWrite(request)) {
+      return NextResponse.json({ error: "cross-site request is not allowed" }, { status: 400 });
+    }
+
+    return NextResponse.next();
+  }
+
   if (isProtectedPath(request.nextUrl.pathname) && !hasSessionCookie(request.cookies.getAll())) {
     // ページ側の redirectToSignIn と同じ行き先。ホストはリクエストのものをそのまま使う。
     // 元のクエリは next の中に入れて持ち越す。セッション Cookie は14日で消えるので、
@@ -239,7 +297,13 @@ export const config = {
   // 以前は「ドットを含むパス」をすべて除いていた。それだと /foo.php のような存在しないパスの
   // 404 ページ(HTML)がここを通らず、nonce の無い CSP でスクリプトが止まる。除くのは
   // ファイルの拡張子で終わるパスだけにする。
+  //
+  // API ルートは、他サイトのページから出た要求(Sec-Fetch-Site が cross-site・same-site)だけを
+  // 対象にする(役目の4)。画面からの呼び出しは same-origin なので、ここを通らない(余計な処理が
+  // 増えない)。ここの値は Next.js がビルド時に読むので、変数や関数にまとめられない。
   matcher: [
     "/((?!api|_next|.*\\.(?:png|jpg|jpeg|gif|webp|avif|svg|ico|txt|xml|js|json|map|css|webmanifest|woff|woff2)$).*)",
+    { source: "/api/:path*", has: [{ type: "header", key: "sec-fetch-site", value: "cross-site" }] },
+    { source: "/api/:path*", has: [{ type: "header", key: "sec-fetch-site", value: "same-site" }] },
   ],
 };

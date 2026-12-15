@@ -3,29 +3,51 @@
 import UserIdentityCard from "@app/components/organisms/User/UserIdentityCard";
 import PlayerLinkCard from "@app/components/organisms/User/PlayerLinkCard";
 import PushNotificationCard from "@app/components/organisms/User/PushNotificationCard";
+import ApiTokenCard from "@app/components/organisms/User/ApiTokenCard";
 import MyGymCard from "@app/components/organisms/MyGym/MyGymCard";
-import BadgeGallery from "@app/components/organisms/Badge/BadgeGallery";
-import EnvironmentBadgeGallery from "@app/components/organisms/Badge/EnvironmentBadgeGallery";
-import DesignationPanel from "@app/components/organisms/Designation/DesignationPanel";
-import { ChampionshipSeriesType } from "@app/types/championship_series";
+import { ApiTokenGetResponseType } from "@app/types/api_token";
+import type { PushCardState } from "@app/utils/pushCardState";
+import type { UserPageInitialDataType } from "@app/utils/userPageServer";
 
 type Props = {
   id: string;
-  // ページ(サーバ側)で取得済みの一覧。DesignationPanel / BadgeGallery はこの一覧から
-  // 現在シーズンを決めてデータを取得するため、最初から揃った状態で渡す(users/page.tsx 参照)。
-  championshipSeries: ChampionshipSeriesType[];
+  // AI エージェント連携のアクセスキーの一覧。カードを出すかどうかが最初の描画で決まるよう、
+  // ページ(サーバ側)で取って渡す。取れなかったときは null(カードが取り直す)
+  apiTokens: ApiTokenGetResponseType | null;
+  // その一覧をサーバが取った時刻(ミリ秒)。取れなかったときは null
+  apiTokensFetchedAt: number | null;
+  // AI エージェントの接続先(MCP エンドポイント)の URL
+  mcpUrl: string;
+  // 名前とユーザID・連携・Myジムのカードが最初に出す値(ページがサーバで取る)。
+  // 渡さないと、各カードが骨格から始めて自分で取る
+  initialData?: UserPageInitialDataType;
+  // 通知のカードを前回この端末で出した形(cookie)。無ければ null
+  pushCardState?: PushCardState | null;
 };
 
-export default function TemplateUser({ id, championshipSeries }: Props) {
+/*
+ * トレーナー情報のページ。名前とユーザIDのカードと、設定のパネルだけを並べる
+ * (2026-12-12、運営者の指示)。
+ *
+ * 称号とランク・バッジはここに出さない(ダッシュボードの DesignationPanel・BadgeGallery にある)。
+ */
+export default function TemplateUser({
+  id,
+  apiTokens,
+  apiTokensFetchedAt,
+  mcpUrl,
+  initialData,
+  pushCardState = null,
+}: Props) {
+  const fetchedAt = initialData?.fetchedAt ?? null;
+
   return (
     <div className="pt-3 pb-6 max-w-2xl mx-auto w-full flex flex-col gap-3">
-      <UserIdentityCard userId={id} />
-      <PlayerLinkCard />
-      <MyGymCard />
-      <PushNotificationCard />
-      <DesignationPanel userId={id} championshipSeries={championshipSeries} />
-      <BadgeGallery userId={id} championshipSeries={championshipSeries} />
-      <EnvironmentBadgeGallery userId={id} />
+      <UserIdentityCard userId={id} initial={initialData?.user} initialFetchedAt={fetchedAt} />
+      <PushNotificationCard initialState={pushCardState} />
+      <PlayerLinkCard initial={initialData?.userPlayer} initialFetchedAt={fetchedAt} />
+      <ApiTokenCard initial={apiTokens} initialFetchedAt={apiTokensFetchedAt} mcpUrl={mcpUrl} />
+      <MyGymCard initial={initialData?.myGyms} initialFetchedAt={fetchedAt} />
     </div>
   );
 }

@@ -84,6 +84,48 @@ describe("useDeckCodes", () => {
     await waitFor(() => expect(result.current.deckcodes).toHaveLength(4));
   });
 
+  it("開いた直後は一覧を1回だけ取る", async () => {
+    const server = stubFetch(3);
+    const { result } = renderHook(() => useDeckCodes("deck1", "dc3"), { wrapper });
+
+    await waitFor(() => expect(result.current.deckcodes).toHaveLength(3));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(server.calls).toHaveLength(1);
+  });
+
+  it("デッキと表示中のバージョンが同時に決まったときも、1回だけ取る", async () => {
+    const server = stubFetch(3);
+    const { result, rerender } = renderHook(
+      ({ deckId, watch }: { deckId: string | null; watch: string | null }) =>
+        useDeckCodes(deckId, watch),
+      { wrapper, initialProps: { deckId: null, watch: null } as { deckId: string | null; watch: string | null } },
+    );
+
+    // デッキ本体が届いた(デッキIDと最新バージョンが同じ描画で入る)
+    rerender({ deckId: "deck1", watch: "dc3" });
+
+    await waitFor(() => expect(result.current.deckcodes).toHaveLength(3));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(server.calls).toHaveLength(1);
+  });
+
+  it("バージョンが無かったデッキに最初のバージョンを作ると取り直す", async () => {
+    const server = stubFetch(0);
+    const { result, rerender } = renderHook(
+      ({ watch }: { watch: string | null }) => useDeckCodes("deck1", watch),
+      { wrapper, initialProps: { watch: null } as { watch: string | null } },
+    );
+
+    await waitFor(() => expect(result.current.deckcodes).toHaveLength(0));
+
+    server.count = 1;
+    rerender({ watch: "dc1" });
+
+    await waitFor(() => expect(result.current.deckcodes).toHaveLength(1));
+  });
+
   /*
    * 表示中でないバージョンを削除したときは、表示中のIDが変わらないので
    * useDeckCodes 自身の取り直しは働かない。件数が古いまま残らないよう、

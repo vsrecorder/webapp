@@ -37,8 +37,9 @@ overrides:
   # firebase が最新版でも ~1.9.0 に固定している。このアプリは Firestore を使わないので実行経路には乗らない
   "@grpc/grpc-js": "^1.14.5"
   # @typescript-eslint/typescript-estree は minimatch ^10 のまま。使っているのは minimatch() 関数だけで、
-  # 11 で消えた makeRe などには触れていない(webapp #40)
-  "@typescript-eslint/typescript-estree>minimatch": "^11.0.8"
+  # 11 で消えた makeRe などには触れていない(webapp #40)。
+  # 11.0.10 未満は、options に __proto__ を渡すと共有のキャッシュが汚れる(GHSA-3924-r96c-gp9w)ので 11.0.10 以上にする
+  "@typescript-eslint/typescript-estree>minimatch": "^11.0.10"
   # @heroui/theme が固定で使う deepmerge 4.3.1 を、プロトタイプ汚染(GHSA-gcqx-w48m-w2h4)の修正を当てた
   # vendor/deepmerge に差し替える(webapp #41)。pnpm は相対パスをこのファイルの場所から解決する
   # (npm のときは @heroui/theme 基準で解決されたので "$deepmerge" で package.json の指定を参照していた。

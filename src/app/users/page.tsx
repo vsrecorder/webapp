@@ -1,8 +1,13 @@
+import { cookies } from "next/headers";
+
 import { auth } from "@app/auth";
 import { redirectToSignIn, type SearchParams } from "@app/utils/signInReturnServer";
 
 import TemplateUser from "@app/components/templates/User";
-import { getAllChampionshipSeries } from "@app/utils/championshipSeriesServer";
+import { mcpEndpointUrl } from "@app/utils/apiToken";
+import { getApiTokensForPage } from "@app/utils/apiTokenServer";
+import { PUSH_CARD_STATE_COOKIE, parsePushCardStateCookie } from "@app/utils/pushCardState";
+import { getUserPageInitialData } from "@app/utils/userPageServer";
 
 type Props = {
   searchParams: Promise<SearchParams>;
@@ -14,11 +19,29 @@ export default async function Page({ searchParams }: Props) {
     redirectToSignIn("/users", await searchParams);
   }
 
-  // 称号とランク・バッジのパネルは、渡された一覧から現在シーズンを決めてデータを取得する。
-  // クライアント側で後から取得すると初回は season 未指定で取得してから取り直す二度手間になるため、
-  // ここで取得して最初から揃った状態で渡す(championshipSeriesServer.ts 参照)。
-  // 取得できなくても各パネルは season 未指定(バックエンド既定=現在シーズン)で動くので、空で続行する。
-  const championshipSeries = await getAllChampionshipSeries().catch(() => []);
+  // AI エージェント連携のカードは、機能が無効でキーも無ければ何も出さない。出すかどうかを
+  // 最初の描画で決めるために、一覧をここで取る(取れなければ null で、カードが取り直す)。
+  // 取った時刻も渡す(取りたての一覧なら、カードはマウント直後の取り直しを省く)。
+  //
+  // 名前とユーザID・連携・Myジムのカードも、最初の描画から中身を出せるようにここで取る
+  // (骨格から始めると、ページを読み直すたびにカードが一瞬骨格に戻ってちらつく。utils/userPageServer)。
+  // 通知のカードは端末の状態で決まりサーバでは分からないので、前回の形を cookie から受け取る
+  // (utils/pushCardState)。
+  const [apiTokens, initialData, store] = await Promise.all([
+    getApiTokensForPage(session.user.id),
+    getUserPageInitialData(session.user.id),
+    cookies(),
+  ]);
+  const pushCardState = parsePushCardStateCookie(store.get(PUSH_CARD_STATE_COOKIE)?.value);
 
-  return <TemplateUser id={session.user.id} championshipSeries={championshipSeries} />;
+  return (
+    <TemplateUser
+      id={session.user.id}
+      apiTokens={apiTokens?.list ?? null}
+      apiTokensFetchedAt={apiTokens?.fetchedAt ?? null}
+      mcpUrl={mcpEndpointUrl(process.env.VSRECORDER_DOMAIN ?? "")}
+      initialData={initialData}
+      pushCardState={pushCardState}
+    />
+  );
 }

@@ -119,7 +119,7 @@ describe("まとめてシェアを4枚に絞る", () => {
   });
 
   it("欠けているページがあれば、そのぶん後ろのページを載せる", () => {
-    // 相手デッキと大会スタンプが無い月(デッキ未登録・大会なし)
+    // 相手のデッキと大会スタンプが無い月(デッキ未登録・大会なし)
     expect(pickShareAllKinds(["summary", "deck", "streak", "outro"])).toEqual([
       "summary",
       "deck",

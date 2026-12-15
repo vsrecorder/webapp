@@ -69,6 +69,7 @@ import { fetchOpponentMatchup, OpponentMatchup } from "@app/utils/deckMatchup";
 import { JST_TIME_ZONE } from "@app/utils/date";
 import { ACCORDION_MOTION_PROPS } from "@app/utils/accordionMotion";
 import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
+import { markRecordFormSubmitted, useRecordFormSteps } from "@app/hooks/useRecordFormSteps";
 
 // ひらがなをカタカナに統一して比較できるようにする
 const toKatakana = (str: string) =>
@@ -108,7 +109,7 @@ type Props = {
 };
 
 // 施策A-3: 記録作成と対戦入力を1画面に統合した簡素化フォーム。
-// 必須は「相手デッキ・先攻/後攻・勝ち負け」の3項目。イベントは自由形式＋当日を既定とし、
+// 必須は「相手のデッキ・先攻/後攻・勝ち負け」の3項目。イベントは自由形式＋当日を既定とし、
 // 「詳細」でイベント種別(自由形式/公式)・開催日・サイド数・メモを任意に編集できる。
 // 保存は (公式)記録→対戦 / (自由形式)自由形式イベント→記録→対戦 の順にAPIを呼ぶ
 // (既存の RecordCreate/CreateMatchModal と同じ流儀)。
@@ -145,7 +146,7 @@ export default function TemplateQuickRecordCreate({
   const [goFirst, setGoFirst] = useState<boolean | null>(null);
   const [victory, setVictory] = useState<boolean | null>(null);
 
-  // 相手デッキのスプライト(任意・最大2枠)
+  // 相手のデッキのスプライト(任意・最大2枠)
   const [pokemonSprite1, setPokemonSprite1] = useState<PokemonSpriteType | null>(null);
   const [pokemonSprite2, setPokemonSprite2] = useState<PokemonSpriteType | null>(null);
   const [activeSpriteSlot, setActiveSpriteSlot] = useState<1 | 2>(1);
@@ -206,7 +207,7 @@ export default function TemplateQuickRecordCreate({
     record?: { key: string; record: RecordCreateResponseType };
   }>({});
 
-  // --- 相手デッキの履歴候補 ---
+  // --- 相手のデッキの履歴候補 ---
   // 自分の過去マッチ(頻度順)。無ければ全体の直近マッチをダミー候補にする。
   const { data: candidates } = useSWR<OpponentDeckCandidatesGetResponseType>(
     userId ? `/api/matches/opponent_deck_candidates?limit=${MAX_OPPONENT_DECK_CANDIDATES}` : null,
@@ -261,7 +262,9 @@ export default function TemplateQuickRecordCreate({
     eventType === "unofficial",
   );
 
-  const canSubmit =
+  // 必須項目がそろったか(canSubmit から送信中を除いたもの)。
+  // フォームのどこで止まったかの計測にも使う(hooks/useRecordFormSteps)
+  const isRequiredFilled =
     // 開催日の年を打ち直している途中(3 桁以下など)は押せない(utils/eventDate の isRecordableEventDate)
     isRecordableEventDate(eventDate) &&
     opponentsDeckInfo.trim() !== "" &&
@@ -271,10 +274,11 @@ export default function TemplateQuickRecordCreate({
     victory !== null &&
     (eventType === "unofficial" ||
       (eventType === "official" && officialEventId !== null) ||
-      (eventType === "tonamel" && tonamelEventId.trim() !== "" && tonamelValid)) &&
-    !isSubmitting;
+      (eventType === "tonamel" && tonamelEventId.trim() !== "" && tonamelValid));
+  const canSubmit = isRequiredFilled && !isSubmitting;
+  useRecordFormSteps({ filled: isRequiredFilled, hasDeck: selectedDeckId !== "" });
 
-  // 使用デッキの選択。選択中のデッキをもう一度押すと解除する(相手デッキの候補と同じ操作感)。
+  // 使用デッキの選択。選択中のデッキをもう一度押すと解除する(相手のデッキの候補と同じ操作感)。
   // デッキコードは選んだデッキの最新版を使う(バージョンの選択は記録の詳細ページで行える)。
   function selectDeck(deck: DeckData | null) {
     const next = deck && deck.id !== selectedDeckId ? deck : null;
@@ -305,6 +309,7 @@ export default function TemplateQuickRecordCreate({
 
     submittingRef.current = true;
     setIsSubmitting(true);
+    markRecordFormSubmitted();
 
     const toastId = addToast({
       title: "記録作成中",
@@ -435,7 +440,7 @@ export default function TemplateQuickRecordCreate({
       }
 
       // 2. 記録に紐づく対戦を1件作成する(BO1)。
-      //    サイド数などの隠し項目は既定値、勝敗・先後・相手デッキ・スプライトをユーザー入力から反映する。
+      //    サイド数などの隠し項目は既定値、勝敗・先後・相手のデッキ・スプライトをユーザー入力から反映する。
       const pokemonSprites: MatchPokemonSpriteType[] = [];
       if (pokemonSprite1) pokemonSprites.push({ id: pokemonSprite1.id, position: 1 });
       if (pokemonSprite2) pokemonSprites.push({ id: pokemonSprite2.id, position: 2 });
@@ -502,7 +507,7 @@ export default function TemplateQuickRecordCreate({
       // 価値を体験した直後に通知の許諾を求める(遷移先で PushPermissionPrompt が出す)
       markRecordCreatedForPushPrompt();
 
-      // 施策E-1: 現在の対戦環境で、使用デッキがこの相手デッキに何勝何敗かを記録直後に返す。
+      // 施策E-1: 現在の対戦環境で、使用デッキがこの相手のデッキに何勝何敗かを記録直後に返す。
       // 使用デッキ未選択・相手のスプライト無し・無効時は従来どおり成功トースト＋記録詳細へ即遷移する。
       // 「詳細」で開催日を現在の対戦環境より前にした遡り記録でも出さない(今の環境の数字に入らないため)。
       const matchup = envReturnEnabled
@@ -676,7 +681,7 @@ export default function TemplateQuickRecordCreate({
                 </div>
               )}
 
-              {/* デッキの選択候補(相手デッキの候補行と同じ操作感・見た目に揃える)。
+              {/* デッキの選択候補(相手のデッキの候補行と同じ操作感・見た目に揃える)。
                   一覧が手元にあるなら常にそれを描く。SWR は初期データ(fallbackData)を
                   持っていても isLoading を立てるため、ロード判定を先に見るとサーバー描画が
                   スケルトンになってしまう。スケルトンは一覧がまだ無いときだけ。 */}

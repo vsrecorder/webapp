@@ -23,6 +23,8 @@ const { push, refresh, pathname } = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push, refresh }),
   usePathname: () => pathname.current,
+  // ルーターのキャッシュを捨てるサーバーアクションは、ここでは呼べずに失敗する(recordingNowClient が理由を見分ける)
+  unstable_isUnrecognizedActionError: () => false,
 }));
 
 /*

@@ -90,11 +90,14 @@ export function useKizunaDecks(userId: string | null | undefined) {
 }
 
 // デッキ1つぶんの内訳込みの結果。取得前・他人のデッキは null。
+// initial / isInitialFresh はサーバ描画で取った値を渡すとき用(useKizunaDecksState と同じ扱い)
 export function useKizunaDeck(
   userId: string | null | undefined,
   deckId: string | null | undefined,
+  initial?: KizunaType | null,
+  isInitialFresh = false,
 ): KizunaDeckType | null {
-  const decks = useKizunaDecks(userId);
+  const { decks } = useKizunaDecksState(userId, initial, isInitialFresh);
 
   if (!deckId) return null;
 

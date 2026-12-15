@@ -16,6 +16,7 @@ import { todayJSTDateString } from "@app/utils/date";
 
 import { upstreamUrl } from "@app/utils/upstream";
 import { fetchCoreApi } from "@app/utils/coreApiFetch";
+import { getHeaderNotifications } from "@app/utils/headerNotificationsServer";
 
 async function fetchUser(id: string): Promise<UserType> {
   const res = await fetchCoreApi(upstreamUrl`/api/v1beta/users/${id}`, {
@@ -125,13 +126,18 @@ export default async function Header() {
   const isDev = isDevEnv();
 
   if (session) {
-    const [user, env] = await Promise.allSettled([
+    // 通知一覧は、ベルの未読の印を最初の描画から出すために一緒に取る
+    // (取れなければ undefined で、ベルが自分で取る。utils/headerNotificationsServer)
+    const [user, env, notifications] = await Promise.allSettled([
       fetchUser(session.user.id),
       fetchCurrentEnvironment(),
+      getHeaderNotifications(session.user.id),
     ]);
 
     const resolvedUser = user.status === "fulfilled" ? user.value : null;
     const resolvedEnv = env.status === "fulfilled" ? env.value : null;
+    const resolvedNotifications =
+      notifications.status === "fulfilled" ? notifications.value : undefined;
 
     return (
       <HeaderShell hasSidebar>
@@ -145,7 +151,10 @@ export default async function Header() {
           <ThemeSwitcher />
           {resolvedUser && (
             <div className="-ml-1.5">
-              <NotificationBell userId={resolvedUser.id} />
+              <NotificationBell
+                userId={resolvedUser.id}
+                initialNotifications={resolvedNotifications}
+              />
             </div>
           )}
           {/* アバターはアイコンボタンと違い枠内に余白がないため、見た目の間隔を揃えるためのマージン */}

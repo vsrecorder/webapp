@@ -13,6 +13,7 @@ import { RecordCardSkeleton } from "@app/components/organisms/Record/Skeleton/Re
 import {
   getEventIconUrl,
   getEventAccentColor,
+  getEventVenueLabel,
   cleanOfficialEventTitle,
 } from "@app/components/organisms/Record/officialEventHelpers";
 import {
@@ -87,9 +88,13 @@ export default function OfficialEventRecord(props: RecordCardProps) {
    * 対戦環境(『ストームエメラルダ』など)は記録詳細のヒーロー(RecordHero)に出ていて、
    * 一覧では同じシーズンの記録が延々と並ぶぶん、全カードに同じ文字列が繰り返される。
    * 読み取れる情報が増えないわりに1行ぶん背が伸びるので、一覧からは落とす。
+   *
+   * 会場は記録詳細のヒーローと同じく getEventVenueLabel で決める。大型大会(CL・PJCS など)は
+   * 主催店舗が無く shop_name が空で、会場は venue に入っているため、shop_name だけを見ると出ない。
    */
-  const meta: RecordMetaRow[] = officialEvent.shop_name
-    ? [{ icon: <LuMapPin className="h-3 w-3" />, text: officialEvent.shop_name }]
+  const venue = getEventVenueLabel(officialEvent);
+  const meta: RecordMetaRow[] = venue
+    ? [{ icon: <LuMapPin className="h-3 w-3" />, text: venue }]
     : [];
 
   return (

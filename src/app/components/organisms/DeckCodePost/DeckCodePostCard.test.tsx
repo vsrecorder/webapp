@@ -57,6 +57,21 @@ afterEach(() => {
 });
 
 describe("DeckCodePostCard", () => {
+  // recent_likers は新しい順。重ねたアイコンは、新しくいいねした人ほど前面(z-index が大きい)に出す
+  it("いいねした人のアイコンは、新しくいいねした人ほど前面に重なる", () => {
+    const likers = ["新しい", "まんなか", "古い"].map((name, i) => ({
+      id: `liker-${i}`,
+      name,
+      image_url: "",
+      designation_tier: 0,
+    }));
+    render(<DeckCodePostCard post={{ ...POST, like_count: 3, recent_likers: likers }} viewerId="u2" />);
+
+    const stack = screen.getByRole("button", { name: "いいねした人を見る" }).firstElementChild;
+    const zIndexes = Array.from(stack?.children ?? []).map((el) => Number((el as HTMLElement).style.zIndex));
+    expect(zIndexes).toEqual([3, 2, 1]);
+  });
+
   // 「デッキ登録」で開くモーダルは createLazyModal 経由(押されてから読み込んでマウント)。
   // 初期値の反映が isOpen の変化頼みだと、この経路でだけアイコンが空のまま出る
   it("「デッキ登録」で開いたモーダルに、投稿のスプライトが初回から入る", async () => {

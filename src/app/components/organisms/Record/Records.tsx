@@ -13,11 +13,12 @@ import TonamelEventRecord from "@app/components/organisms/Record/TonamelEventRec
 import UnofficialEventRecord from "@app/components/organisms/Record/UnofficialEventRecord";
 import { RecordCardSkeletons } from "@app/components/organisms/Record/Skeleton/RecordCardSkeleton";
 
-import { LuCirclePlus, LuFilePen, LuClipboardList } from "react-icons/lu";
+import { LuCirclePlus, LuFilePen, LuClipboardList, LuSearchX } from "react-icons/lu";
 
 import { RecordType, RecordGetResponseType } from "@app/types/record";
 import { formatJSTYearMonth, nonZeroDate } from "@app/utils/date";
 import { resolveRecordEventType, stepRecordPage } from "@app/utils/recordListPage";
+import { RecordListFilter, recordListFilterKey } from "@app/utils/recordListFilter";
 import { REOPEN_MODAL_EVENT_TYPE, REOPEN_MODAL_RECORD_ID } from "@app/utils/recordModalReopen";
 import { writeSessionStorage } from "@app/utils/sessionStorageStore";
 import { useReturnTargetItem } from "@app/hooks/useReturnTargetItem";
@@ -33,8 +34,13 @@ async function fetchRecords(
   event_type: string,
   deck_id: string,
   cursor: string,
+  // 記録一覧の絞り込み(recordListFilterKey の形)。BFF はページの URL と同じキーで受ける
+  filterQuery: string,
 ): Promise<RecordGetResponseType> {
-  const params = new URLSearchParams({ event_type, deck_id, cursor });
+  const params = new URLSearchParams(filterQuery);
+  params.set("event_type", event_type);
+  params.set("deck_id", deck_id);
+  params.set("cursor", cursor);
   const res = await fetch(`/api/records?${params}`, {
     cache: "no-store",
     method: "GET",
@@ -82,17 +88,31 @@ type Props = {
   // モーダル内では window ではなくこのコンテナ（ModalBody）をスクロールする。
   // 未指定（記録一覧ページ等）の場合は window をスクロールする。
   scrollContainerRef?: React.RefObject<HTMLElement | null>;
+  // scrollContainerRef の上端で、固定の部品(タブ・絞り込みのバー)に隠れる高さ(px)。再開時に対象カードを
+  // 戻す位置を覚えていないときの、予備の位置に使う。既定はタブだけの 56
+  scrollContainerTopInset?: number;
   // デスクトップ(lg以上)でのグリッド列数。ダッシュボードの「最近の記録」だけ
   // 横に3枚並べたいため、呼び出し元から明示的に指定できるようにしている。
   desktopColumns?: 2 | 3;
   // 初回ロードが終わり1件も無い状態になったかを親へ通知する。
   // 記録一覧ページの「すべて」タブでフローティング表示の切り替えに使う。
   onEmptyChange?: (isEmpty: boolean) => void;
+  /*
+   * 読み込み終えた結果、記録があるか(true)無いか(false)を親へ通知する。読み込み中・取得の失敗・
+   * 絞り込み中は通知しない。onEmptyChange は読み込み中も「空ではない」(false)を通知するので、
+   * 「記録がある」の判定には使えない(デッキの記録一覧モーダルが絞り込みのバーの出し分けに使う)。
+   */
+  onHasRecordsChange?: (hasRecords: boolean) => void;
   // true の間はデータが揃っていてもスケルトンを出し続ける。
   // 親モーダルの入場アニメーション中にカード一覧の実体化(大きなコミット)が走ると
   // シートの動きが止まるため、着地までの間これを立てて実体化を遅延させる。
   // 取得はマウント直後から並行して走る。モーダル外(記録一覧ページ等)では常に false。
   holdSkeleton?: boolean;
+  // 記録一覧の絞り込み(utils/recordListFilter)。条件を変えたら呼び出し側が key で作り直す
+  // (このコンポーネントは条件の変化で読み込んだページを捨てない)
+  filter?: RecordListFilter;
+  // 絞り込んで1件も無いときに出す「条件をクリア」の処理
+  onClearFilter?: () => void;
 };
 
 export default function Records({
@@ -105,10 +125,19 @@ export default function Records({
   parentReady = true,
   nestedInModal = false,
   scrollContainerRef,
+  scrollContainerTopInset = 56,
   desktopColumns = 2,
   onEmptyChange,
+  onHasRecordsChange,
   holdSkeleton = false,
+  filter,
+  onClearFilter,
 }: Props) {
+  const filterQuery = filter ? recordListFilterKey(filter) : "";
+  const isFiltered = filterQuery !== "";
+  // Tonamel・自由形式のタブで公式イベントの種別が効いている(必ず0件になる)
+  const typeOnlyMatchesOfficial =
+    (event_type === "tonamel" || event_type === "unofficial") && Boolean(filter?.type);
   // desktopColumns=3 のときは lg(1024px〜)で2列、xl(1280px〜)で3列と段階的に増やす。
   // 画面幅が狭まった際にカードが窮屈にならないようにするため。
   const gridColsClass = nestedInModal
@@ -176,9 +205,9 @@ export default function Records({
   const autoLoadPending = pendingReopenId !== null && !reopenTargetFound && hasMore && !error;
   /*
    * 全件読み込んでも見つからなかった(削除済み等)、または取得に失敗した。
-   * スクロールする対象も無いので、覆いも外す。フラグは残しておく: 取得の失敗なら、
+   * スクロールする対象も無いので、覆いも外す。取得の失敗ならフラグは残しておく:
    * 末尾の再読み込みで取り直して対象が現れたときにカード側で再開できる
-   * (そのときは自動読み込みも続きから再開する)
+   * (そのときは自動読み込みも続きから再開する)。全件読んで無かったときは下の effect で捨てる
    */
   const reopenGaveUp =
     pendingReopenId !== null &&
@@ -228,13 +257,13 @@ export default function Records({
 
       /*
        * 離れる直前にカードがあった画面上の高さ(saveReturnAnchorTop)へ戻す。覚えていなければ
-       * 固定タブ・ヘッダーに隠れない位置(モーダル内はコンテナ上端から 56px、ページは 80px)。
+       * 固定タブ・ヘッダーに隠れない位置(モーダル内はコンテナ上端から scrollContainerTopInset、ページは 80px)。
        */
       const container = scrollContainerRef?.current ?? null;
-      const fallbackTop = container ? container.getBoundingClientRect().top + 56 : 80;
+      const fallbackTop = container ? container.getBoundingClientRect().top + scrollContainerTopInset : 80;
       scrollBackToAnchor(`record-card-${id}`, fallbackTop, { root, container });
     },
-    [scrollContainerRef],
+    [scrollContainerRef, scrollContainerTopInset],
   );
 
   // カード側からモーダルを開く直前に呼ばれるコールバック。
@@ -269,7 +298,7 @@ export default function Records({
     if (!isLoading) return;
 
     let cancelled = false;
-    fetchRecords(apiEventType, deck_id, nextCursor)
+    fetchRecords(apiEventType, deck_id, nextCursor, filterQuery)
       .then((page) => {
         if (cancelled) return;
 
@@ -301,7 +330,7 @@ export default function Records({
     return () => {
       cancelled = true;
     };
-  }, [isLoading, apiEventType, deck_id, nextCursor, limit, itemCount]);
+  }, [isLoading, apiEventType, deck_id, nextCursor, limit, itemCount, filterQuery]);
 
   // 「更に読み込む」と、失敗後の再読み込み。読み込み中・取り直し中・続きが無いときは何もしない
   const loadMore = () => {
@@ -318,7 +347,7 @@ export default function Records({
     let cancelled = false;
     (async () => {
       try {
-        const page = await fetchRecords(apiEventType, deck_id, "");
+        const page = await fetchRecords(apiEventType, deck_id, "", filterQuery);
         if (cancelled) return;
 
         const step = stepRecordPage(page, new Set(), "");
@@ -339,7 +368,7 @@ export default function Records({
     return () => {
       cancelled = true;
     };
-  }, [isRefreshing, apiEventType, deck_id, limit]);
+  }, [isRefreshing, apiEventType, deck_id, limit, filterQuery]);
 
   // 対象カードを探し始める時点から覆う(自動追加読み込みの間も含む)。
   // 見つかったときはカード側の handleReopenComplete が(モーダルが開き切るまで残して)外し、
@@ -352,11 +381,32 @@ export default function Records({
     }
   }, [pendingReopenId, reopenGaveUp, lockScreen, releaseScreen]);
 
+  /*
+   * 全件読んでも対象が無かった(詳細ページで使用デッキを変えた・絞り込みの条件から外れた等)ときは、
+   * 再開のフラグを捨てる。残すと、セッションが終わるまで、この後に開くどの一覧も対象を探して
+   * 全ページを読みにいき、デッキの記録一覧モーダルは保存したタブ・条件を戻そうとする。
+   * 取得の失敗(取り直せば現れ得る)と、件数を切った一覧(limit。対象が切った先にあり得る)では捨てない。
+   */
+  useEffect(() => {
+    if (!reopenGaveUp || error || limit !== 0) return;
+    writeSessionStorage(REOPEN_MODAL_RECORD_ID, null);
+    writeSessionStorage(REOPEN_MODAL_EVENT_TYPE, null);
+  }, [reopenGaveUp, error, limit]);
+
   // 初回ロードが終わり、追加読み込みも無く、1件も無い状態を「空」として親へ通知する。
   const isEmpty = isInitialLoaded && !isLoading && !hasMore && !error && items.length === 0;
+  // 絞り込んで0件なのは「記録が1件も無い」ではないので、親(フローティングの出し分け)へは知らせない
   useEffect(() => {
+    if (isFiltered) return;
     onEmptyChange?.(isEmpty);
-  }, [isEmpty, onEmptyChange]);
+  }, [isEmpty, isFiltered, onEmptyChange]);
+
+  // 読み込み終えた結果、記録があるか。null は未確定(読み込み中・取得の失敗・続きの有無が決まっていない)
+  const hasRecords = !isInitialLoaded || error ? null : items.length > 0 ? true : isEmpty ? false : null;
+  useEffect(() => {
+    if (isFiltered || hasRecords === null) return;
+    onHasRecordsChange?.(hasRecords);
+  }, [hasRecords, isFiltered, onHasRecordsChange]);
 
   // 月見出しの判定に使うキー(件数ぶんの日付整形を描画ごとに繰り返さない)
   const monthKeys = useMemo(() => items.map((record) => getMonthKey(record.data)), [items]);
@@ -367,8 +417,31 @@ export default function Records({
           開き切るまでを覆い、その間の操作も受け付けないようにする
           （デッキ一覧の再開時と同じ部品・同じ見え方に揃えている）。 */}
       {isReopening && <ScreenLockLoading label="記録情報を開いています" />}
+      {/* 絞り込んで1件も無いとき。記録の作り方ではなく、条件を見直す道を出す */}
+      {!holdSkeleton && isEmpty && isFiltered && (
+        <div className="flex flex-col items-center justify-center py-10 px-4 gap-4 text-center">
+          <div className="p-4 rounded-full bg-default-100">
+            <LuSearchX className="w-10 h-10 text-default-400" />
+          </div>
+          <div className="flex flex-col gap-1">
+            <p className="font-bold">条件に合う記録はありません</p>
+            <p className="text-sm text-default-500">
+              {/* 種別はタブをまたいで残るが、公式イベントの記録にしか当たらない */}
+              {typeOnlyMatchesOfficial
+                ? "公式イベントの種別は、Tonamel・自由形式の記録には当たりません"
+                : "条件を変えるか、クリアしてください"}
+            </p>
+          </div>
+          {onClearFilter && (
+            <Button size="sm" radius="full" variant="flat" className="font-bold" onPress={onClearFilter}>
+              条件をクリア
+            </Button>
+          )}
+        </div>
+      )}
+
       {/* 空状態 */}
-      {!holdSkeleton && isEmpty && (
+      {!holdSkeleton && isEmpty && !isFiltered && (
         <div className="flex flex-col items-center justify-center py-10 px-4 gap-6">
           <div className="flex flex-col items-center gap-3 text-center">
             <div className="p-4 rounded-full bg-primary/10">
@@ -517,6 +590,15 @@ export default function Records({
         {!holdSkeleton && error && !isLoading && (
           <div className={`col-span-1 ${colSpanClass}`}>
             <FetchError message="記録の取得に失敗しました" onRetry={loadMore} compact />
+            {/* 絞り込み中は、条件を外す道も出す。URL に書かれた条件が受け付けられない値
+                (存在しない対戦環境など)だと、再読み込みしても同じ失敗が続くため */}
+            {isFiltered && onClearFilter && (
+              <div className="flex justify-center pt-3">
+                <Button size="sm" radius="full" variant="flat" className="font-bold" onPress={onClearFilter}>
+                  条件をクリア
+                </Button>
+              </div>
+            )}
           </div>
         )}
         {!holdSkeleton &&

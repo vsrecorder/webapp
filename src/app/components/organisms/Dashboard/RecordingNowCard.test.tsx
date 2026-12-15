@@ -27,7 +27,11 @@ globalThis.ResizeObserver = class {
 
 // 『対戦結果を追加する』は記録詳細ページへの遷移。押した結果だけを見る
 const { push, refresh } = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push, refresh }),
+  // ルーターのキャッシュを捨てるサーバーアクションは、ここでは呼べずに失敗する(recordingNowClient が理由を見分ける)
+  unstable_isUnrecognizedActionError: () => false,
+}));
 
 const RecordingNowCard = (await import("@app/components/organisms/Dashboard/RecordingNowCard"))
   .default;

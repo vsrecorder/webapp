@@ -6,6 +6,8 @@ import { Card, CardBody } from "@heroui/react";
 import { LuGauge, LuCircleCheck } from "react-icons/lu";
 import { sendGAEvent } from "@next/third-parties/google";
 
+import PulseBar from "@app/components/atoms/PulseBar";
+
 // このデッキの勝率が「参考になる」精度に達する暫定な対戦結果数（マジックナンバー）。
 // ※ 単位は「対戦結果(対戦)」。記録(イベント)ではなく、記録内の各対戦の数で数える。
 //   deck-usage の count = COUNT(DISTINCT matches.id) がこの値にあたる。
@@ -45,7 +47,37 @@ type Props = {
   winRate: number;
   // 同デッキの環境平均勝率(0〜1)。環境データが引けない・圏外なら null。
   envWinRate: number | null;
+  /*
+   * 環境平均をまだ取得中か。環境平均(週次の使用率)の取得は戦績より遅いので、待ってから
+   * カードごと出すと、後から割り込んで下のきずな以降を押し下げる。カードは先に出し、
+   * 環境平均の欄と、それで変わる但し書きだけを読み込み中の形にしておく。
+   * 表示時の計測(value_meter_impression)は環境データの有無を送るので、届くまで待つ。
+   */
+  envLoading?: boolean;
+  /*
+   * 計測を送ってよいか(既定は true)。渡された対戦数がまだ古いかもしれないあいだ
+   * (手元に残っていた戦績を先に出し、裏で取り直している最中)は false にして待たせる。
+   */
+  impressionReady?: boolean;
 };
+
+// 但し書きの読み込み中の形。実物と同じ文字の段落に棒を置き、行の高さを実物に合わせる。
+// 行数は、環境平均が届いたあとに出る文の行数に合わせて渡す(届いたときに下がずれないように)
+function PendingNote({ lines = 2, className = "" }: { lines?: 2 | 3; className?: string }) {
+  return (
+    <p aria-hidden className={`text-[0.625rem] leading-relaxed ${className}`}>
+      <PulseBar className="h-2 w-11/12" />
+      <br />
+      {lines === 3 && (
+        <>
+          <PulseBar className="h-2 w-4/5" />
+          <br />
+        </>
+      )}
+      <PulseBar className="h-2 w-3/5" />
+    </p>
+  );
+}
 
 // あなたの勝率と、比較の錨（環境平均 or 勝ち越しライン）を並べる比較行。
 // 解錠済み（対戦数が十分）のときに、後払いの報酬＝「積み上げた実データ」を返す。
@@ -58,9 +90,10 @@ function CompareRow({
   winRate: number;
   count: number;
   anchorLabel: string;
-  anchorRate: number;
+  // null は「まだ届いていない」。錨の数字と差分を読み込み中の形にする
+  anchorRate: number | null;
 }) {
-  const deltaPt = (winRate - anchorRate) * 100;
+  const deltaPt = anchorRate === null ? 0 : (winRate - anchorRate) * 100;
   const deltaColor =
     deltaPt > 0 ? "text-success" : deltaPt < 0 ? "text-warning" : "text-default-500";
 
@@ -81,16 +114,30 @@ function CompareRow({
         <div className="flex-1 rounded-xl bg-default-100 px-3 py-2">
           <div className="text-[0.625rem] font-bold text-default-400">{anchorLabel}</div>
           <span className="text-xl font-black tabular-nums leading-tight text-default-500">
-            {formatPercent(anchorRate)}
+            {anchorRate === null ? (
+              <PulseBar className="h-4 w-14" />
+            ) : (
+              formatPercent(anchorRate)
+            )}
           </span>
         </div>
       </div>
       {/* 差分（このカードの主役＝あなたの実データが基準をどれだけ上回ったか） */}
       <div className="flex items-center justify-center gap-1.5 rounded-lg bg-default-50 py-1.5">
-        <span className="text-[0.6875rem] font-bold text-default-500">{anchorLabel}より</span>
-        <span className={`text-sm font-black tabular-nums ${deltaColor}`}>
-          {formatDeltaPt(deltaPt)}pt
-        </span>
+        {anchorRate === null ? (
+          <span className="text-sm font-black">
+            <PulseBar className="h-2.5 w-40" />
+          </span>
+        ) : (
+          <>
+            <span className="text-[0.6875rem] font-bold text-default-500">
+              {anchorLabel}より
+            </span>
+            <span className={`text-sm font-black tabular-nums ${deltaColor}`}>
+              {formatDeltaPt(deltaPt)}pt
+            </span>
+          </>
+        )}
       </div>
     </div>
   );
@@ -105,7 +152,13 @@ function CompareRow({
 //   ・解錠済み（count >= MAGIC）= 比較モード（後払いの報酬を返す）:
 //       あなたの勝率 vs 比較の錨 ＋ 差分(pt)。
 //       錨は「同デッキの環境平均勝率」。環境データが無いときは「勝ち越しライン(50%)」にフォールバック。
-export default function DeckValueMeter({ count, winRate, envWinRate }: Props) {
+export default function DeckValueMeter({
+  count,
+  winRate,
+  envWinRate,
+  envLoading = false,
+  impressionReady = true,
+}: Props) {
   const impressionSent = useRef(false);
 
   const remaining = Math.max(MAGIC_DECK_MATCHES - count, 0);
@@ -115,7 +168,8 @@ export default function DeckValueMeter({ count, winRate, envWinRate }: Props) {
   const unlocked = count >= MAGIC_DECK_MATCHES;
 
   useEffect(() => {
-    if (impressionSent.current) return;
+    // 環境データの有無と対戦数が決まってから1回だけ送る
+    if (impressionSent.current || envLoading || !impressionReady) return;
     impressionSent.current = true;
     sendGAEvent("event", "value_meter_impression", {
       record_count: count,
@@ -123,7 +177,7 @@ export default function DeckValueMeter({ count, winRate, envWinRate }: Props) {
       has_env: hasEnv,
       mode: unlocked ? "compare" : "meter",
     });
-  }, [count, remaining, hasEnv, unlocked]);
+  }, [count, remaining, hasEnv, unlocked, envLoading, impressionReady]);
 
   // ===== 解錠済み: 比較モード =====
   if (unlocked) {
@@ -137,7 +191,18 @@ export default function DeckValueMeter({ count, winRate, envWinRate }: Props) {
             </span>
           </div>
 
-          {hasEnv ? (
+          {envLoading ? (
+            <>
+              {/* 環境平均がまだ届いていない。錨の欄と但し書きだけを読み込み中にする */}
+              <CompareRow
+                winRate={winRate}
+                count={count}
+                anchorLabel="同デッキの環境平均勝率"
+                anchorRate={null}
+              />
+              <PendingNote />
+            </>
+          ) : hasEnv ? (
             <>
               <CompareRow
                 winRate={winRate}
@@ -196,6 +261,19 @@ export default function DeckValueMeter({ count, winRate, envWinRate }: Props) {
               )}
             </div>
           </div>
+          {envLoading && (
+            <div
+              aria-hidden
+              className="flex-1 rounded-xl border border-primary/15 bg-primary/5 px-3 py-2"
+            >
+              <div className="text-[0.625rem] font-bold text-primary/70">
+                同デッキの環境平均勝率
+              </div>
+              <span className="text-lg font-black tabular-nums leading-tight">
+                <PulseBar className="h-3.5 w-12" />
+              </span>
+            </div>
+          )}
           {hasEnv && (
             <div className="flex-1 rounded-xl border border-primary/15 bg-primary/5 px-3 py-2">
               <div className="text-[0.625rem] font-bold text-primary/70">
@@ -209,31 +287,37 @@ export default function DeckValueMeter({ count, winRate, envWinRate }: Props) {
         </div>
 
         {/* 対戦数が少ないうちの但し書き（環境の錨がある/ない、記録前/記録中で出し分け） */}
-        <p className="-mt-1 text-[0.625rem] leading-relaxed text-default-400">
-          {hasEnv ? (
-            hasOwn ? (
+        {envLoading ? (
+          // 環境平均がある場合(多数派)の文の行数に合わせる。スマホの幅では、
+          // 記録中のデッキは1文目が折り返して3行、記録前のデッキは2行になる
+          <PendingNote lines={hasOwn ? 3 : 2} className="-mt-1" />
+        ) : (
+          <p className="-mt-1 text-[0.625rem] leading-relaxed text-default-400">
+            {hasEnv ? (
+              hasOwn ? (
+                <>
+                  まだ対戦数が少ないので、同デッキの環境平均勝率を錨にあなたの勝率を読み解けます。
+                  <br />
+                  対戦を重ねるほど、あなたの数字が主役になります。
+                </>
+              ) : (
+                <>
+                  先に同デッキの環境平均勝率を見せています。
+                  <br />
+                  対戦を記録するほど、あなた自身の勝率が立ち上がります。
+                </>
+              )
+            ) : hasOwn ? (
               <>
-                まだ対戦数が少ないので、同デッキの環境平均勝率を錨にあなたの勝率を読み解けます。
+                まだ対戦数が少ないので、この勝率は暫定です。
                 <br />
-                対戦を重ねるほど、あなたの数字が主役になります。
+                対戦を重ねるほど信頼できる数字になります。
               </>
             ) : (
-              <>
-                先に同デッキの環境平均勝率を見せています。
-                <br />
-                対戦を記録するほど、あなた自身の勝率が立ち上がります。
-              </>
-            )
-          ) : hasOwn ? (
-            <>
-              まだ対戦数が少ないので、この勝率は暫定です。
-              <br />
-              対戦を重ねるほど信頼できる数字になります。
-            </>
-          ) : (
-            "対戦を記録すると、このデッキのあなたの勝率が育ち始めます。"
-          )}
-        </p>
+              "対戦を記録すると、このデッキのあなたの勝率が育ち始めます。"
+            )}
+          </p>
+        )}
 
         {/* ① 価値メーター: 解錠までの距離を near-term ゴールとして可視化 */}
         <div>
@@ -263,6 +347,46 @@ export default function DeckValueMeter({ count, winRate, envWinRate }: Props) {
             戦）は暫定基準です。継続者データの分析後に較正します。
           </p>
         </div>
+      </CardBody>
+    </Card>
+  );
+}
+
+/*
+ * 戦績がまだ届いていないあいだの価値メーターの場所取り。
+ * 何も置かずに戦績が届いてからカードを差し込むと、下のきずな以降が押し下がる。
+ * 対戦数が分からないので形は決められないが、解錠済み(比較モード)の大きさに揃えておく
+ * (詳細ページを繰り返し開くのは、記録を重ねたデッキであることが多いため)。
+ */
+export function DeckValueMeterSkeleton() {
+  return (
+    <Card className="w-full" aria-hidden>
+      <CardBody className="flex flex-col gap-3 px-3 py-3">
+        <div className="flex items-center gap-1.5">
+          <span className="text-tiny font-bold">
+            <PulseBar className="h-2.5 w-44" />
+          </span>
+        </div>
+        <div className="flex flex-col gap-2">
+          <div className="flex items-stretch gap-2">
+            {["w-16", "w-24"].map((labelWidth) => (
+              <div key={labelWidth} className="flex-1 rounded-xl bg-default-100 px-3 py-2">
+                <div className="text-[0.625rem] font-bold">
+                  <PulseBar className={`h-2 ${labelWidth}`} />
+                </div>
+                <span className="text-xl font-black leading-tight">
+                  <PulseBar className="h-4 w-14" />
+                </span>
+              </div>
+            ))}
+          </div>
+          <div className="flex items-center justify-center rounded-lg bg-default-50 py-1.5">
+            <span className="text-sm font-black">
+              <PulseBar className="h-2.5 w-40" />
+            </span>
+          </div>
+        </div>
+        <PendingNote />
       </CardBody>
     </Card>
   );

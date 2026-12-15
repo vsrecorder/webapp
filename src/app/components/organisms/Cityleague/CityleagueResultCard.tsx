@@ -299,7 +299,7 @@ export default function CityleagueResultCard({
   */
   }
 
-  // 順位の見え方(ラベル・枠色・バッジ色)はトレーナー情報ページの「入賞したシティリーグ」
+  // 順位の見え方(ラベル・枠色・バッジ色)は称号のパネル(ダッシュボード)の「入賞したシティリーグ」
   // (PlayerCityleagueResults)と共通のため utils/cityleagueRank に集約している。
   const getRankLabel = cityleagueRankLabel;
   const getBorderColor = cityleagueRankBorderClass;

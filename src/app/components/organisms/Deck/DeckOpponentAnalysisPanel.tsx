@@ -24,6 +24,7 @@ import { EXCLUDE_DEFAULT_MATCHES_QUERY } from "@app/utils/excludeDefaultMatches"
 import OpponentDeckDistributionChart from "@app/components/organisms/DeckUsage/OpponentDeckDistributionChart";
 import { CHART_BOX_NORMAL } from "@app/components/organisms/DeckUsage/pieChartLayout";
 import FetchError from "@app/components/molecules/FetchError";
+import { useFittedTabList } from "@app/hooks/useFittedTabList";
 import useOldestRecordEventDate from "@app/hooks/useOldestRecordEventDate";
 
 type PeriodMode = "all" | "month" | "environment" | "season" | "regulation";
@@ -56,6 +57,8 @@ export default function DeckOpponentAnalysisPanel({
   const userId = session?.user?.id;
 
   const [periodMode, setPeriodMode] = useState<PeriodMode>("all");
+  // タブの列は、収まっている間だけスクロールの箱でなくす(はみ出す幅の端末では横に送れるようにする)
+  const { tabListRef, tabListFitClass } = useFittedTabList();
   const [yearMonth, setYearMonth] = useState<string>(getCurrentYearMonth);
   const [environments, setEnvironments] = useState<EnvironmentType[]>([]);
   const [environmentId, setEnvironmentId] = useState<string>("");
@@ -156,6 +159,30 @@ export default function DeckOpponentAnalysisPanel({
     };
   }, []);
 
+  /*
+   * 集計の取得条件。いま選んでいる期間で実際に使う値だけを載せる。
+   *
+   * 取り直しはこの文字列が変わったときだけにする。以前は環境・シーズン・レギュレーションの
+   * 値そのものを取り直しの条件にしていたため、「全期間」のままでも、開いた直後に選択肢の
+   * 一覧が届いて初期値が入るたびに同じ集計を取り直していた(1回開くと同じ要求が3本出ていた)。
+   */
+  const statQuery = (() => {
+    // 勝率・対戦数は不戦勝・不戦敗を外して集計する(utils/excludeDefaultMatches)
+    const params = new URLSearchParams(EXCLUDE_DEFAULT_MATCHES_QUERY);
+    params.set("deck_id", deckId);
+    params.set("regulation_id", String(regulationId));
+    if (periodMode === "month" && yearMonth) {
+      params.set("year_month", yearMonth);
+    } else if (periodMode === "environment" && environmentId) {
+      params.set("environment_id", environmentId);
+    } else if (periodMode === "season" && season) {
+      params.set("season", season);
+    } else if (periodMode === "regulation" && standardRegulationId) {
+      params.set("standard_regulation_id", standardRegulationId);
+    }
+    return params.toString();
+  })();
+
   useEffect(() => {
     if (!userId || !deckId) return;
     let cancelled = false;
@@ -163,22 +190,8 @@ export default function DeckOpponentAnalysisPanel({
     async function fetchStat() {
       setIsLoading(true);
       try {
-        // 勝率・対戦数は不戦勝・不戦敗を外して集計する(utils/excludeDefaultMatches)
-        const params = new URLSearchParams(EXCLUDE_DEFAULT_MATCHES_QUERY);
-        params.set("deck_id", deckId);
-        params.set("regulation_id", String(regulationId));
-        if (periodMode === "month" && yearMonth) {
-          params.set("year_month", yearMonth);
-        } else if (periodMode === "environment" && environmentId) {
-          params.set("environment_id", environmentId);
-        } else if (periodMode === "season" && season) {
-          params.set("season", season);
-        } else if (periodMode === "regulation" && standardRegulationId) {
-          params.set("standard_regulation_id", standardRegulationId);
-        }
-
         const res = await fetch(
-          `/api/users/${userId}/opponent-deck-usage?${params.toString()}`,
+          `/api/users/${userId}/opponent-deck-usage?${statQuery}`,
           { cache: "no-store" },
         );
 
@@ -210,17 +223,7 @@ export default function DeckOpponentAnalysisPanel({
     return () => {
       cancelled = true;
     };
-  }, [
-    userId,
-    deckId,
-    periodMode,
-    yearMonth,
-    environmentId,
-    season,
-    standardRegulationId,
-    regulationId,
-    reloadKey,
-  ]);
+  }, [userId, deckId, statQuery, reloadKey]);
 
   // 「環境」と「レギュレーションマーク」はスタンダードのカードプールを前提にした
   // 区切りのため、
@@ -274,11 +277,17 @@ export default function DeckOpponentAnalysisPanel({
         <Tabs
           fullWidth
           size="sm"
+          ref={tabListRef}
           selectedKey={periodMode}
           onSelectionChange={(key) => setPeriodMode(key as PeriodMode)}
           classNames={{
             base: "w-full",
-            tabList: "w-full",
+            // 収まっている間は、HeroUI 既定の overflow-x-scroll を打ち消す(useFittedTabList)。
+            // overflow の指定を持つのにはみ出していない要素は、モーダルの中(対戦相手の分析)では
+            // iOS でその上から始めたスワイプを react-aria(usePreventScroll)が止める。
+            // タブとタブの隙間に指を置くと一覧が縦に動かなかった(他のモーダルのタブと同じ対策)。
+            // 幅 320px ほどの端末では「レギュレーションマーク」まで収まらないので、そのときは横に送れるようにする
+            tabList: `w-full ${tabListFitClass}`,
             tab: "h-9 px-0.5",
             tabContent: "font-bold text-[0.6875rem] leading-tight",
           }}

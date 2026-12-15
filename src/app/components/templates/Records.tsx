@@ -9,11 +9,18 @@ import FloatingButtonClearance from "@app/components/atoms/Floating/FloatingButt
 import CreateRecordFloating from "@app/components/atoms/Floating/CreateRecordFloating";
 
 import Records from "@app/components/organisms/Record/Records";
+import RecordListFilterBar from "@app/components/organisms/Record/Filter/RecordListFilterBar";
+import {
+  RECORD_LIST_FILTER_BAR_COLUMN,
+  RECORDS_TAB_BAR_POSITION,
+} from "@app/components/organisms/Record/Filter/recordListFilterBarLayout";
 
 import { RecordGetResponseType } from "@app/types/record";
 import { RECORDS_TABS, RecordsTab } from "@app/utils/recordListPrefs";
 import { writeRecordsSelectedTab } from "@app/utils/recordsSelectedTab";
-import { HEADER_BAR } from "@app/utils/headerBar";
+import { TOP_CHROME } from "@app/utils/headerBar";
+import { EMPTY_RECORD_LIST_FILTER, RecordListFilter, recordListFilterKey } from "@app/utils/recordListFilter";
+import { useRecordListFilterInUrl } from "@app/hooks/useRecordListFilterInUrl";
 
 const TAB_TITLES: Record<RecordsTab, string> = {
   all: "すべて",
@@ -22,14 +29,28 @@ const TAB_TITLES: Record<RecordsTab, string> = {
   unofficial: "自由形式",
 };
 
+// 条件を変えたあと、一覧の先頭へ戻す
+function scrollToTop() {
+  window.scrollTo({ top: 0, behavior: "auto" });
+}
+
 type Props = {
   // サーバで取った initialTab のタブの1ページ目。無ければクライアントで取る
   initial?: RecordGetResponseType | null;
   // サーバが cookie から読んだ選択中タブ(recordListPrefs)。initial はこのタブの一覧
   initialTab?: RecordsTab;
+  // URL のクエリから読んだ絞り込みの条件。initial はこの条件での一覧
+  initialFilter?: RecordListFilter;
+  // ログイン中の利用者(絞り込みの選択肢の取得に使う)
+  userId: string;
 };
 
-export default function TemplateRecords({ initial, initialTab = "all" }: Props) {
+export default function TemplateRecords({
+  initial,
+  initialTab = "all",
+  initialFilter = EMPTY_RECORD_LIST_FILTER,
+  userId,
+}: Props) {
   // サーバ描画と同じタブから始める(cookie に無ければ「すべて」)。
   // 以前は sessionStorage からマウント後に復元していたので、別のタブを選んでいた人には
   // 「すべて」の一覧が一瞬出てから切り替わって見えていた
@@ -46,7 +67,17 @@ export default function TemplateRecords({ initial, initialTab = "all" }: Props) 
     () => new Set([initialTab]),
   );
   // 「すべて」タブが空か（null=未判定）。全種別を含むため、これが空＝記録が1件も無い。
-  const [allEmpty, setAllEmpty] = useState<boolean | null>(null);
+  // サーバで取った「すべて」タブの条件なしの1ページ目が空なら、最初から空として描く
+  // (マウント後の判定を待つと、記録の無い人にも絞り込みバーが一瞬出て消え、レイアウトがずれる)
+  const [allEmpty, setAllEmpty] = useState<boolean | null>(() =>
+    initialTab === "all" &&
+    recordListFilterKey(initialFilter) === "" &&
+    initial != null &&
+    initial.records.length === 0 &&
+    !initial.has_next
+      ? true
+      : null,
+  );
 
   // 「すべて」タブの空判定を受け取る（全記録を含むため記録ゼロの検出に使える）。
   const handleAllEmptyChange = useCallback((isEmpty: boolean) => {
@@ -64,6 +95,36 @@ export default function TemplateRecords({ initial, initialTab = "all" }: Props) 
     tonamel: 0,
     unofficial: 0,
   });
+
+  /*
+   * 絞り込みの条件。全タブに共通(タブを切り替えても条件は保つ)。
+   * 条件は URL のクエリに持つ(useRecordListFilterInUrl)。詳細から戻ったときやリロードしたときに、
+   * サーバ描画の時点から同じ条件の一覧になる。サーバで取った1ページ目は条件が一致するときだけ使うので、
+   * URL の条件と食い違えば取り直しになる。
+   * 条件を変えたら、一覧の先頭から見せる
+   */
+  const { filter, filterKey, applyFilter, clearFilter } = useRecordListFilterInUrl({
+    initialFilter,
+    onApplied: scrollToTop,
+  });
+  const initialFilterKey = recordListFilterKey(initialFilter);
+
+  /*
+   * 条件が変わると一覧は先頭から取り直しになる。ほかのタブは選ばれたときに取るので、
+   * マウントは表示中のタブだけに戻す(見ていないタブの取り直しを走らせない)。
+   * シートを閉じ終えるのを待つ間にタブが切り替わっていても、いま選んでいるタブを残す。
+   * 描画中に合わせるので、古いマウントのまま新しい条件の一覧が一瞬作られることはない
+   */
+  const [mountedFilterKey, setMountedFilterKey] = useState(filterKey);
+  if (mountedFilterKey !== filterKey) {
+    setMountedFilterKey(filterKey);
+    setMountedTabs(new Set([selectedKey]));
+  }
+
+  // 条件が変わると一覧は先頭から取り直しになるので、覚えていたタブごとのスクロール位置は捨てる
+  useEffect(() => {
+    for (const tab of RECORDS_TABS) scrollPositions.current[tab] = 0;
+  }, [filterKey]);
 
   const handleSelectionChange = (key: React.Key) => {
     const tab = key as RecordsTab;
@@ -108,7 +169,7 @@ export default function TemplateRecords({ initial, initialTab = "all" }: Props) 
           size="md"
           selectedKey={selectedKey}
           onSelectionChange={handleSelectionChange}
-          className={`${HEADER_BAR} pl-1 pr-1`}
+          className={`fixed z-50 ${TOP_CHROME} ${RECORDS_TAB_BAR_POSITION} pl-1 pr-1`}
           classNames={{
             cursor: "",
             tab: "h-8",
@@ -122,6 +183,13 @@ export default function TemplateRecords({ initial, initialTab = "all" }: Props) 
         </Tabs>
       </div>
 
+      {/* 記録が1件も無い人には出さない(絞り込む対象が無い)。条件付きで開いたときは出す */}
+      {(allEmpty !== true || filterKey !== "") && (
+        <div className={RECORD_LIST_FILTER_BAR_COLUMN}>
+          <RecordListFilterBar userId={userId} filter={filter} tab={selectedKey} onChange={applyFilter} />
+        </div>
+      )}
+
       {RECORDS_TABS.map((tab) => (
         <div
           key={tab}
@@ -130,10 +198,16 @@ export default function TemplateRecords({ initial, initialTab = "all" }: Props) 
         >
           {mountedTabs.has(tab) && (
             <Records
+              // 条件が変わったら作り直す(読み込んだページ・カーソルを持ち越さない)
+              key={filterKey}
               event_type={tab}
               isActive={selectedKey === tab}
-              // サーバで取った1ページ目は、そのタブの一覧にだけ渡す
-              initialPage={tab === initialTab ? (initial ?? undefined) : undefined}
+              // サーバで取った1ページ目は、そのタブ・その条件の一覧にだけ渡す
+              initialPage={
+                tab === initialTab && filterKey === initialFilterKey ? (initial ?? undefined) : undefined
+              }
+              filter={filter}
+              onClearFilter={clearFilter}
               onEmptyChange={tab === "all" ? handleAllEmptyChange : undefined}
             />
           )}

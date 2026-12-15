@@ -10,7 +10,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
 /*
  * 入力モーダルの中身は別物なので、開いているかどうかだけ分かる形に置き換える
- * (実体は相手デッキ候補の取得を抱えており、マウントすると往復が走る)。
+ * (実体は相手のデッキ候補の取得を抱えており、マウントすると往復が走る)。
  * 「足す」「閉じる」はこのボタン側の振る舞いを確かめるために外から起こせるようにする。
  */
 vi.mock("@app/components/organisms/Match/Modal/CreateMatchModal", () => ({
@@ -52,6 +52,7 @@ function Harness({
 }) {
   const createMatch = useCreateMatchModal({
     record: target,
+    matches: null,
     setMatches: vi.fn(),
     autoOpenReady,
   });

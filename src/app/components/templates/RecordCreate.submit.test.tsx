@@ -109,6 +109,23 @@ const isDisabled = (el: HTMLElement) =>
  * 「記録作成失敗」と出て押し直せ、同じ記録が二重にできた。
  */
 describe("RecordCreate の自由形式の保存", () => {
+  it("イベント名を入れると record_form_filled、作成を押すと record_form_submit を送る(フォームのどこで止まったかの計測)", async () => {
+    localStorage.clear();
+    const { posts } = stubFetch();
+    renderUnofficialTab();
+
+    const sent = () => posts("/api/users/activity").flatMap((c) => c.body?.categories as string[]);
+    expect(sent()).not.toContain("record_form_filled");
+
+    fireEvent.change(titleInput(), { target: { value: "自主大会" } });
+    await waitFor(() => expect(sent()).toContain("record_form_filled"));
+    expect(sent()).not.toContain("record_form_submit");
+
+    fireEvent.click(createButton());
+    await waitFor(() => expect(push).toHaveBeenCalledWith(`/records/${RECORD_ID}`));
+    expect(sent()).toContain("record_form_submit");
+  });
+
   it("記録の作成に失敗したあとのやり直しでは、イベントを作り直さずに使い回す", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { posts } = stubFetch(new Set(["record"]));

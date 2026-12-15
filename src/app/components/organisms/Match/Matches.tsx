@@ -40,6 +40,7 @@ import { getSpriteBySlot } from "@app/utils/spriteSlot";
 import { hasPrizeCards } from "@app/utils/match";
 import { useTagResolver } from "@app/hooks/useTagResolver";
 import { errorMessageOf, httpErrorMessage } from "@app/utils/httpError";
+import { H_SCROLL_ROW } from "@app/utils/hScrollRow";
 
 type SectionKey = "qualifying" | "final" | "other";
 
@@ -214,6 +215,39 @@ function matchRowGradientClass(match: MatchGetResponseType): string {
     : "bg-linear-to-r from-danger/10 to-transparent dark:from-danger/15";
 }
 
+// 集計から外した対戦の行の背景。勝ち(緑)・負け(赤)の色を外し、勝率に入っていないことを
+// 色でも示す。「集計対象外」のチップと同じ warning の色にする(無彩色は BO3 の引き分けの色なので使わない)。
+const IGNORED_MATCH_ROW_CLASS =
+  "bg-linear-to-r from-warning/15 to-transparent dark:from-warning/15";
+
+// 集計から外した対戦の勝敗バッジ。結果(W/L)の文字は残し、色だけ warning にする。
+// 文字色は「集計対象外」のチップ(HeroUI の flat の warning)と同じ段にそろえる
+const IGNORED_MATCH_BADGE_COLOR_CLASS = "bg-warning/20 text-warning-700 dark:text-warning";
+
+// 勝敗バッジの色(勝ち=緑・負け=赤)
+function resultBadgeColorClass(victory: boolean): string {
+  return victory ? "bg-success/15 text-success" : "bg-danger/15 text-danger";
+}
+
+/*
+ * 集計から外した対戦は、画面では行とバッジを warning の色にする。ただしシェア画像には
+ * 「集計対象外」のチップを写さない(集計の設定は本人の管理用の情報)ので、色も勝敗の色のまま
+ * 写す。そのため画面用の class と、書き出し用の class(data-capture-class)を組で返す。
+ * captureThemedPng が複製の class を data-capture-class の値へ差し替える。
+ */
+function withIgnoredColor(
+  ignored: boolean | undefined,
+  base: string,
+  resultColor: string,
+  ignoredColor: string,
+): { className: string; "data-capture-class"?: string } {
+  if (!ignored) return { className: `${base} ${resultColor}` };
+  return {
+    className: `${base} ${ignoredColor}`,
+    "data-capture-class": `${base} ${resultColor}`,
+  };
+}
+
 type Props = {
   record: RecordGetByIdResponseType | null;
   // 対戦一覧は親で一元管理する(ヒーローの戦績と同じデータソースを共有し、
@@ -235,6 +269,29 @@ type Props = {
   // ボードのパネル内に置く場合は true。外側のカード枠(border/bg/影)を外す。
   flat?: boolean;
 };
+
+// この対戦だけを戦績集計から外している印。チップの行の先頭に置き、勝率に入っていないことが
+// 一覧で分かるようにする(記録ごと外しているときは記録の側で示すので、ここでは見ない)。
+//
+// シェア画像には含めない(capture-hide は captureThemedPng が複製後に取り除く目印)。記録ごと
+// 外したときのバナー(RecordHero の IgnoreStatsBanner)と同じ扱いで、集計の設定は本人の管理用の
+// 情報であり、人に見せる結果の画像に「この試合は数えていない」と写す必要は無い。
+function IgnoreStatsChip() {
+  return (
+    <Chip
+      size="sm"
+      variant="flat"
+      radius="sm"
+      color="warning"
+      classNames={{
+        base: "capture-hide h-4 px-1",
+        content: "px-1 text-[0.5rem] font-bold",
+      }}
+    >
+      集計対象外
+    </Chip>
+  );
+}
 
 export default function Matches({
   record,
@@ -290,6 +347,7 @@ export default function Matches({
   // 空状態のボタンが消えたときにモーダルごと破棄され、環境リターンが出なくなる
   const createMatch = useCreateMatchModal({
     record,
+    matches,
     setMatches,
     autoOpenReady: enableCreateMatchModalButton && !loading && !error,
   });
@@ -523,9 +581,12 @@ export default function Matches({
                                         パネルとの間は四辺とも 4px。行の角丸(8px)はパネルの角丸(12px)から
                                         その 4px を引いた値で、内側と外側の丸みが同心になる。 */}
                                     <div
-                                      className={`my-0.5 flex w-full items-center gap-1 rounded-lg ${matchRowGradientClass(
-                                        match,
-                                      )}`}
+                                      {...withIgnoredColor(
+                                        match.ignore_stats_flg,
+                                        "my-0.5 flex w-full items-center gap-1 rounded-lg",
+                                        matchRowGradientClass(match),
+                                        IGNORED_MATCH_ROW_CLASS,
+                                      )}
                                     >
                                       {/*
                                       並び替えボタンが表示される場合のみガターを描画する。
@@ -609,11 +670,14 @@ export default function Matches({
                                                   チーム
                                                 </span>
                                                 <span
-                                                  className={`flex h-7 w-7 items-center justify-center rounded-lg text-sm font-bold ${
-                                                    match.group_match_victory_flg
-                                                      ? "bg-success/15 text-success"
-                                                      : "bg-danger/15 text-danger"
-                                                  }`}
+                                                  {...withIgnoredColor(
+                                                    match.ignore_stats_flg,
+                                                    "flex h-7 w-7 items-center justify-center rounded-lg text-sm font-bold",
+                                                    resultBadgeColorClass(
+                                                      match.group_match_victory_flg,
+                                                    ),
+                                                    IGNORED_MATCH_BADGE_COLOR_CLASS,
+                                                  )}
                                                 >
                                                   {match.group_match_victory_flg
                                                     ? "W"
@@ -625,11 +689,12 @@ export default function Matches({
                                                   個人
                                                 </span>
                                                 <span
-                                                  className={`flex h-7 w-7 items-center justify-center rounded-lg text-sm font-bold ${
-                                                    match.victory_flg
-                                                      ? "bg-success/15 text-success"
-                                                      : "bg-danger/15 text-danger"
-                                                  }`}
+                                                  {...withIgnoredColor(
+                                                    match.ignore_stats_flg,
+                                                    "flex h-7 w-7 items-center justify-center rounded-lg text-sm font-bold",
+                                                    resultBadgeColorClass(match.victory_flg),
+                                                    IGNORED_MATCH_BADGE_COLOR_CLASS,
+                                                  )}
                                                 >
                                                   {match.victory_flg ? "W" : "L"}
                                                 </span>
@@ -637,13 +702,14 @@ export default function Matches({
                                             </div>
                                           ) : (
                                             <span
-                                              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-base font-bold ${
+                                              {...withIgnoredColor(
+                                                match.ignore_stats_flg && !match.draw_flg,
+                                                "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-base font-bold",
                                                 match.draw_flg
                                                   ? "bg-default-300/40 text-default-600"
-                                                  : match.victory_flg
-                                                    ? "bg-success/15 text-success"
-                                                    : "bg-danger/15 text-danger"
-                                              }`}
+                                                  : resultBadgeColorClass(match.victory_flg),
+                                                IGNORED_MATCH_BADGE_COLOR_CLASS,
+                                              )}
                                             >
                                               {match.draw_flg
                                                 ? "D"
@@ -673,6 +739,7 @@ export default function Matches({
                                                         : "不戦敗"}
                                                     </div>
                                                     <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                                                      {match.ignore_stats_flg && <IgnoreStatsChip />}
                                                       {/* BO3は独立したチップで示す
                                                           (チーム戦は勝敗バッジの「チーム/個人」表記で判別できるためチップ不要) */}
                                                       {match.bo3_flg && (
@@ -729,7 +796,8 @@ export default function Matches({
                                                     {/* 種別・先後・サイド数・タグを chip で表示。
                                                         タグが多くても行が縦に伸びて情報が見切れないよう、
                                                         折り返さず1行で横スクロールさせる([&>*]:shrink-0 で各chipを潰さない)。 */}
-                                                    <div className="mt-1 flex flex-nowrap items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
+                                                    <div className={`mt-1 flex flex-nowrap items-center gap-1 ${H_SCROLL_ROW} [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0`}>
+                                                      {match.ignore_stats_flg && <IgnoreStatsChip />}
                                                       {/* BO3は独立したチップで示す
                                                           (チーム戦は勝敗バッジの「チーム/個人」表記で判別できるためチップ不要) */}
                                                       {match.bo3_flg && (

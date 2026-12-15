@@ -95,3 +95,99 @@ describe("Modal の wrapper の高さ", () => {
     expect(className).toContain("items-start");
   });
 });
+
+/*
+ * モーダル本体を中身に押し広げさせない(min-w-0)。
+ * HeroUI の本体は flex の子で、既定では中身の最小幅より狭くならない。長い名前や横スクロールの列があると、
+ * 左右の余白が消えて画面いっぱいに広がっていた(2026-12-13)。jsdom は配置を計算しないので、指定の有無だけ見る。
+ */
+describe("Modal の本体の幅", () => {
+  afterEach(cleanup);
+
+  function renderBase(props: Partial<React.ComponentProps<typeof Modal>> = {}) {
+    render(
+      <Modal isOpen {...props}>
+        <ModalContent>
+          <ModalBody>本文</ModalBody>
+        </ModalContent>
+      </Modal>,
+    );
+    const bases = document.querySelectorAll('section[data-slot="base"], [role="dialog"][data-slot="base"]');
+    const base = bases[bases.length - 1] ?? screen.getAllByRole("dialog").pop();
+    if (!base) throw new Error("本体が見つからない");
+    return base.className.split(/\s+/);
+  }
+
+  it("中央のダイアログも下寄せシートも、未指定(auto)も min-w-0 が付く", () => {
+    expect(renderBase({ placement: "center" })).toContain("min-w-0");
+    cleanup();
+    expect(renderBase({ placement: "bottom" })).toContain("min-w-0");
+    cleanup();
+    expect(renderBase({})).toContain("min-w-0");
+  });
+
+  it("呼び出し側の base のクラスは残り、下寄せシートの上下の余白の打ち消しも残る", () => {
+    const sheet = renderBase({ placement: "bottom", classNames: { base: "max-h-[90%]" } });
+    expect(sheet).toContain("min-w-0");
+    expect(sheet).toContain("sm:my-0");
+    expect(sheet).toContain("max-h-[90%]");
+  });
+
+  it("呼び出し側が min-w-* を指定すれば、そちらが効く", () => {
+    const base = renderBase({ placement: "center", classNames: { base: "min-w-80" } });
+    expect(base).toContain("min-w-80");
+    expect(base).not.toContain("min-w-0");
+  });
+});
+
+/*
+ * 本文は縦にだけ送る。iOS では、縦にスクロールする本文の上で指を横に動かすと本文ごと左右に跳ねるため、
+ * すべてのモーダルの本文に横の跳ね返りを切る指定と touch-action を入れる(最初は webapp #155 で1つだけに入れた)。
+ */
+describe("Modal の本文の指の動き", () => {
+  afterEach(cleanup);
+
+  function renderBody(props: Partial<React.ComponentProps<typeof Modal>> = {}) {
+    render(
+      <Modal isOpen {...props}>
+        <ModalContent>
+          <ModalBody data-testid="body">本文</ModalBody>
+        </ModalContent>
+      </Modal>,
+    );
+    return screen.getByTestId("body").className.split(/\s+/);
+  }
+
+  it("本文に、横の跳ね返りを切る指定と、縦だけ送る指定(2本指の拡大は残す)が付く", () => {
+    for (const placement of ["center", "bottom", undefined] as const) {
+      const classes = renderBody({ placement });
+      expect(classes).toContain("overscroll-x-none");
+      expect(classes).toContain("touch-pan-y");
+      expect(classes).toContain("touch-pinch-zoom");
+      cleanup();
+    }
+  });
+
+  it("本文の中の縦にだけスクロールする箱(HeroUI の CardBody など)にも同じ指定を掛け、横にも送る箱は除く", () => {
+    const classes = renderBody({ scrollBehavior: "inside" });
+    const inner = "[&_.overflow-y-auto:not(.overflow-x-auto,.overflow-x-scroll)]";
+    expect(classes).toContain(`${inner}:touch-pan-y`);
+    expect(classes).toContain(`${inner}:touch-pinch-zoom`);
+  });
+
+  it("呼び出し側の本文のクラスは残る", () => {
+    const classes = renderBody({ classNames: { body: "px-2 overflow-y-auto" } });
+    expect(classes).toContain("px-2");
+    expect(classes).toContain("overflow-y-auto");
+    expect(classes).toContain("touch-pan-y");
+  });
+
+  it("呼び出し側が touch-* や overscroll-x-* を指定すれば、そちらが効く", () => {
+    const classes = renderBody({ classNames: { body: "touch-auto overscroll-x-contain" } });
+    expect(classes).toContain("touch-auto");
+    expect(classes).not.toContain("touch-pan-y");
+    expect(classes).not.toContain("touch-pinch-zoom");
+    expect(classes).toContain("overscroll-x-contain");
+    expect(classes).not.toContain("overscroll-x-none");
+  });
+});

@@ -43,6 +43,7 @@ import { scrollIntoViewAfterKeyboard } from "@app/utils/keyboard";
 
 import { useModalDragToClose } from "@app/hooks/useModalDragToClose";
 import { closingPassthroughClassNames } from "@app/utils/modal";
+import { H_SCROLL_ROW } from "@app/utils/hScrollRow";
 
 // モーダルを開いてからキャプチャ用DOMを描画するまでの待ち時間(ms)。
 // 開くアニメーションの最中に画面外のカードを描画すると、その重さがそのまま
@@ -480,7 +481,7 @@ export default function PanelShareModal({
                           className="h-auto w-full rounded-xl border border-divider bg-content2"
                         />
                       ) : (
-                        <div className="flex gap-2 overflow-x-auto pb-1">
+                        <div className={`flex gap-2 ${H_SCROLL_ROW} pb-1`}>
                           {images.map((img, index) => (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img

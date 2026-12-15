@@ -3,7 +3,6 @@
 // 施策E-2(環境の窓カード)・E-3(暫定値の環境補完)・対戦詳細で共有する。
 
 import { deckFingerprintKey, fingerprintKey } from "@app/utils/fingerprint";
-import { lastWeekValue } from "@app/utils/week";
 import {
   WeeklyDeckUsageGroupingType,
   WeeklyDeckUsageItemType,
@@ -70,33 +69,17 @@ export function findFirstSpritePosition(
   };
 }
 
-// 先週の週次デッキ使用率を取得する。取得できなければ null。
-async function fetchLastWeekUsage(
+// 週次デッキ使用率を取得する。取得できなければ例外を投げる
+// (呼び出し側の SWR が失敗として扱い、失敗した結果をキャッシュに残さないため)。
+export async function fetchWeeklyUsage(
+  week: string,
   grouping: WeeklyDeckUsageGroupingType,
-): Promise<WeeklyDeckUsageStatType | null> {
-  try {
-    const res = await fetch(
-      `/api/deck_meta/weekly_usage?week=${lastWeekValue()}&grouping=${grouping}`,
-      { cache: "no-store" },
-    );
-    if (!res.ok) return null;
-    return await res.json();
-  } catch {
-    return null;
-  }
-}
+): Promise<WeeklyDeckUsageStatType> {
+  const res = await fetch(`/api/deck_meta/weekly_usage?week=${week}&grouping=${grouping}`, {
+    cache: "no-store",
+  });
 
-// 施策E-3: 自分のデッキのスプライトから、先週の環境での立ち位置(順位・環境平均勝率)を引く。
-// 「暫定値の環境補完(借りて→返す)」で、個人勝率の錨となる同デッキの環境平均勝率を得るために使う。
-// 組み合わせ単位の立ち位置だけを使うため、1体目でまとめた集計は取得しない。
-export async function fetchDeckEnv(
-  spriteIds: string[],
-): Promise<{ position: DeckEnvPosition | null; hasEnvData: boolean } | null> {
-  if (spriteIds.length === 0) return null;
-  const stat = await fetchLastWeekUsage("exact");
-  if (!stat) return null;
-  return {
-    position: findDeckPosition(stat, spriteIds),
-    hasEnvData: rankableDecks(stat).length > 0,
-  };
+  if (!res.ok) throw new Error("Failed to fetch");
+
+  return await res.json();
 }

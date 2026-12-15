@@ -3,6 +3,7 @@ import Link from "next/link";
 import { LuCalendar, LuCalendarDays, LuCrown, LuLayers, LuTrophy } from "react-icons/lu";
 
 import CityleagueBrowseBar from "@app/components/organisms/Cityleague/CityleagueBrowseBar";
+import { H_SCROLL_ROW } from "@app/utils/hScrollRow";
 
 // 一覧のタブは直近シーズンしか遡れないため、過去の結果へ辿り着く導線をここに置く。
 // サーバコンポーネントのままにすることで、リンクがHTMLに載りクローラからも辿れる。
@@ -28,7 +29,7 @@ export default function CityleagueBrowseSection() {
         // 5つ(開催日を足した)で 390px 幅に収まるよう、横の余白は詰めてある
         // (以前の gap-2 / px-2.5 のままだと 43px はみ出し、右端の「大型大会」が見切れていた)。
         // 縦の余白(py)は変えないこと: 固定バー(CityleagueBrowseBar)の高さが変わる
-        className="flex items-center justify-center-safe gap-1.5 overflow-x-auto px-1.5 py-2"
+        className={`flex items-center justify-center-safe gap-1.5 ${H_SCROLL_ROW} px-1.5 py-2`}
       >
         {AXES.map((axis) => (
           <Link

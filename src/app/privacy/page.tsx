@@ -17,7 +17,7 @@ export default function Page() {
           Legal
         </span>
         <h1 className="text-2xl font-black">プライバシーポリシー</h1>
-        <p className="text-xs text-white/50 mt-1">最終改定日：2026年12月11日</p>
+        <p className="text-xs text-white/50 mt-1">最終改定日：2026年12月16日</p>
       </div>
 
       <div className="max-w-3xl mx-auto w-full px-4 pt-8 pb-12 flex flex-col gap-4">

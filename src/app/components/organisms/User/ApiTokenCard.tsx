@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, CardBody, useDisclosure } from "@heroui/react";
-import { LuBot, LuChevronDown, LuTriangleAlert } from "react-icons/lu";
+import { LuBot, LuChevronDown, LuInfo, LuTriangleAlert } from "react-icons/lu";
 
 import PanelHeading from "@app/components/atoms/PanelHeading";
 import FetchErrorBox from "@app/components/molecules/FetchErrorBox";
@@ -13,7 +13,7 @@ import RevokeApiTokenModal from "@app/components/organisms/User/Modal/RevokeApiT
 
 import { useSeededResource } from "@app/hooks/useSeededResource";
 import { ApiTokenGetResponseType, ApiTokenType } from "@app/types/api_token";
-import { usableApiTokenCount } from "@app/utils/apiToken";
+import { MCP_URL_OPENED_PARAM, MCP_URL_OPENED_VALUE, usableApiTokenCount } from "@app/utils/apiToken";
 import { formatJSTDateNumeric } from "@app/utils/date";
 import { noteServerSnapshot } from "@app/utils/serverSnapshot";
 
@@ -31,6 +31,8 @@ type Props = {
   initialFetchedAt?: number | null;
   // 接続先(MCP エンドポイント)の URL
   mcpUrl: string;
+  // 接続先の URL をブラウザで開いて送られてきたか(ページが URL の印を読んで渡す)
+  openedMcpUrl?: boolean;
 };
 
 const TITLE = "AI エージェント連携";
@@ -186,12 +188,27 @@ function ApiTokenRow({ token, onRevoke }: RowProps) {
  *     空振りする(本番ビルドで再現した。2026-12-11)。
  * 対戦の追加(CreateMatchModalButton)と同じく、開閉の状態を見て、閉じたときに1回だけ呼ぶ。
  *
+ * ■ 接続先の URL をブラウザで開いて送られてきた人には、何が起きたかを説明する
+ * 接続先の URL は AI エージェントの設定に貼るものだが、ブラウザで開く人がいる(X のリンクを押す、
+ * スマホの AI アプリに渡したらブラウザで開かれた、など)。core-apiserver はその人を
+ * `/users?from=mcp` へ送る(utils/apiToken.ts の MCP_URL_OPENED_PARAM)。印が無かった頃は、
+ * いつものトレーナー情報が開くだけで、着いた人には理由が分からなかった(2026-12-17、本番で
+ * キーを発行した人が Google アプリから URL を開き、そのまま別の画面へ移っていた)。
+ * 印はページ(サーバ側)が読んで渡す(最初の描画から説明を出し、あとから現れてずれないように)。
+ * 印があれば、この欄までスクロールし、説明を出し、「つなぎ方」を開く。印は URL から消す
+ * (「戻る」や読み込み直しで、同じ説明を何度も出さない。PlayerLinkCard の ?link_player=1 と同じ)。
+ *
  * ■ 発行のモーダルが開いている間は、欄を消さない
  * 「無効・キーが無い → 何も出さない」は、モーダルごと消す。キーを表示している最中に、裏の
  * 取り直しがそう返すと(機能を止めた直後など)、控える前のキーが消える。開いている間は出したままにし、
  * 閉じたときに消す。
  */
-export default function ApiTokenCard({ initial, initialFetchedAt = null, mcpUrl }: Props) {
+export default function ApiTokenCard({
+  initial,
+  initialFetchedAt = null,
+  mcpUrl,
+  openedMcpUrl = false,
+}: Props) {
   const { data, loading, error, retry, setData } = useSeededResource(
     "api_tokens",
     fetchApiTokens,
@@ -200,6 +217,33 @@ export default function ApiTokenCard({ initial, initialFetchedAt = null, mcpUrl 
   const { isOpen, onOpen, onOpenChange } = useDisclosure();
   const [revokeTarget, setRevokeTarget] = useState<ApiTokenType | null>(null);
   const router = useRouter();
+
+  // 接続先の URL をブラウザで開いて送られてきた人の扱い(上の「■ 接続先の URL を…」を参照)
+  const cardRef = useRef<HTMLDivElement>(null);
+  const guideRef = useRef<HTMLDetailsElement>(null);
+  const handledMcpUrl = useRef(false);
+  // 機能が無効の間は「つなぎ方」が無いので、説明も出さない
+  const showMcpUrlNotice = openedMcpUrl && data?.enabled === true;
+
+  // 欄が出るかどうかが決まってから1回だけ(一覧の取得中は欄が無く、スクロールする先が無い。
+  // 取り直しのたびにスクロールし直さない)。欄を出さない利用者でも、印は消す
+  useEffect(() => {
+    if (!openedMcpUrl || data === null || handledMcpUrl.current) return;
+    handledMcpUrl.current = true;
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get(MCP_URL_OPENED_PARAM) === MCP_URL_OPENED_VALUE) {
+      params.delete(MCP_URL_OPENED_PARAM);
+      const query = params.toString();
+      window.history.replaceState(null, "", query ? `?${query}` : window.location.pathname);
+    }
+
+    if (!data.enabled) return;
+
+    if (guideRef.current) guideRef.current.open = true;
+    // jsdom には scrollIntoView が無い
+    cardRef.current?.scrollIntoView?.({ block: "start" });
+  }, [openedMcpUrl, data]);
 
   // マウント直後に1回だけ、渡された一覧が取りたてでなければ裏で取り直す。サーバから
   // 渡されなかったとき(initial が null)は useSeededResource が自分で取りに行くので、何もしない。
@@ -254,9 +298,22 @@ export default function ApiTokenCard({ initial, initialFetchedAt = null, mcpUrl 
 
   return (
     <>
-      <Card className="shadow-md">
+      {/* scroll-mt-20 は、スクロールしてきたときに固定ヘッダーの下に潜らせないため */}
+      <Card ref={cardRef} className="shadow-md scroll-mt-20">
         <CardBody className="flex flex-col gap-3 p-4">
           <CardHeading />
+
+          {showMcpUrlNotice && (
+            <div
+              role="status"
+              className="flex items-start gap-2 rounded-xl bg-primary-50 p-3 text-xs leading-relaxed text-primary-700"
+            >
+              <LuInfo className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                いま開いた URL は、AI エージェントの設定に登録するための接続先で、ブラウザでは使えません。下の「つなぎ方」の手順で、アクセスキーと一緒に AI エージェントへ登録してください。
+              </span>
+            </div>
+          )}
 
           <p className="text-xs leading-relaxed text-default-500">
             Muse などの AI エージェントに、あなたの対戦記録やデッキを読ませて、振り返りや分析を頼めます。AI に渡すのは読み取り専用のアクセスキーで、記録が書き換わることはありません。
@@ -297,7 +354,7 @@ export default function ApiTokenCard({ initial, initialFetchedAt = null, mcpUrl 
                 </span>
               )}
 
-              <details className="group">
+              <details ref={guideRef} className="group">
                 <summary className="flex cursor-pointer list-none items-center gap-1 text-xs font-bold text-default-600 [&::-webkit-details-marker]:hidden">
                   <LuChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" />
                   つなぎ方

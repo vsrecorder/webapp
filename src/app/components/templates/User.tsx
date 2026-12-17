@@ -18,6 +18,8 @@ type Props = {
   apiTokensFetchedAt: number | null;
   // AI エージェントの接続先(MCP エンドポイント)の URL
   mcpUrl: string;
+  // 接続先の URL をブラウザで開いて送られてきたか(URL の ?from=mcp。ApiTokenCard が説明を出す)
+  openedMcpUrl?: boolean;
   // 名前とユーザID・連携・Myジムのカードが最初に出す値(ページがサーバで取る)。
   // 渡さないと、各カードが骨格から始めて自分で取る
   initialData?: UserPageInitialDataType;
@@ -36,6 +38,7 @@ export default function TemplateUser({
   apiTokens,
   apiTokensFetchedAt,
   mcpUrl,
+  openedMcpUrl = false,
   initialData,
   pushCardState = null,
 }: Props) {
@@ -46,7 +49,12 @@ export default function TemplateUser({
       <UserIdentityCard userId={id} initial={initialData?.user} initialFetchedAt={fetchedAt} />
       <PushNotificationCard initialState={pushCardState} />
       <PlayerLinkCard initial={initialData?.userPlayer} initialFetchedAt={fetchedAt} />
-      <ApiTokenCard initial={apiTokens} initialFetchedAt={apiTokensFetchedAt} mcpUrl={mcpUrl} />
+      <ApiTokenCard
+        initial={apiTokens}
+        initialFetchedAt={apiTokensFetchedAt}
+        mcpUrl={mcpUrl}
+        openedMcpUrl={openedMcpUrl}
+      />
       <MyGymCard initial={initialData?.myGyms} initialFetchedAt={fetchedAt} />
     </div>
   );

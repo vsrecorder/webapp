@@ -97,9 +97,9 @@ function stubFetch(server: ApiTokenGetResponseType, handler?: Handler) {
 }
 
 // サーバが渡す一覧(initial)と、取り直したときにサーバが返す一覧を同じにして描画する
-function renderCard(initial: ApiTokenGetResponseType, handler?: Handler) {
+function renderCard(initial: ApiTokenGetResponseType, handler?: Handler, openedMcpUrl = false) {
   const stub = stubFetch(initial, handler);
-  const view = render(<ApiTokenCard initial={initial} mcpUrl={MCP_URL} />);
+  const view = render(<ApiTokenCard initial={initial} mcpUrl={MCP_URL} openedMcpUrl={openedMcpUrl} />);
   return { ...stub, ...view };
 }
 
@@ -523,6 +523,15 @@ describe("ApiTokenCard: 一覧", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Muse に送る文をコピーする" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(musePrompt(MCP_URL)));
+  });
+
+  it("つなぎ方に、接続を確かめた AI エージェントを書く", () => {
+    renderCard(list());
+
+    expect(document.body.textContent).toContain("接続を確かめた AI エージェントは、Muse と VS Code です。");
+    // どちらのタブを選んでいても出す(タブの外に置く)
+    fireEvent.click(screen.getByRole("button", { name: "ほかの AI エージェント" }));
+    expect(screen.getByText(/接続を確かめた AI エージェントは/)).toBeTruthy();
   });
 
   it("つなぎ方に、あとから増えた機能が使えないときはコネクタを作り直すよう案内する", () => {
@@ -1200,5 +1209,43 @@ describe("ApiTokenCard: 無効化", () => {
 
     await waitFor(() => expect(toasts()).toHaveLength(1));
     await waitFor(() => expect(rowTexts()).toHaveLength(0));
+  });
+});
+
+describe("ApiTokenCard: 接続先の URL をブラウザで開いて送られてきた人", () => {
+  beforeEach(() => {
+    window.history.replaceState(null, "", "/users?from=mcp&utm_source=x");
+  });
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("説明を出し、つなぎ方を開き、欄までスクロールして、URL から印だけを消す", async () => {
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: scrollIntoView });
+    renderCard(list(), undefined, true);
+
+    const notice = await screen.findByRole("status");
+    expect(notice.textContent).toContain("AI エージェントの設定に登録するための接続先で、ブラウザでは使えません");
+    expect(document.querySelector("details")?.open).toBe(true);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+    // ほかのクエリは残す
+    expect(window.location.search).toBe("?utm_source=x");
+    delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
+  it("機能が無効の間は説明を出さないが、印は消す", async () => {
+    renderCard(list({ enabled: false, api_tokens: [token()] }), undefined, true);
+
+    await waitFor(() => expect(window.location.search).toBe("?utm_source=x"));
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("印が無ければ説明を出さず、つなぎ方も閉じたまま", () => {
+    window.history.replaceState(null, "", "/users");
+    renderCard(list(), undefined, false);
+
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(document.querySelector("details")?.open).toBe(false);
   });
 });

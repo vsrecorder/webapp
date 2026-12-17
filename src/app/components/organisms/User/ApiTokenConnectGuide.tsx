@@ -195,6 +195,12 @@ export default function ApiTokenConnectGuide({ mcpUrl, showRecreateHint = false 
         </GuidePanel>
       </div>
 
+      {/* 実際につながったことを確かめた AI だけを書く(Muse は運営者、VS Code は本番のログで確認。
+          2026-12-17)。キーを入れる欄の無い AI に URL を渡してしまう人がいたので、書いておく */}
+      <p>
+        接続を確かめた AI エージェントは、Muse と VS Code です。アクセスキーを登録できない AI エージェントには、つなげません。
+      </p>
+
       <p>
         つながったら、「最近の対戦を振り返って」「よく負けている相手のデッキは？」のように聞いてください。
       </p>

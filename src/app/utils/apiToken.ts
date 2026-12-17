@@ -7,6 +7,14 @@ import { ApiTokenType } from "@app/types/api_token";
  * 揃えてある。こちらだけ変えても上流が 400 で断るので、変えるときは両方を直す。
  */
 
+/**
+ * 接続先(MCP エンドポイント)の URL をブラウザで開いた人を、core-apiserver がトレーナー情報のページへ
+ * 送るときに付ける印(`/users?from=mcp`。core-apiserver の controller.mcpBrowserRedirectPath と揃える)。
+ * 印があれば、AI エージェント連携の欄がその人に説明を出す(ApiTokenCard)。
+ */
+export const MCP_URL_OPENED_PARAM = "from";
+export const MCP_URL_OPENED_VALUE = "mcp";
+
 /** 名前の上限(文字数)。上流の entity.ApiTokenNameMaxLength */
 export const API_TOKEN_NAME_MAX_LENGTH = 32;
 

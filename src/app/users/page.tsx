@@ -4,7 +4,7 @@ import { auth } from "@app/auth";
 import { redirectToSignIn, type SearchParams } from "@app/utils/signInReturnServer";
 
 import TemplateUser from "@app/components/templates/User";
-import { mcpEndpointUrl } from "@app/utils/apiToken";
+import { MCP_URL_OPENED_PARAM, MCP_URL_OPENED_VALUE, mcpEndpointUrl } from "@app/utils/apiToken";
 import { getApiTokensForPage } from "@app/utils/apiTokenServer";
 import { PUSH_CARD_STATE_COOKIE, parsePushCardStateCookie } from "@app/utils/pushCardState";
 import { getUserPageInitialData } from "@app/utils/userPageServer";
@@ -15,8 +15,9 @@ type Props = {
 
 export default async function Page({ searchParams }: Props) {
   const session = await auth();
+  const params = await searchParams;
   if (!session) {
-    redirectToSignIn("/users", await searchParams);
+    redirectToSignIn("/users", params);
   }
 
   // AI エージェント連携のカードは、機能が無効でキーも無ければ何も出さない。出すかどうかを
@@ -40,6 +41,8 @@ export default async function Page({ searchParams }: Props) {
       apiTokens={apiTokens?.list ?? null}
       apiTokensFetchedAt={apiTokens?.fetchedAt ?? null}
       mcpUrl={mcpEndpointUrl(process.env.VSRECORDER_DOMAIN ?? "")}
+      // 接続先の URL をブラウザで開いた人は、core-apiserver が ?from=mcp を付けてここへ送る
+      openedMcpUrl={params[MCP_URL_OPENED_PARAM] === MCP_URL_OPENED_VALUE}
       initialData={initialData}
       pushCardState={pushCardState}
     />

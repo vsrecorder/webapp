@@ -11,6 +11,7 @@ async function getUserStatHistory(
   userId: string,
   period: string,
   season: string,
+  year: string,
   deckId: string,
   regulationId: string,
   excludeDefaultMatches: string,
@@ -19,6 +20,8 @@ async function getUserStatHistory(
   const params = new URLSearchParams();
   if (period) params.set("period", period);
   if (season) params.set("season", season);
+  // period=year のときの暦年(YYYY)
+  if (year) params.set("year", year);
   if (deckId) params.set("deck_id", deckId);
   if (regulationId) params.set("regulation_id", regulationId);
   // 不戦勝・不戦敗を集計から外すかどうか。未指定(=含める)のときは付けない
@@ -55,6 +58,7 @@ export async function GET(
   const { searchParams } = new URL(request.url);
   const period = searchParams.get("period") ?? "";
   const season = searchParams.get("season") ?? "";
+  const year = searchParams.get("year") ?? "";
   const deckId = searchParams.get("deck_id") ?? "";
   const regulationId = searchParams.get("regulation_id") ?? "";
   const excludeDefaultMatches = searchParams.get("exclude_default_matches") ?? "";
@@ -64,6 +68,7 @@ export async function GET(
       id,
       period,
       season,
+      year,
       deckId,
       regulationId,
       excludeDefaultMatches,

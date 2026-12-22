@@ -16,6 +16,7 @@ import LinkButton from "@app/components/molecules/LinkButton";
 import RecapPeriodTile, {
   gridTileColorIndex,
 } from "@app/components/organisms/Report/RecapPeriodTile";
+import RecapYearTile from "@app/components/organisms/Report/RecapYearTile";
 
 import { EnvironmentType } from "@app/types/environment";
 import { UserStatType } from "@app/types/user_stat";
@@ -28,6 +29,7 @@ import { selectableEnvironments } from "@app/utils/recapPeriod";
 import { lastWeekValue, weekRangeLabel } from "@app/utils/week";
 import { EXCLUDE_DEFAULT_MATCHES_QUERY } from "@app/utils/excludeDefaultMatches";
 import { currentYearMonth, daysInMonth, yearMonthLabel } from "@app/utils/yearMonth";
+import { isFeaturedReportYear, selectableReportYears, yearLabel } from "@app/utils/year";
 
 // 月・環境それぞれの表示上限。古い期間まで無制限に並べても選ぶ意味がないため区切る。
 const MAX_TILES_PER_KIND = 6;
@@ -66,11 +68,19 @@ type TimelineItem = {
   sortAt: number;
 };
 
-// 入口に並べる材料(月次履歴・環境ごとの戦績・先週の戦績)
+// 年ごとの戦績。記録がある年だけをタイルに出すために引く
+type YearStat = {
+  year: string;
+  stat: UserStatType;
+};
+
+// 入口に並べる材料(月次履歴・環境ごとの戦績・先週の戦績・年ごとの戦績)
 type ReportIndexData = {
   history: UserStatMonthlyType[];
   environmentStats: EnvironmentStat[];
   lastWeekStat: UserStatType | null;
+  // 新しい年から。この項目が入る前に控えた一覧(戻ってきたときの控え)には無い
+  yearStats?: YearStat[];
 };
 
 async function fetchReportIndexData(userId: string): Promise<ReportIndexData> {
@@ -164,7 +174,36 @@ async function fetchReportIndexData(userId: string): Promise<ReportIndexData> {
       entry !== null && entry.stat.total_matches > 0,
   );
 
-  return { history, environmentStats, lastWeekStat };
+  /*
+   * 年のレポート。出す年(12月になった今年と、終わった年)の戦績を引き、記録がある年だけ残す。
+   *
+   * 応答の year が頼んだ年と一致することも確かめる。上流が古い(year を知らない)と、期間の指定なし
+   * として当月の数字が返るので、それを年の戦数として出さない(そのときは年のタイルを出さない)。
+   */
+  const yearResults = await Promise.all(
+    selectableReportYears(oldest?.event_date ?? null).map(
+      async (year): Promise<YearStat | null> => {
+        try {
+          const res = await fetch(
+            `/api/users/${userId}/stat?year=${year}&${EXCLUDE_DEFAULT_MATCHES_QUERY}`,
+            { cache: "no-store" },
+          );
+          if (!res.ok) return null;
+          const stat: UserStatType = await res.json();
+          return stat.year === year ? { year, stat } : null;
+        } catch {
+          // 1つ引けなくても他のタイルは出す
+          return null;
+        }
+      },
+    ),
+  );
+
+  const yearStats = yearResults.filter(
+    (entry): entry is YearStat => entry !== null && entry.stat.total_matches > 0,
+  );
+
+  return { history, environmentStats, lastWeekStat, yearStats };
 }
 
 /*
@@ -174,6 +213,10 @@ async function fetchReportIndexData(userId: string): Promise<ReportIndexData> {
  * 月と環境は種類で分けず、新しい順の1本の並びにする（環境は終了日を基準にする）。
  * 並ぶのは記録がある月と、記録を始めてから終わった環境だけで、
  * 全期間を機械的に並べることはしない。
+ *
+ * 年のレポート(12月になった今年と、終わった年)は年に一度の特別な1本なので、
+ * その年の12月と翌年の1月は、時系列には混ぜず今月のタイルより上に大きく置く
+ * (utils/year の isFeaturedReportYear)。それ以外の時期は、ほかの期間と同じ並びに混ぜる。
  */
 export default function TemplateUserReportIndex({ userId }: Props) {
   // 先週の戦績は、先週に記録があるときだけグリッドの先頭に週次のタイルを出すのに使う
@@ -209,6 +252,13 @@ export default function TemplateUserReportIndex({ userId }: Props) {
   const history = useMemo(() => index?.history ?? [], [index]);
   const environmentStats = useMemo(() => index?.environmentStats ?? [], [index]);
   const lastWeekStat = index?.lastWeekStat ?? null;
+  const yearStats = useMemo(() => index?.yearStats ?? [], [index]);
+
+  // いちばん上に大きく出す年(その年の12月と翌年の1月だけ)。無ければ null
+  const featuredYear = useMemo(
+    () => yearStats.find(({ year }) => isFeaturedReportYear(year)) ?? null,
+    [yearStats],
+  );
 
   const thisMonth = currentYearMonth();
 
@@ -249,8 +299,21 @@ export default function TemplateUserReportIndex({ userId }: Props) {
       sortAt: new Date(environment.to_date).getTime(),
     }));
 
-    return [...months, ...envs].sort((a, b) => b.sortAt - a.sortAt);
-  }, [history, thisMonth, environmentStats]);
+    // 大きく出す年以外の年。その年の末日を基準に、月や環境と同じ並びに混ぜる
+    const years: TimelineItem[] = yearStats
+      .filter((entry) => entry !== featuredYear)
+      .map(({ year, stat }) => ({
+        key: `year-${year}`,
+        href: `/users/report/years/${year}`,
+        kindLabel: "ANNUAL",
+        title: `${yearLabel(year)}のまとめ`,
+        subtitle: `${stat.total_matches}戦 ・ 勝率 ${(stat.win_rate * 100).toFixed(1)}%`,
+        isWide: true,
+        sortAt: new Date(Number(year), 11, 31).getTime(),
+      }));
+
+    return [...months, ...envs, ...years].sort((a, b) => b.sortAt - a.sortAt);
+  }, [history, thisMonth, environmentStats, yearStats, featuredYear]);
 
   // 画像を持つのは環境のタイルだけで、並びの先頭に来るその1枚が LCP になる。
   // 遅延読み込みのままだと表示が遅れるため、先頭の1枚だけ即時読み込みにする。
@@ -265,7 +328,10 @@ export default function TemplateUserReportIndex({ userId }: Props) {
     lastWeekStat && lastWeekStat.total_matches > 0 ? lastWeekStat : null;
 
   const hasAnything =
-    (thisMonthRow?.total_matches ?? 0) > 0 || timeline.length > 0 || lastWeekTile !== null;
+    (thisMonthRow?.total_matches ?? 0) > 0 ||
+    timeline.length > 0 ||
+    lastWeekTile !== null ||
+    yearStats.length > 0;
 
   return (
     <div className="mx-auto flex w-full max-w-md flex-col gap-6 pt-4 pb-6">
@@ -293,9 +359,20 @@ export default function TemplateUserReportIndex({ userId }: Props) {
                 バトルレポート
               </h1>
               <p className="text-xs leading-relaxed text-default-400">
-                週毎・月毎・環境毎の戦績を、画像にしてシェアできます
+                週毎・月毎・環境毎・年毎の戦績を、画像にしてシェアできます
               </p>
             </div>
+
+            {/* 年のレポート。その年の12月と翌年の1月だけ、今月より上に大きく置く */}
+            {featuredYear && (
+              <RecapYearTile
+                href={`/users/report/years/${featuredYear.year}`}
+                id={reportTileAnchorId(`year-${featuredYear.year}`)}
+                onNavigate={() => markReturn(`year-${featuredYear.year}`)}
+                year={featuredYear.year}
+                subtitle={`${featuredYear.stat.total_matches}戦 ・ 勝率 ${(featuredYear.stat.win_rate * 100).toFixed(1)}%`}
+              />
+            )}
 
             {/* 今月は必ず先頭に大きく置く。記録が無くても入口は見せる */}
             <RecapPeriodTile

@@ -1,7 +1,8 @@
 // ふりかえりレポートの対象期間。
 //
 // 週次(/users/report/weeks/[week])・月次(/users/report/[yearMonth])・
-// 環境別(/users/report/environments/[id])で集計APIに渡すパラメータもカードの言い回しも
+// 年(/users/report/years/[year])・環境別(/users/report/environments/[id])で
+// 集計APIに渡すパラメータもカードの言い回しも
 // 変わるため、期間の種類をここに畳んで各カードは「期間の見出し」「集計クエリ」だけを
 // 見ればよい形にする。
 //
@@ -24,11 +25,14 @@ import {
   shortYearMonthLabel,
   yearMonthLabel,
 } from "@app/utils/yearMonth";
+import { addYears, yearLabel } from "@app/utils/year";
 
 export type RecapPeriod =
   // week は週の月曜日 "YYYY-MM-DD"（core-api の week パラメータ・utils/week.ts と同じ形式）
   | { kind: "week"; week: string }
   | { kind: "month"; yearMonth: string }
+  // year は暦年 "YYYY"(1月1日〜12月31日。core-api の year パラメータと同じ形式)
+  | { kind: "year"; year: string }
   | { kind: "environment"; environment: EnvironmentType };
 
 /*
@@ -43,15 +47,17 @@ export type RecapPeriod =
  */
 export function periodQuery(period: RecapPeriod): string {
   if (period.kind === "week") return `week=${period.week}`;
+  if (period.kind === "year") return `year=${period.year}`;
   return period.kind === "month"
     ? `year_month=${period.yearMonth}`
     : `environment_id=${period.environment.id}`;
 }
 
 // URL のパス。週は /users/report/weeks/2026-08-17、月は /users/report/2026-08、
-// 環境は /users/report/environments/{id}
+// 年は /users/report/years/2026、環境は /users/report/environments/{id}
 export function periodHref(period: RecapPeriod): string {
   if (period.kind === "week") return `/users/report/weeks/${period.week}`;
+  if (period.kind === "year") return `/users/report/years/${period.year}`;
   return period.kind === "month"
     ? `/users/report/${period.yearMonth}`
     : `/users/report/environments/${period.environment.id}`;
@@ -60,12 +66,14 @@ export function periodHref(period: RecapPeriod): string {
 // 同じ期間か（セレクタの選択状態の判定に使う）
 export function periodValue(period: RecapPeriod): string {
   if (period.kind === "week") return `week:${period.week}`;
+  if (period.kind === "year") return `year:${period.year}`;
   return period.kind === "month" ? period.yearMonth : `env:${period.environment.id}`;
 }
 
 // レポート上部の英字ラベル。一覧のタイルと同じ呼び方に揃えてある
 export function periodKindLabel(period: RecapPeriod): string {
   if (period.kind === "week") return "WEEKLY REPORT";
+  if (period.kind === "year") return "ANNUAL REPORT";
   return period.kind === "month" ? "MONTHLY REPORT" : "ENVIRONMENT REPORT";
 }
 
@@ -73,10 +81,11 @@ function jstYearMonth(date: Date | string): string {
   return toJSTDateString(date).slice(0, 7);
 }
 
-// カード右上の短いラベル。週は "08.17 - 08.23"、月は "2026.08"、
+// カード右上の短いラベル。週は "08.17 - 08.23"、月は "2026.08"、年は "2026"、
 // 環境は "2026.03 - 06"（年をまたぐなら両方に年を出す）
 export function periodShortLabel(period: RecapPeriod): string {
   if (period.kind === "week") return shortWeekRangeLabel(period.week);
+  if (period.kind === "year") return period.year;
   if (period.kind === "month") return shortYearMonthLabel(period.yearMonth);
 
   const from = jstYearMonth(period.environment.from_date);
@@ -89,28 +98,30 @@ export function periodShortLabel(period: RecapPeriod): string {
     : `${from.replace("-", ".")} - ${toYear}.${toMonth}`;
 }
 
-// 一覧やページタイトルで使う名前。週は "8/17〜8/23の週"、月は "2026年8月"、
+// 一覧やページタイトルで使う名前。週は "8/17〜8/23の週"、月は "2026年8月"、年は "2026年"、
 // 環境は "『メガリザードンex』環境"
 export function periodTitle(period: RecapPeriod): string {
   if (period.kind === "week") return `${weekRangeLabel(period.week)}の週`;
+  if (period.kind === "year") return yearLabel(period.year);
   return period.kind === "month"
     ? yearMonthLabel(period.yearMonth)
     : `『${period.environment.title}』環境`;
 }
 
-// 本文で主語の前に置く言い回し。週は「8/17〜8/23の週、」、月は「8月、」、
+// 本文で主語の前に置く言い回し。週は「8/17〜8/23の週、」、月は「8月、」、年は「2026年、」、
 // 環境は「『メガリザードンex』環境で、」。
 // 環境名は長くなりうるが、どの環境のレポートかは本文で名指しする方が伝わるため、
 // 折り返す前提で入れている（受け側は行の折り返しを許容すること）。
 export function periodSubjectPrefix(period: RecapPeriod): string {
   if (period.kind === "week") return `${weekRangeLabel(period.week)}の週、`;
+  if (period.kind === "year") return `${yearLabel(period.year)}、`;
   return period.kind === "month"
     ? `${monthOnlyLabel(period.yearMonth)}、`
     : `『${period.environment.title}』環境で、`;
 }
 
 // 期間の名前に続けて「〜で集めた」「〜に出場した」と書くときの助詞。
-// 環境は場所のように「で」、月・週は時なので「に」(「8月で集めた」は座りが悪い)。
+// 環境は場所のように「で」、年・月・週は時なので「に」(「8月で集めた」は座りが悪い)。
 export function periodParticle(period: RecapPeriod): "で" | "に" {
   return period.kind === "environment" ? "で" : "に";
 }
@@ -119,6 +130,7 @@ export function periodParticle(period: RecapPeriod): "で" | "に" {
 // periodSubjectPrefix と同じく環境名を名指しする（受け側は行の折り返しを許容すること）。
 export function periodPossessive(period: RecapPeriod): string {
   if (period.kind === "week") return `${weekRangeLabel(period.week)}の週`;
+  if (period.kind === "year") return yearLabel(period.year);
   return period.kind === "month"
     ? monthOnlyLabel(period.yearMonth)
     : `『${period.environment.title}』環境`;
@@ -143,13 +155,15 @@ export function periodHeadingFontSize(period: RecapPeriod, base: number): number
 // 締めのカードで「次はいつ」と呼びかける言い回し。
 // 週は、先週のレポートなら「今週も」、それより前の週を後から開いたときは「次の週も」
 // (通知の履歴から数週後に開いても「今週」と言わないように)。
-// 月は翌月を名指しし、環境は次が何になるか分からないので「次の環境」に留める。
+// 月は翌月、年は翌年を名指しし、環境は次が何になるか分からないので「次の環境」に留める。
 export function periodNextLabel(period: RecapPeriod): string {
   switch (period.kind) {
     case "week":
       return period.week === lastWeekValue() ? "今週" : "次の週";
     case "month":
       return monthOnlyLabel(addMonths(period.yearMonth, 1));
+    case "year":
+      return yearLabel(addYears(period.year, 1));
     case "environment":
       return "次の環境";
   }
@@ -160,6 +174,10 @@ export function periodNextLabel(period: RecapPeriod): string {
 export function periodDateRange(period: RecapPeriod): { from: string; to: string } {
   if (period.kind === "week") {
     return { from: period.week, to: sundayOfWeekValue(period.week) };
+  }
+
+  if (period.kind === "year") {
+    return { from: `${period.year}-01-01`, to: `${period.year}-12-31` };
   }
 
   if (period.kind === "month") {

@@ -45,6 +45,12 @@ export const ACTIVITY_NEXT_GYM_PROMPT = "next_gym_prompt";
 export const ACTIVITY_NEXT_GYM_REGISTER = "next_gym_register";
 export const ACTIVITY_NEXT_BATTLE_CARD = "next_battle_card";
 
+// 勝ち越せなかった記録に出す「次に向けて」のカード(SECOND_WEEK_PLAN.md §6.5 案8)の効果測定。
+//   next_step_card   … カードを見た
+//   next_step_action … カードの中の入口(入賞デッキ・比較・次に試すことを書く)のどれかを押した
+export const ACTIVITY_NEXT_STEP_CARD = "next_step_card";
+export const ACTIVITY_NEXT_STEP_ACTION = "next_step_action";
+
 // 呼び戻しの投稿に付ける utm_campaign の接頭辞。X の投稿文(x-post スキル)でもこの形を使う。
 export const WINBACK_UTM_CAMPAIGN_PREFIX = "winback_";
 

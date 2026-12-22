@@ -1,6 +1,14 @@
 "use client";
 
-import { useRef, useState, type RefObject, type Dispatch, type SetStateAction } from "react";
+import {
+  useImperativeHandle,
+  useRef,
+  useState,
+  type Ref,
+  type RefObject,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 
 import {
   Table,
@@ -268,6 +276,17 @@ type Props = {
   matchCardRef?: RefObject<HTMLDivElement | null>;
   // ボードのパネル内に置く場合は true。外側のカード枠(border/bg/影)を外す。
   flat?: boolean;
+  // 一覧の外から対戦の編集を開くための口(記録の詳細画面の「次に向けて」が使う)
+  handleRef?: Ref<MatchesHandle>;
+};
+
+export type MatchesHandle = {
+  /*
+   * その対戦の編集モーダルを開く。memoLinePrefix を渡すと、メモにその行の型の行
+   * (「次に試すこと：」など)を用意し、メモ欄まで送ってカーソルを置く。
+   * 編集できない一覧・見つからない対戦では何もしない。
+   */
+  openEdit: (matchId: string, options?: { memoLinePrefix?: string }) => void;
 };
 
 // この対戦だけを戦績集計から外している印。チップの行の先頭に置き、勝率に入っていないことが
@@ -305,10 +324,13 @@ export default function Matches({
   enableUpdateMatchModalButton,
   matchCardRef,
   flat = false,
+  handleRef,
 }: Props) {
   // この端末でのタグの名前変更・削除を、行のタグ表示へ当てる
   const resolveTags = useTagResolver();
   const [selectedMatch, setSelectedMatch] = useState<MatchGetResponseType | null>(null);
+  // 編集モーダルを開いたとき、メモに用意しておく行の型(openEdit から開いたときだけ入る)
+  const [memoLinePrefix, setMemoLinePrefix] = useState<string | null>(null);
 
   /*
    * 並び替えの送信の状態。
@@ -341,6 +363,33 @@ export default function Matches({
     onOpen: onOpenForDisplayMatchDetailModal,
     onOpenChange: onOpenChangeForDisplayMatchDetailModal,
   } = useDisclosure();
+
+  // 並び替えの送信中なら知らせて true を返す(編集を開かせない。理由は行を押す処理のコメント)
+  function isOrderSaving(): boolean {
+    if (!orderSyncRef.current.sending) return false;
+
+    addToast({
+      title: "並び替えを保存しています",
+      description: "保存が終わってから開いてください",
+      color: "default",
+      timeout: 3000,
+    });
+    return true;
+  }
+
+  useImperativeHandle(handleRef, () => ({
+    openEdit(matchId, options) {
+      if (!enableUpdateMatchModalButton) return;
+
+      const target = (matches ?? []).find((match) => match.id === matchId);
+      if (!target) return;
+      if (isOrderSaving()) return;
+
+      setSelectedMatch(target);
+      setMemoLinePrefix(options?.memoLinePrefix ?? null);
+      onOpenForUpdateMatchModal();
+    },
+  }));
 
   // 対戦結果を追加するモーダル。追加ボタンは空状態の中と一覧の下の2か所にあるが、
   // モーダル(と環境リターン)はここで1つだけ持つ。ボタン側に持たせると、1戦目を足して
@@ -483,6 +532,7 @@ export default function Matches({
       <UpdateMatchModal
         match={selectedMatch}
         setMatches={setMatches}
+        focusMemoLine={memoLinePrefix}
         isOpen={isOpenForUpdateMatchModal && enableUpdateMatchModalButton}
         onOpenChange={onOpenChangeForUpdateMatchModal}
         onClose={onCloseForUpdateMatchModal}
@@ -639,18 +689,13 @@ export default function Matches({
                                            */
                                           if (
                                             enableUpdateMatchModalButton &&
-                                            orderSyncRef.current.sending
+                                            isOrderSaving()
                                           ) {
-                                            addToast({
-                                              title: "並び替えを保存しています",
-                                              description: "保存が終わってから開いてください",
-                                              color: "default",
-                                              timeout: 3000,
-                                            });
                                             return;
                                           }
 
                                           setSelectedMatch(match);
+                                          setMemoLinePrefix(null);
                                           // 編集可能な場合は編集モーダル、
                                           // それ以外は対戦の詳細モーダル(環境データ・タグ・メモ)を開く
                                           if (enableUpdateMatchModalButton) {

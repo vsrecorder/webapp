@@ -1,9 +1,12 @@
 import { OfficialEventGetByIdResponseType, OfficialEventType } from "@app/types/official_event";
 import { RecordGetByIdResponseType } from "@app/types/record";
 import { ShopType } from "@app/types/shop";
+import { UserType } from "@app/types/user";
 import { UserGymOfficialEventGetResponseType } from "@app/types/user_gym";
 import { isZeroDate, toJSTDateString } from "@app/utils/date";
 import {
+  NEW_USER_RECORD_LIMIT,
+  daysSinceSignup,
   isEventToday,
   isNewUser,
   isNextGymPromptDismissed,
@@ -107,6 +110,33 @@ export async function getNextGymPrompt(
     : null;
 
   return { recordId: record.id, shop, nextEvent };
+}
+
+/*
+ * その人が「始めたばかり」(記録が3件未満か、登録から28日以内。utils/nextGym の isNewUser)か。
+ * 記録の詳細画面の案内(案A・「次に向けて」)が、出す相手を決めるのに使う。
+ *
+ * records は記録一覧の先頭(getHomeRecordsHead)。取れていなければ判定できないので
+ * 「始めたばかりではない」として扱う(誤表示より非表示)。
+ * 登録からの日数は、記録が3件以上の人だけ引く(3件未満なら日数によらず始めたばかり)。
+ */
+export async function isNewUserOnServer(
+  userId: string,
+  records: readonly unknown[] | null,
+  headers: HeadersInit,
+): Promise<boolean> {
+  if (!records) return false;
+
+  let days: number | undefined;
+  if (records.length >= NEW_USER_RECORD_LIMIT) {
+    const user = await fetchUpstream<UserType>(upstreamUrl`/api/v1beta/users/${userId}`, {
+      method: "GET",
+      headers,
+    }).catch(() => null);
+    days = daysSinceSignup(user?.created_at);
+  }
+
+  return isNewUser({ totalRecords: records.length, daysSinceSignup: days });
 }
 
 export type HomeNextGymType =

@@ -11,9 +11,23 @@ import { MatchGetResponseType } from "@app/types/match";
  * ここで見たいのはパネルの状態(骨格 / 対戦一覧 / 0件 / 取得失敗)の描き分けなので、
  * 中身は出さない形に置き換える。
  */
-// 編集モーダルは、開いたかだけ分かるようにする
+// 編集モーダルは、開いたかだけ分かるようにする。メモの行の型を指定して開かれたときは、
+// どの対戦をどの行で開いたかも出す
 vi.mock("@app/components/organisms/Match/Modal/UpdateMatchModal", () => ({
-  default: ({ isOpen }: { isOpen: boolean }) => (isOpen ? <div>対戦の編集モーダル</div> : null),
+  default: ({
+    isOpen,
+    match,
+    focusMemoLine,
+  }: {
+    isOpen: boolean;
+    match: { id: string } | null;
+    focusMemoLine?: string | null;
+  }) =>
+    isOpen ? (
+      <div>
+        対戦の編集モーダル{focusMemoLine ? `(${match?.id}・${focusMemoLine})` : ""}
+      </div>
+    ) : null,
 }));
 vi.mock("@app/components/organisms/Match/Modal/DisplayMatchDetailModal", () => ({
   default: () => null,
@@ -26,6 +40,7 @@ vi.mock("@app/components/organisms/Match/CreateMatchModalButton", () => ({
 const { default: Matches, restoreMatchOrder } = await import(
   "@app/components/organisms/Match/Matches"
 );
+type MatchesHandle = import("@app/components/organisms/Match/Matches").MatchesHandle;
 
 const record = { id: "01M2J6M2XH8JVG6VZT4RF889TE" } as unknown as RecordGetByIdResponseType;
 
@@ -189,7 +204,13 @@ describe("Matches の並び替え", () => {
   });
 
   // 一覧は親が持つ。並びをそのまま読めるよう、id の列を表示する
-  function Harness({ initial }: { initial: MatchGetResponseType[] }) {
+  function Harness({
+    initial,
+    handleRef,
+  }: {
+    initial: MatchGetResponseType[];
+    handleRef?: React.Ref<MatchesHandle>;
+  }) {
     const [matches, setMatches] = useState<MatchGetResponseType[] | null>(initial);
 
     return (
@@ -203,6 +224,7 @@ describe("Matches の並び替え", () => {
           enableCreateMatchModalButton={false}
           enableUpdateMatchModalButton
           flat
+          handleRef={handleRef}
         />
       </>
     );
@@ -302,6 +324,49 @@ describe("Matches の並び替え", () => {
 
     fireEvent.click(matchButton("a"));
     expect(await screen.findByText("対戦の編集モーダル")).toBeTruthy();
+  });
+
+  /*
+   * 「次に向けて」のカードの「次に試すことを書く」は、外(記録の詳細画面)から対戦の編集を開く。
+   * 行を押したときと同じ決まりを通す。
+   */
+  it("外から、メモの行の型を指定して対戦の編集を開ける", async () => {
+    stubOrderApi();
+    const handleRef = React.createRef<MatchesHandle>();
+    render(<Harness initial={[m("a"), m("b")]} handleRef={handleRef} />);
+
+    act(() => handleRef.current!.openEdit("b", { memoLinePrefix: "次に試すこと：" }));
+
+    expect(await screen.findByText("対戦の編集モーダル(b・次に試すこと：)")).toBeTruthy();
+  });
+
+  it("外から開いたあとに行を押して開くと、行の型は引き継がない", async () => {
+    stubOrderApi();
+    const handleRef = React.createRef<MatchesHandle>();
+    render(<Harness initial={[m("a"), m("b")]} handleRef={handleRef} />);
+
+    act(() => handleRef.current!.openEdit("b", { memoLinePrefix: "次に試すこと：" }));
+    await screen.findByText("対戦の編集モーダル(b・次に試すこと：)");
+
+    fireEvent.click(matchButton("a"));
+    expect(await screen.findByText("対戦の編集モーダル")).toBeTruthy();
+  });
+
+  it("外からでも、並び替えの送信中と、一覧に無い対戦は開かない", async () => {
+    const requests = stubOrderApi();
+    const handleRef = React.createRef<MatchesHandle>();
+    render(<Harness initial={[m("a"), m("b")]} handleRef={handleRef} />);
+
+    act(() => handleRef.current!.openEdit("消した対戦", { memoLinePrefix: "次に試すこと：" }));
+    expect(screen.queryByText(/対戦の編集モーダル/)).toBeNull();
+
+    moveDown(0);
+    expect(requests).toHaveLength(1);
+
+    act(() => handleRef.current!.openEdit("a", { memoLinePrefix: "次に試すこと：" }));
+    expect(screen.queryByText(/対戦の編集モーダル/)).toBeNull();
+
+    await act(async () => requests[0].respond(true));
   });
 
   // 送信は 1 本ずつなので、返ってこない 1 本があると後から押したぶんも送られない

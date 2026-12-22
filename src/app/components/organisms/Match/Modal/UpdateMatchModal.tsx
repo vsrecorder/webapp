@@ -31,7 +31,7 @@ import PokemonSprite from "@app/components/atoms/PokemonSprite";
 import HScrollRow from "@app/components/atoms/HScrollRow";
 import ChoiceButtonGroup from "@app/components/molecules/ChoiceButtonGroup";
 import MatchMemoChips from "@app/components/molecules/MatchMemoChips";
-import { MATCH_MEMO_PLACEHOLDER } from "@app/utils/matchMemoTemplate";
+import { MATCH_MEMO_MIN_ROWS, MATCH_MEMO_PLACEHOLDER } from "@app/utils/matchMemoTemplate";
 import PokemonSpriteSelectButton from "@app/components/molecules/PokemonSpriteSelectButton";
 import PrizeCardsStepper from "@app/components/molecules/PrizeCardsStepper";
 import PokemonSpriteModal from "@app/components/organisms/Match/Modal/PokemonSpriteModal";
@@ -901,6 +901,7 @@ export default function UpdateMatchModal({
             label="対戦メモ"
             value={memo}
             placeholder={MATCH_MEMO_PLACEHOLDER}
+            minRows={MATCH_MEMO_MIN_ROWS}
             maxRows={999}
             classNames={{ input: "overflow-hidden" }}
             onChange={(e) => {

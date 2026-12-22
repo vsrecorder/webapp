@@ -11,7 +11,6 @@ import {
   Button,
   Input,
   Textarea,
-  NumberInput,
   Accordion,
   AccordionItem,
   Skeleton,
@@ -30,9 +29,10 @@ import HScrollRow from "@app/components/atoms/HScrollRow";
 import KizunaDeckSprites from "@app/components/molecules/KizunaDeckSprites";
 import ChoiceButtonGroup from "@app/components/molecules/ChoiceButtonGroup";
 import MatchMemoChips from "@app/components/molecules/MatchMemoChips";
-import { MATCH_MEMO_PLACEHOLDER } from "@app/utils/matchMemoTemplate";
+import { MATCH_MEMO_MIN_ROWS, MATCH_MEMO_PLACEHOLDER } from "@app/utils/matchMemoTemplate";
 import OfficialEventGuideNote from "@app/components/molecules/OfficialEventGuideNote";
 import PokemonSpriteSelectButton from "@app/components/molecules/PokemonSpriteSelectButton";
+import PrizeCardsStepper from "@app/components/molecules/PrizeCardsStepper";
 import PokemonSpriteModal from "@app/components/organisms/Match/Modal/PokemonSpriteModal";
 import OfficialEventSelect from "@app/components/organisms/Record/OfficialEventSelect";
 import TonamelEventInput from "@app/components/organisms/Record/TonamelEventInput";
@@ -632,9 +632,11 @@ export default function TemplateQuickRecordCreate({
   }
 
   return (
-    <div className="max-w-3xl mx-auto w-full px-2 py-3">
+    // 横の余白はページ全体(main)の 8px だけにし、カード・詳細の枠の内側も左右 12px に詰める。
+    // 枠が二重(カードの中に詳細のカード)で、スマホでは入力欄が狭くなっていたため(12/22)
+    <div className="max-w-3xl mx-auto w-full py-3">
       <Card className="shadow-md">
-        <CardBody className="p-4 flex flex-col gap-2">
+        <CardBody className="px-3 py-4 flex flex-col gap-2">
           <div className="flex flex-col gap-1">
             <h1 className="text-lg font-bold">1戦目を記録しよう</h1>
             <p className="text-sm text-default-500">
@@ -895,7 +897,7 @@ export default function TemplateQuickRecordCreate({
                 </span>
               }
               classNames={{
-                base: "shadow-sm border border-default-200",
+                base: "px-3 shadow-sm border border-default-200",
                 trigger: "py-3",
               }}
             >
@@ -1019,25 +1021,23 @@ export default function TemplateQuickRecordCreate({
                   </>
                 )}
 
-                <div className="flex gap-3">
-                  <NumberInput
-                    label="サイド(自分)"
-                    labelPlacement="outside"
-                    minValue={0}
-                    maxValue={6}
-                    value={yourPrizeCards}
-                    onValueChange={(v) => setYourPrizeCards(Number.isNaN(v) ? 0 : v)}
-                    // iOSズーム対策(入力を16pxに)
-                  />
-                  <NumberInput
-                    label="サイド(相手)"
-                    labelPlacement="outside"
-                    minValue={0}
-                    maxValue={6}
-                    value={opponentsPrizeCards}
-                    onValueChange={(v) => setOpponentsPrizeCards(Number.isNaN(v) ? 0 : v)}
-                    // iOSズーム対策(入力を16pxに)
-                  />
+                {/*
+                  対戦結果の追加・編集のモーダルと同じステッパーで入力する。
+                  320px の端末では詳細の枠の中に収まりきらない(4px はみ出す)ので、
+                  メモのボタンと同じく枠の内側の余白 12px まで広げる
+                */}
+                <div className="flex flex-col gap-1">
+                  <span className="text-sm font-medium text-default-700">
+                    サイド（取ったサイドの枚数）
+                  </span>
+                  <div className="-mx-3">
+                    <PrizeCardsStepper
+                      yourPrizeCards={yourPrizeCards}
+                      opponentsPrizeCards={opponentsPrizeCards}
+                      onYourChange={setYourPrizeCards}
+                      onOpponentsChange={setOpponentsPrizeCards}
+                    />
+                  </div>
                 </div>
                 <div className="flex flex-col gap-2">
                   <Textarea
@@ -1045,11 +1045,19 @@ export default function TemplateQuickRecordCreate({
                     label="対戦メモ"
                     labelPlacement="outside"
                     placeholder={MATCH_MEMO_PLACEHOLDER}
+                    minRows={MATCH_MEMO_MIN_ROWS}
                     value={memo}
                     onChange={(e) => setMemo(e.target.value)}
                     // iOSズーム対策(入力を16pxに)
                   />
-                  <MatchMemoChips memo={memo} onMemoChange={setMemo} textareaRef={memoRef} place="quick" />
+                  {/* 詳細の枠(アコーディオン)の内側の余白 12px まで、ボタンの並びだけ広げる(2行に収めるため) */}
+                  <MatchMemoChips
+                    memo={memo}
+                    onMemoChange={setMemo}
+                    textareaRef={memoRef}
+                    place="quick"
+                    chipsClassName="-mx-3"
+                  />
                 </div>
               </div>
             </AccordionItem>

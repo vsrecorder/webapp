@@ -4,7 +4,8 @@
  * 振り返りやすい書き方を「原因の語」と「行の型」の2つで伝える。
  *   - 原因の語(事故・プレミ…)は「／」で区切ってまとめる。語をそろえておくと、記録一覧の
  *     メモの検索や AI 連携の memo_query(1語の部分一致)で漏れなく引ける
- *   - 行の型は「相手の動き：」(相手のデッキで気になったカードや動き)と「次に試すこと：」(次の対戦に持っていくこと)。
+ *   - 行の型は「自分の動き：」(自分がしたこと・できなかったこと。12/22 に運営者の依頼で追加)、
+ *     「相手の動き：」(相手のデッキで気になったカードや動き)、「次に試すこと：」(次の対戦に持っていくこと)。
  *     この順に並べ、原因の語はそれより上に置く
  *
  * 語は本番の対戦メモ(2026-12-22・238人・3,211件)で多く使われていたものから選んだ。
@@ -26,12 +27,19 @@ export type MatchMemoChip = {
 // 例文はやめ、もとの呼びかけに戻した(12/22、運営者の指示)。書き方はボタンと案内で伝える
 export const MATCH_MEMO_PLACEHOLDER = "対戦のメモを残そう";
 
+/*
+ * メモ欄の最初の高さ(行)。原因の語の1行と行の型の3行がそろっても、スクロールせずに見えるように
+ * 5行にした(12/22、運営者の依頼。HeroUI の既定は3行)。書くほど伸びるのは今までどおり
+ */
+export const MATCH_MEMO_MIN_ROWS = 5;
+
+export const OWN_LINE_PREFIX = "自分の動き：";
 export const OPPONENT_LINE_PREFIX = "相手の動き：";
 // 行の頭は、何の行か伝わるようボタンの文言と同じにした(12/22、運営者の指示)
 export const NEXT_LINE_PREFIX = "次に試すこと：";
 
 // 行の型の並び順(上から)
-const LINE_PREFIXES = [OPPONENT_LINE_PREFIX, NEXT_LINE_PREFIX] as const;
+const LINE_PREFIXES = [OWN_LINE_PREFIX, OPPONENT_LINE_PREFIX, NEXT_LINE_PREFIX] as const;
 
 export const MATCH_MEMO_CHIPS: readonly MatchMemoChip[] = [
   { word: "事故", label: "事故", kind: "cause" },
@@ -39,6 +47,7 @@ export const MATCH_MEMO_CHIPS: readonly MatchMemoChip[] = [
   { word: "サイド落ち", label: "サイド落ち", kind: "cause" },
   { word: "種切れ", label: "種切れ", kind: "cause" },
   { word: "時間切れ", label: "時間切れ", kind: "cause" },
+  { word: OWN_LINE_PREFIX, label: "自分の動き", kind: "line" },
   { word: OPPONENT_LINE_PREFIX, label: "相手の動き", kind: "line" },
   { word: NEXT_LINE_PREFIX, label: "次に試すこと", kind: "line" },
 ];
@@ -77,7 +86,7 @@ export function templateLineEnd(memo: string, prefix: string): number {
 }
 
 /**
- * 原因の語を足す。行の型の行より前に置く(読み返すとき、原因→相手→次の順に並ぶように)。
+ * 原因の語を足す。行の型の行より前に置く(読み返すとき、原因→自分→相手→次の順に並ぶように)。
  *   - 空なら語だけ
  *   - 行の型の行が先頭なら、その上に新しい行で
  *   - それ以外は、最初の行の型の行の直前の行(無ければ最後の行)の末尾に「／」で足す
@@ -117,7 +126,8 @@ export function removeCauseWord(memo: string, word: string): string {
 /**
  * 行の型の行を用意し、続きを書く位置(カーソル)を返す。
  *   - すでにあれば中身は変えず、その行の末尾を返す
- *   - 無ければ、並び順で後ろに来る行の型の行(「相手の動き：」なら「次に試すこと：」)の直前に入れる。それも無ければ末尾に
+ *   - 無ければ、並び順で後ろに来る行の型の行(「自分の動き：」なら「相手の動き：」か「次に試すこと：」)の直前に入れる。
+ *     それも無ければ末尾に
  */
 export function ensureTemplateLine(memo: string, prefix: string): { memo: string; cursor: number } {
   const end = templateLineEnd(memo, prefix);

@@ -5,9 +5,9 @@ import { Card, CardBody, Skeleton } from "@heroui/react";
 // サーバレンダリング待ちの間に画面が固まって見えるのを防ぐ。
 export default function Loading() {
   return (
-    <div className="max-w-3xl mx-auto w-full px-3 py-6" aria-hidden="true">
+    <div className="max-w-3xl mx-auto w-full py-3" aria-hidden="true">
       <Card className="shadow-md">
-        <CardBody className="p-5 flex flex-col gap-5">
+        <CardBody className="px-3 py-4 flex flex-col gap-5">
           {/* タイトル */}
           <div className="flex flex-col gap-2">
             <Skeleton className="h-6 w-40 rounded-md" />

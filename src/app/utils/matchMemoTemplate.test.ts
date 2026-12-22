@@ -109,6 +109,29 @@ describe("ensureTemplateLine", () => {
     });
   });
 
+  it("「自分の動き：」は「相手の動き：」「次に試すこと：」の行の上に入れる", () => {
+    expect(ensureTemplateLine("事故\n相手の動き：ネオラント\n次に試すこと：ボス温存", "自分の動き：")).toEqual({
+      memo: "事故\n自分の動き：\n相手の動き：ネオラント\n次に試すこと：ボス温存",
+      cursor: "事故\n自分の動き：".length,
+    });
+    expect(ensureTemplateLine("次に試すこと：ボス温存", "自分の動き：")).toEqual({
+      memo: "自分の動き：\n次に試すこと：ボス温存",
+      cursor: 6,
+    });
+  });
+
+  it("「相手の動き：」は「自分の動き：」の行より下に入れる", () => {
+    expect(ensureTemplateLine("自分の動き：後攻で手札が重い\n次に試すこと：ボス温存", "相手の動き：")).toEqual({
+      memo: "自分の動き：後攻で手札が重い\n相手の動き：\n次に試すこと：ボス温存",
+      cursor: "自分の動き：後攻で手札が重い\n相手の動き：".length,
+    });
+  });
+
+  it("原因の語は「自分の動き：」の行より上に足す", () => {
+    expect(addCauseWord("自分の動き：後攻で手札が重い", "事故")).toBe("事故\n自分の動き：後攻で手札が重い");
+    expect(hasCauseWord("自分の動き：プレミした", "プレミ")).toBe(false);
+  });
+
   it("半角のコロンでも同じ行の型とみなす", () => {
     expect(templateLineEnd("次に試すこと:ボス温存", "次に試すこと：")).toBe(11);
     expect(templateLineEnd("相手の動き:ネオラント", "相手の動き：")).toBe(11);

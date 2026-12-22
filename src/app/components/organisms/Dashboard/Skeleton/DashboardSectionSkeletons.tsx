@@ -120,6 +120,10 @@ export default function DashboardBlockSkeleton({
       // 使用デッキが未登録の記録。実体にデッキの行が無いぶん背が低い
       return <RecordingNowCardSkeleton withDeck={false} />;
 
+    case "recording_now_with_try":
+      // 同じデッキで前に書いた「次に試すこと」の箱を持つぶん背が高い
+      return <RecordingNowCardSkeleton withNextTry />;
+
     case "next_gym_prompt":
       return <NextGymPromptCardSkeleton />;
 

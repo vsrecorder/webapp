@@ -284,7 +284,7 @@ export default async function TemplateDashboard({
     // 記録一覧の取得は getCappedRecordCount と共有される(getHomeRecordsHead が
     // React の cache で1回に畳む)ので、並べても往復は増えない
     recordingNowEnabled
-      ? getRecordingNow(userId, recordingDismissed).catch(() => null)
+      ? getRecordingNow(userId, recordingDismissed, { withNextTry: true }).catch(() => null)
       : Promise.resolve(null),
   ]);
 
@@ -699,7 +699,13 @@ export default async function TemplateDashboard({
     "profile",
     // 使用デッキの行があるかで骨格の背丈が変わるので、描いたほうのIDを残す
     ...(recordingNow
-      ? ([recordingNow.deck ? "recording_now" : "recording_now_no_deck"] as const)
+      ? ([
+          !recordingNow.deck
+            ? "recording_now_no_deck"
+            : recordingNow.nextTries.length > 0
+              ? "recording_now_with_try"
+              : "recording_now",
+        ] as const)
       : []),
     // 案A・案B。当日の「次の対戦」はボタンのぶん背が高いので、描いたほうのIDを残す
     ...(nextGym?.kind === "prompt" ? (["next_gym_prompt"] as const) : []),
@@ -800,6 +806,7 @@ export default async function TemplateDashboard({
                   venue={recordingNow.venue}
                   deck={recordingNow.deck}
                   summary={recordingNow.summary}
+                  nextTries={recordingNow.nextTries}
                   lastActiveAt={recordingNow.lastActiveAt}
                   windowMs={recordingNow.windowMs}
                   // 経過時間はサーバで一度組み立てて渡す。クライアントで初期値を

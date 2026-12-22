@@ -44,9 +44,10 @@ export const DASHBOARD_LAYOUT_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 export const DASHBOARD_BLOCK_IDS = [
   // pinned(プロフィールカードと、その直下に固定で並ぶカード)
   "profile",
-  // 記録中のイベント。使用デッキの行を持つかで背丈が変わるのでIDを分けている
+  // 記録中のイベント。使用デッキの行を持つか・「次に試すこと」の箱を持つかで背丈が変わるのでIDを分けている
   "recording_now",
   "recording_now_no_deck",
+  "recording_now_with_try",
   // 「始めた人の2週目」の案(SECOND_WEEK_PLAN.md)。記録中カードと同じ場所に、記録中でないときだけ出る。
   //   next_gym_prompt   … 案A「次はどこで対戦する？」(Myジムが未登録の人)
   //   next_battle       … 案B「次の対戦」(Myジムを登録した人。予定が今日でない・予定なし)
@@ -99,6 +100,7 @@ export type DashboardBlockId = (typeof DASHBOARD_BLOCK_IDS)[number];
 export const RECORDING_NOW_BLOCK_IDS: readonly DashboardBlockId[] = [
   "recording_now",
   "recording_now_no_deck",
+  "recording_now_with_try",
 ];
 
 /*
@@ -122,6 +124,7 @@ const PINNED_BLOCK_IDS: readonly DashboardBlockId[] = [
   "profile",
   "recording_now",
   "recording_now_no_deck",
+  "recording_now_with_try",
   "next_gym_prompt",
   "next_battle",
   "next_battle_today",

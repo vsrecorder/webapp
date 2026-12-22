@@ -6,6 +6,7 @@ import { SWRConfig } from "swr";
 
 import { RecordingNowSnapshot } from "@app/hooks/useRecordingNow";
 import { MatchSummaryType } from "@app/types/match";
+import { MatchNextTryType } from "@app/types/match_next_try";
 import { RecordingNowBarType } from "@app/types/recording_now";
 import { RecordGetByIdResponseType } from "@app/types/record";
 import { todayJSTDateString } from "@app/utils/date";
@@ -66,6 +67,18 @@ const summary: MatchSummaryType = {
   last_match_at: minutesAgo(42),
 };
 
+const nextTryFixture: MatchNextTryType = {
+  match_id: "01MATCH0000000000000000001",
+  record_id: "01RECORD000000000000000001",
+  deck_id: "d1",
+  event_date: "2026-12-20",
+  opponents_deck_info: "ドラパルトex",
+  victory_flg: false,
+  draw_flg: false,
+  pokemon_sprites: [{ id: "0887", position: 1 }],
+  text: "ベンチを1枠あけておく",
+};
+
 // 実行時刻からの相対で作る。9時間の窓の内外はここで決まるので、
 // システム時計を固定しなくてもテストが成立する
 function minutesAgo(minutes: number): string {
@@ -117,6 +130,7 @@ function renderCard(
         venue="カードショップ○○"
         deck={{ id: "d1", name: "リザードンex", pokemon_sprites: [] }}
         summary={summary}
+        nextTries={[]}
         lastActiveAt={minutesAgo(42)}
         windowMs={RECORDING_WINDOW_AFTER_MATCH_MS}
         initialElapsedLabel="42分前"
@@ -178,6 +192,34 @@ describe("RecordingNowCard", () => {
     // 「未登録」とだけ書かれた行は場所を取るだけなので置かない
     expect(screen.queryByText("使用デッキ未登録")).toBeNull();
     expect(screen.getAllByText("第12回 ジムバトル").length).toBeGreaterThan(0);
+  });
+
+  it("同じデッキで前に書いた「次に試すこと」を、日付・相手と一緒に出す", () => {
+    renderCard({ nextTries: [nextTryFixture] });
+
+    expect(screen.getByText("ベンチを1枠あけておく")).toBeTruthy();
+    expect(screen.getByText("前回の「次に試すこと」")).toBeTruthy();
+    expect(screen.getByText("・ 12/20 vs ドラパルトex")).toBeTruthy();
+    expect(screen.getByAltText("887")).toBeTruthy();
+  });
+
+  it("相手のデッキのスプライトを付けていない対戦でも、枠は unknown で出す", () => {
+    renderCard({ nextTries: [{ ...nextTryFixture, pokemon_sprites: [] }] });
+
+    expect(screen.getByText("ベンチを1枠あけておく")).toBeTruthy();
+    expect(screen.getAllByAltText("unknown").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("「次に試すこと」が無ければ箱を出さない", () => {
+    renderCard();
+
+    expect(screen.queryByText(/前回の「次に試すこと」/)).toBeNull();
+  });
+
+  it("使用デッキの行が無ければ「次に試すこと」も出さない（どのデッキの話か分からない）", () => {
+    renderCard({ deck: null, nextTries: [nextTryFixture] });
+
+    expect(screen.queryByText("ベンチを1枠あけておく")).toBeNull();
   });
 
   it("集計が取れなかったときは勝敗を出さない（0勝0敗と誤解させない）", () => {

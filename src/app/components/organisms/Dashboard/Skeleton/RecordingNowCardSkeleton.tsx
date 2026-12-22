@@ -10,12 +10,20 @@ import { Card, CardBody } from "@heroui/react";
  *   ・見出し行 …… 「記録を終える」ボタン(h-7 = 28px)が決める
  *   ・イベント行 … アイコン枠(40px)が決める(中身はイベント名 + 会場)
  *   ・デッキ行 …… スプライト(28px)。使用デッキが未登録の記録では実体ごと無いので出さない
+ *   ・次に試すこと … 66px で固定(NextTryList の compact)。前に書いた行があるときだけ
  *   ・ボタン …… 44px(指で押す領域の下限に合わせてある)
  *
  * 使用デッキの行を描くかは呼び出し側が決める(どちらを描いたかは cookie のブロックIDで
  * 覚えてある。中身が2種類ある節と同じ扱い。utils/dashboardLayout)。
  */
-export default function RecordingNowCardSkeleton({ withDeck = true }: { withDeck?: boolean }) {
+export default function RecordingNowCardSkeleton({
+  withDeck = true,
+  withNextTry = false,
+}: {
+  withDeck?: boolean;
+  // 「次に試すこと」の箱。デッキの行がある記録にしか出ない
+  withNextTry?: boolean;
+}) {
   return (
     <Card className="border-2 border-primary bg-primary/5">
       <CardBody className="p-4 flex flex-col gap-3">
@@ -54,6 +62,15 @@ export default function RecordingNowCardSkeleton({ withDeck = true }: { withDeck
           <div className="flex h-7 items-center gap-1.5">
             <div className="h-7 w-14 rounded-md bg-default-200 animate-pulse" />
             <div className="h-3 w-24 rounded-full bg-default-200 animate-pulse" />
+          </div>
+        )}
+
+        {/* 前回の「次に試すこと」(実体と同じ 66px) */}
+        {withDeck && withNextTry && (
+          <div className="flex h-[66px] flex-col gap-1.5 rounded-lg bg-default-100 px-3 py-2.5">
+            <div className="h-2.5 w-44 rounded-full bg-default-200 animate-pulse" />
+            <div className="h-3 w-full rounded-full bg-default-200 animate-pulse" />
+            <div className="h-3 w-2/3 rounded-full bg-default-200 animate-pulse" />
           </div>
         )}
 

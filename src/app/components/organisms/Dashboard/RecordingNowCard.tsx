@@ -10,11 +10,13 @@ import { sendGAEvent } from "@next/third-parties/google";
 
 import DeckSprites from "@app/components/molecules/DeckSprites";
 import FinishRecordingModal from "@app/components/molecules/FinishRecordingModal";
+import NextTrySlides from "@app/components/molecules/NextTrySlides";
 import EventIcon from "@app/components/molecules/EventIcon";
 import ScrollingText from "@app/components/molecules/ScrollingText";
 import RecordMetaRows from "@app/components/organisms/Record/RecordMetaRows";
 
 import { MatchSummaryType } from "@app/types/match";
+import { MatchNextTryType } from "@app/types/match_next_try";
 import { RecordCardDeckType, RecordGetByIdResponseType } from "@app/types/record";
 import { writeClientCookie } from "@app/utils/clientCookie";
 import { OPEN_CREATE_MATCH_RECORD_ID } from "@app/utils/createMatchIntent";
@@ -46,6 +48,8 @@ type Props = {
   venue: string;
   deck: RecordCardDeckType | null;
   summary: MatchSummaryType | null;
+  // 同じデッキで前に書いた「次に試すこと：」(新しい順)。空なら箱ごと出さない
+  nextTries: MatchNextTryType[];
   // 最後に手が動いた時刻(ISO文字列)
   lastActiveAt: string;
   /*
@@ -82,6 +86,7 @@ export default function RecordingNowCard({
   venue,
   deck,
   summary,
+  nextTries,
   lastActiveAt,
   windowMs,
   initialElapsedLabel,
@@ -141,6 +146,16 @@ export default function RecordingNowCard({
   useEffect(() => {
     sendGAEvent("event", "recording_now_impression");
   }, []);
+
+  const nextTryCount = deck ? nextTries.length : 0;
+  useEffect(() => {
+    if (nextTryCount > 0) {
+      sendGAEvent("event", "next_try_notes_impression", {
+        place: "recording_now",
+        count: nextTryCount,
+      });
+    }
+  }, [nextTryCount]);
 
   /*
    * カードが消えたら、次にホームを開いたときの骨格からも外す。
@@ -275,6 +290,12 @@ export default function RecordingNowCard({
             <span className="truncate">{deck.name}</span>
           </span>
         )}
+
+        {/*
+          同じデッキで前に書いた「次に試すこと：」。大会の合間に見返せるように(2026-12-22)。
+          複数あれば横にスライドして切り替える。高さは固定(骨格 recording_now_with_try と揃える)。
+        */}
+        {nextTryCount > 0 && <NextTrySlides items={nextTries} />}
 
         <Button
           fullWidth

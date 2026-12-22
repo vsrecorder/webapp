@@ -28,6 +28,8 @@ export async function GET(
     const { searchParams } = new URL(request.url);
     const week = searchParams.get("week") ?? "";
     const yearMonth = searchParams.get("year_month") ?? "";
+    // 暦年(YYYY)。年のバトルレポートが使う
+    const year = searchParams.get("year") ?? "";
     const environmentId = searchParams.get("environment_id") ?? "";
     const season = searchParams.get("season") ?? "";
     const standardRegulationId = searchParams.get("standard_regulation_id") ?? "";
@@ -41,6 +43,7 @@ export async function GET(
     const queryParams = new URLSearchParams();
     if (week) queryParams.set("week", week);
     if (yearMonth) queryParams.set("year_month", yearMonth);
+    if (year) queryParams.set("year", year);
     if (environmentId) queryParams.set("environment_id", environmentId);
     if (season) queryParams.set("season", season);
     if (standardRegulationId)

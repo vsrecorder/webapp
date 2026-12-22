@@ -11,6 +11,7 @@ async function getUserStat(
   userId: string,
   week: string,
   yearMonth: string,
+  year: string,
   environmentId: string,
   season: string,
   standardRegulationId: string,
@@ -21,6 +22,8 @@ async function getUserStat(
   const params = new URLSearchParams();
   if (week) params.set("week", week);
   if (yearMonth) params.set("year_month", yearMonth);
+  // 暦年(YYYY)。年のバトルレポートが使う
+  if (year) params.set("year", year);
   if (environmentId) params.set("environment_id", environmentId);
   if (season) params.set("season", season);
   if (standardRegulationId)
@@ -60,6 +63,7 @@ export async function GET(
   const { searchParams } = new URL(request.url);
   const week = searchParams.get("week") ?? "";
   const yearMonth = searchParams.get("year_month") ?? "";
+  const year = searchParams.get("year") ?? "";
   const environmentId = searchParams.get("environment_id") ?? "";
   const season = searchParams.get("season") ?? "";
   const standardRegulationId = searchParams.get("standard_regulation_id") ?? "";
@@ -71,6 +75,7 @@ export async function GET(
       id,
       week,
       yearMonth,
+      year,
       environmentId,
       season,
       standardRegulationId,

@@ -29,6 +29,8 @@ import PokemonSprite from "@app/components/atoms/PokemonSprite";
 import HScrollRow from "@app/components/atoms/HScrollRow";
 import KizunaDeckSprites from "@app/components/molecules/KizunaDeckSprites";
 import ChoiceButtonGroup from "@app/components/molecules/ChoiceButtonGroup";
+import MatchMemoChips from "@app/components/molecules/MatchMemoChips";
+import { MATCH_MEMO_PLACEHOLDER } from "@app/utils/matchMemoTemplate";
 import OfficialEventGuideNote from "@app/components/molecules/OfficialEventGuideNote";
 import PokemonSpriteSelectButton from "@app/components/molecules/PokemonSpriteSelectButton";
 import PokemonSpriteModal from "@app/components/organisms/Match/Modal/PokemonSpriteModal";
@@ -187,6 +189,7 @@ export default function TemplateQuickRecordCreate({
   const [yourPrizeCards, setYourPrizeCards] = useState(0);
   const [opponentsPrizeCards, setOpponentsPrizeCards] = useState(0);
   const [memo, setMemo] = useState("");
+  const memoRef = useRef<HTMLTextAreaElement>(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submittingRef = useRef(false);
@@ -1036,14 +1039,18 @@ export default function TemplateQuickRecordCreate({
                     // iOSズーム対策(入力を16pxに)
                   />
                 </div>
-                <Textarea
-                  label="対戦メモ"
-                  labelPlacement="outside"
-                  placeholder="対戦のメモを残そう"
-                  value={memo}
-                  onChange={(e) => setMemo(e.target.value)}
-                  // iOSズーム対策(入力を16pxに)
-                />
+                <div className="flex flex-col gap-2">
+                  <Textarea
+                    ref={memoRef}
+                    label="対戦メモ"
+                    labelPlacement="outside"
+                    placeholder={MATCH_MEMO_PLACEHOLDER}
+                    value={memo}
+                    onChange={(e) => setMemo(e.target.value)}
+                    // iOSズーム対策(入力を16pxに)
+                  />
+                  <MatchMemoChips memo={memo} onMemoChange={setMemo} textareaRef={memoRef} place="quick" />
+                </div>
               </div>
             </AccordionItem>
           </Accordion>

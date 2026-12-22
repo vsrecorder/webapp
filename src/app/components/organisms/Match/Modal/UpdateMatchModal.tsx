@@ -30,6 +30,8 @@ import { Modal } from "@app/components/atoms/AppModal";
 import PokemonSprite from "@app/components/atoms/PokemonSprite";
 import HScrollRow from "@app/components/atoms/HScrollRow";
 import ChoiceButtonGroup from "@app/components/molecules/ChoiceButtonGroup";
+import MatchMemoChips from "@app/components/molecules/MatchMemoChips";
+import { MATCH_MEMO_PLACEHOLDER } from "@app/utils/matchMemoTemplate";
 import PokemonSpriteSelectButton from "@app/components/molecules/PokemonSpriteSelectButton";
 import PrizeCardsStepper from "@app/components/molecules/PrizeCardsStepper";
 import PokemonSpriteModal from "@app/components/organisms/Match/Modal/PokemonSpriteModal";
@@ -174,6 +176,7 @@ export default function UpdateMatchModal({
   const [opponentsPrizeCards, setOpponentsPrizeCards] = useState(0);
 
   const [memo, setMemo] = useState("");
+  const memoRef = useRef<HTMLTextAreaElement>(null);
   const [tagIds, setTagIds] = useState<string[]>([]);
   // この対戦を戦績集計から外すか
   const [ignoreStatsFlg, setIgnoreStatsFlg] = useState(false);
@@ -890,20 +893,24 @@ export default function UpdateMatchModal({
 
         {/* textarea 自身に overflow を持たせると、その上のスワイプが iOS で
             モーダルのスクロールに繋がらない。内容の高さまで伸ばし、スクロールはモーダルに任せる */}
-        <Textarea
-          size="md"
-          className=""
-          label="対戦メモ"
-          value={memo}
-          placeholder="対戦のメモを残そう"
-          maxRows={999}
-          classNames={{ input: "overflow-hidden" }}
-          onChange={(e) => {
-            const inputValue = e.target.value;
-            setMemo(inputValue);
-          }}
-          onFocus={(e) => scrollIntoViewAfterKeyboard(e.currentTarget)}
-        />
+        <div className="flex flex-col gap-2">
+          <Textarea
+            ref={memoRef}
+            size="md"
+            className=""
+            label="対戦メモ"
+            value={memo}
+            placeholder={MATCH_MEMO_PLACEHOLDER}
+            maxRows={999}
+            classNames={{ input: "overflow-hidden" }}
+            onChange={(e) => {
+              const inputValue = e.target.value;
+              setMemo(inputValue);
+            }}
+            onFocus={(e) => scrollIntoViewAfterKeyboard(e.currentTarget)}
+          />
+          <MatchMemoChips memo={memo} onMemoChange={setMemo} textareaRef={memoRef} place="update" />
+        </div>
       </div>
     );
   };

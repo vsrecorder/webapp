@@ -50,3 +50,10 @@ export function isEnvReturnEnabled(): boolean {
 export function isValueMeterEnabled(): boolean {
   return process.env.VALUE_METER_ENABLED !== "false";
 }
+
+// 「始めた人の2週目」の案(SECOND_WEEK_PLAN.md)の表示可否。記録の詳細画面の
+// 「次はどこで対戦する？」と、ホーム上部の「次はどこで対戦する？」「次の対戦」をまとめて切り替える。
+// 既定は有効。緊急停止・判定後に外す場合のみ NEXT_GYM_ENABLED=false を設定する。
+export function isNextGymEnabled(): boolean {
+  return process.env.NEXT_GYM_ENABLED !== "false";
+}

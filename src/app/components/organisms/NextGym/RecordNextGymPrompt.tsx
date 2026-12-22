@@ -48,8 +48,17 @@ type Props = {
   matches: MatchType[] | null;
 };
 
+export type RecordNextGymPromptState = {
+  // 案内を出してよい場面か(utils/nextGym の isNextGymPromptTiming)。対戦一覧が無ければ false
+  timing: boolean;
+  // 出す・出さないが決まったか。API に聞いている最中だけ false
+  settled: boolean;
+  // API の答え。聞いていない(場面が違う・閉じた)ときと、聞いている最中は undefined
+  prompt: NextGymPromptResponseType | undefined;
+};
+
 /*
- * 記録の詳細画面に、案A「次はどこで対戦する？」を出す(SECOND_WEEK_PLAN.md 案A)。
+ * 記録の詳細画面で、案A「次はどこで対戦する？」を出すかを決める(SECOND_WEEK_PLAN.md 案A)。
  *
  * 出す場面は記録のイベント日で分ける(utils/nextGym の isNextGymPromptTiming):
  * 後日まとめて入力した記録は対戦を1つ入れた時点から、当日の記録は「記録を終える」を
@@ -57,8 +66,14 @@ type Props = {
  *
  * 出す相手(始めたばかりで Myジムが未登録の本人)とお店・次の予定は、
  * 場面が合ったときだけ API(/api/users/next_gym_prompt)に1回で聞く。
+ *
+ * 「次に向けて」のカード(NextStep/RecordNextStepCard)もこれを呼び、案Aが出るあいだは
+ * 自分を出さない。同じ場面の判定を使い、API の答えは SWR が同じキーで1回にまとめる。
  */
-export default function RecordNextGymPrompt({ record, matches }: Props) {
+export function useRecordNextGymPrompt(
+  record: Pick<RecordGetByIdResponseType, "id" | "event_date">,
+  matches: MatchType[] | null,
+): RecordNextGymPromptState {
   // cookie は画面を開いた時点の値で足りる(閉じたらカード自身が消える)
   const [finished] = useState(() =>
     isRecordingDismissed(readClientCookie(RECORDING_DISMISSED_COOKIE), record.id),
@@ -77,17 +92,27 @@ export default function RecordNextGymPrompt({ record, matches }: Props) {
       finished,
     });
 
-  const { data } = useSWR<NextGymPromptResponseType>(
+  const key =
     timing && !dismissed
       ? `/api/users/next_gym_prompt?record_id=${encodeURIComponent(record.id)}`
-      : null,
-    fetcher,
-    {
-      // 一度出したら、タブに戻るたびに取り直して消えたり変わったりしないようにする
-      revalidateOnFocus: false,
-      revalidateOnReconnect: false,
-    },
-  );
+      : null;
+
+  const { data, error } = useSWR<NextGymPromptResponseType>(key, fetcher, {
+    // 一度出したら、タブに戻るたびに取り直して消えたり変わったりしないようにする
+    revalidateOnFocus: false,
+    revalidateOnReconnect: false,
+  });
+
+  return {
+    timing,
+    settled: key === null || data !== undefined || error !== undefined,
+    prompt: key === null ? undefined : data,
+  };
+}
+
+// 記録の詳細画面に、案A「次はどこで対戦する？」を出す。出さないときは何も描かない
+export default function RecordNextGymPrompt({ record, matches }: Props) {
+  const { prompt: data } = useRecordNextGymPrompt(record, matches);
 
   if (!data || !data.show) return null;
 

@@ -4,12 +4,10 @@ import { auth } from "@app/auth";
 
 import { NextGymPromptResponseType } from "@app/types/next_gym";
 import { RecordGetByIdResponseType } from "@app/types/record";
-import { UserType } from "@app/types/user";
 import { UserGymGetResponseType } from "@app/types/user_gym";
 
 import { isNextGymEnabled } from "@app/utils/featureFlags";
-import { daysSinceSignup, isNewUser } from "@app/utils/nextGym";
-import { getNextGymPrompt } from "@app/utils/nextGymServer";
+import { getNextGymPrompt, isNewUserOnServer } from "@app/utils/nextGymServer";
 import { getHomeRecordsHead } from "@app/utils/recordingNowServer";
 import { fetchUpstream, upstreamErrorResponse, upstreamUrl } from "@app/utils/upstream";
 import { signUpstreamToken } from "@app/utils/upstreamToken";
@@ -69,20 +67,8 @@ export async function GET(request: NextRequest) {
     // Myジムを登録済みなら案Aは要らない(ホームの「次の対戦」が受け持つ)
     if ((userGyms.user_gyms ?? []).length > 0) return NextResponse.json(HIDE);
 
-    // 記録件数が取れなければ「始めたばかり」か判定できないので出さない(誤表示より非表示)
-    if (!records) return NextResponse.json(HIDE);
-
-    // 記録が3件以上の人だけ、登録からの日数を見る(3件未満なら日数によらず出す)
-    let days: number | undefined;
-    if (records.length >= 3) {
-      const user = await fetchUpstream<UserType>(upstreamUrl`/api/v1beta/users/${userId}`, {
-        method: "GET",
-        headers: authHeaders(userId),
-      }).catch(() => null);
-      days = daysSinceSignup(user?.created_at);
-    }
-
-    if (!isNewUser({ totalRecords: records.length, daysSinceSignup: days })) {
+    // 始めたばかりの人だけ。記録件数が取れなければ判定できないので出さない(誤表示より非表示)
+    if (!(await isNewUserOnServer(userId, records, authHeaders(userId)))) {
       return NextResponse.json(HIDE);
     }
 

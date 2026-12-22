@@ -57,3 +57,9 @@ export function isValueMeterEnabled(): boolean {
 export function isNextGymEnabled(): boolean {
   return process.env.NEXT_GYM_ENABLED !== "false";
 }
+
+// 勝ち越せなかった記録の詳細画面に出す「次に向けて」のカード(SECOND_WEEK_PLAN.md §6.5 案8)の
+// 表示可否。既定は有効。緊急停止・判定後に外す場合のみ NEXT_STEP_ENABLED=false を設定する。
+export function isNextStepEnabled(): boolean {
+  return process.env.NEXT_STEP_ENABLED !== "false";
+}

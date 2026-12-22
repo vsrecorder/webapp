@@ -133,7 +133,7 @@ function VenueChips({ venues }: { venues: string[] }) {
 //
 // 行全体が詳細モーダルを開くボタン。行に収まるのはタイトル・時刻・会場だけなので、
 // 住所や定員、記録作成への導線はモーダル側で見せる。
-function MyGymEventRow({
+export function MyGymEventRow({
   event,
   onSelect,
 }: {

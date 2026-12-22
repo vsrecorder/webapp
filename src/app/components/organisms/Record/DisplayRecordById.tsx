@@ -10,6 +10,7 @@ import RegulationSetting from "@app/components/organisms/Record/RegulationSettin
 import RecordTagSetting from "@app/components/organisms/Record/RecordTagSetting";
 import Matches from "@app/components/organisms/Match/Matches";
 import UsedDeckById from "@app/components/organisms/Deck/UsedDeckById";
+import RecordNextGymPrompt from "@app/components/organisms/NextGym/RecordNextGymPrompt";
 import RecordActionsFloating from "@app/components/molecules/Floating/RecordActionsFloating";
 import FloatingButtonClearance from "@app/components/atoms/Floating/FloatingButtonClearance";
 
@@ -91,6 +92,12 @@ export default function DisplayRecordById({ recordData }: Props) {
               />
             }
           />
+        )}
+
+        {/* 案A「次はどこで対戦する？」(SECOND_WEEK_PLAN.md)。対戦結果の一覧(ヒーローの中)の
+          すぐ下に置く。出す場面と相手の判定は中で行い、出さないときは何も描かない */}
+        {record && (
+          <RecordNextGymPrompt record={record} matches={matchesFailed ? null : matches} />
         )}
 
         {/* デッキ情報：この記録について「見るもの」。下の設定カードとは役割が違うので分ける。

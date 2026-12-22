@@ -34,6 +34,17 @@ export const ACTIVITY_RECORD_FORM_SUBMIT = "record_form_submit";
 export const ACTIVITY_WINBACK_CARD = "winback_card";
 export const ACTIVITY_WINBACK_LANDING = "winback_landing";
 
+// 「始めた人の2週目」を上げる案(SECOND_WEEK_PLAN.md §4)の効果測定。
+// 案内を見た日・案内から Myジムを登録した日・「次の対戦」カードを見た日を残し、
+// 翌週も記録したかを records と突き合わせる(Myジムの登録日だけでは、パネルからの登録と
+// 案内からの登録を見分けられないため)。
+//   next_gym_prompt   … 案A「次はどこで対戦する？」を見た(記録の詳細画面・ホーム)
+//   next_gym_register … 案Aから Myジムを登録した
+//   next_battle_card  … 案B ホームの「次の対戦」を見た
+export const ACTIVITY_NEXT_GYM_PROMPT = "next_gym_prompt";
+export const ACTIVITY_NEXT_GYM_REGISTER = "next_gym_register";
+export const ACTIVITY_NEXT_BATTLE_CARD = "next_battle_card";
+
 // 呼び戻しの投稿に付ける utm_campaign の接頭辞。X の投稿文(x-post スキル)でもこの形を使う。
 export const WINBACK_UTM_CAMPAIGN_PREFIX = "winback_";
 

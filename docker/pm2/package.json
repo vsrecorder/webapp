@@ -4,5 +4,8 @@
   "description": "実行用イメージに載せる pm2。版は package-lock.json で依存ごと固定する(Dockerfile の prep 段が npm ci で入れる)",
   "dependencies": {
     "pm2": "7.1.4"
+  },
+  "overrides": {
+    "semver": "7.8.6"
   }
 }

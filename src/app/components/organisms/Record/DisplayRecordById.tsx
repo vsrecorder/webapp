@@ -11,6 +11,7 @@ import RecordTagSetting from "@app/components/organisms/Record/RecordTagSetting"
 import Matches from "@app/components/organisms/Match/Matches";
 import UsedDeckById from "@app/components/organisms/Deck/UsedDeckById";
 import RecordNextGymPrompt from "@app/components/organisms/NextGym/RecordNextGymPrompt";
+import NextTryNotes from "@app/components/organisms/Match/NextTryNotes";
 import RecordActionsFloating from "@app/components/molecules/Floating/RecordActionsFloating";
 import FloatingButtonClearance from "@app/components/atoms/Floating/FloatingButtonClearance";
 
@@ -92,6 +93,13 @@ export default function DisplayRecordById({ recordData }: Props) {
               />
             }
           />
+        )}
+
+        {/* 同じデッキの対戦メモに書いた「次に試すこと：」。大会の前・最中に見返せるよう、
+          戦績と対戦結果(ヒーロー)のすぐ下に置く。開催日が今日以降の記録だけで、
+          無ければ何も描かない */}
+        {record && (
+          <NextTryNotes recordId={record.id} deckId={record.deck_id} eventDate={record.event_date} />
         )}
 
         {/* 案A「次はどこで対戦する？」(SECOND_WEEK_PLAN.md)。対戦結果の一覧(ヒーローの中)の

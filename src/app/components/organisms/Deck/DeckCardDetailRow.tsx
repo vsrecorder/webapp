@@ -361,6 +361,54 @@ function CategoryCardRow<
   return <CardRow cards={cards} onSelect={onSelect} />;
 }
 
+// 表示モード。保存先は localStorage で、SSR とハイドレーションでは読めないため固定（チップ）で描き、
+// その後の描画で保存値になる(useLocalStorageItem)。切り替えは保存して読み手へ通知する
+function useDeckCardDetailView(): DeckCardDetailView {
+  const savedView = useLocalStorageItem(DECK_CARD_VIEW_STORAGE_KEY);
+  return savedView === "image" ? "image" : "chip";
+}
+
+function handleChangeView(next: DeckCardDetailView) {
+  writeLocalStorage(DECK_CARD_VIEW_STORAGE_KEY, next);
+}
+
+// 読み込み中の形。デッキ詳細の骨格(デッキコードがまだ分からない)からも使う
+export function DeckCardDetailRowSkeleton() {
+  const view = useDeckCardDetailView();
+  const skelton = view === "chip" ? <ChipSkelton /> : <CardSkelton />;
+
+  return (
+    <div className={`w-full flex flex-col gap-1.5 ${CARD_DETAIL_HEIGHT_CLASS}`}>
+      <ViewToggle view={view} onChange={handleChangeView} />
+      <CategoryTabs>
+        <Tab key="card_pke" title={`ポケモン：??`}>
+          {skelton}
+        </Tab>
+
+        <Tab key="card_gds" title={`グッズ：??`}>
+          {skelton}
+        </Tab>
+
+        <Tab key="card_tool" title={`ポケモンのどうぐ：??`}>
+          {skelton}
+        </Tab>
+
+        <Tab key="card_sup" title={`サポート：??`}>
+          {skelton}
+        </Tab>
+
+        <Tab key="card_sta" title={`スタジアム：??`}>
+          {skelton}
+        </Tab>
+
+        <Tab key="card_ene" title={`エネルギー：??`}>
+          {skelton}
+        </Tab>
+      </CategoryTabs>
+    </div>
+  );
+}
+
 export default function DeckCardDetailRow({ code }: Props) {
   // デッキカード内訳。デッキコードが変わると取り直し、失敗時は retry で取り直す
   const {
@@ -370,10 +418,7 @@ export default function DeckCardDetailRow({ code }: Props) {
     retry: loadDeckCardDetail,
   } = useSeededResource(code, fetchDeckCardDetail);
 
-  // 表示モード。保存先は localStorage で、SSR とハイドレーションでは読めないため固定（チップ）で描き、
-  // その後の描画で保存値になる(useLocalStorageItem)。切り替えは保存して読み手へ通知する
-  const savedView = useLocalStorageItem(DECK_CARD_VIEW_STORAGE_KEY);
-  const view: DeckCardDetailView = savedView === "image" ? "image" : "chip";
+  const view = useDeckCardDetailView();
 
   /*
    * タップしたカード。閉じても残すのは、退場アニメーションのあいだも画像を出したままにするため。
@@ -390,10 +435,6 @@ export default function DeckCardDetailRow({ code }: Props) {
   const openCardImage = (deckcard: { card_name: string; image_url: string }) => {
     setSelectedCard({ name: deckcard.card_name, imageUrl: deckcard.image_url });
     void preDecodeCardImage(deckcard.image_url).then(() => setIsCardImageOpen(true));
-  };
-
-  const handleChangeView = (next: DeckCardDetailView) => {
-    writeLocalStorage(DECK_CARD_VIEW_STORAGE_KEY, next);
   };
 
   // 他タブのカード画像を先読みしてタブ切替時の待ちを減らす。
@@ -467,38 +508,7 @@ export default function DeckCardDetailRow({ code }: Props) {
   if (!code) return;
 
   if (loading) {
-    const skelton = view === "chip" ? <ChipSkelton /> : <CardSkelton />;
-
-    return (
-      <div className={`w-full flex flex-col gap-1.5 ${CARD_DETAIL_HEIGHT_CLASS}`}>
-        <ViewToggle view={view} onChange={handleChangeView} />
-        <CategoryTabs>
-          <Tab key="card_pke" title={`ポケモン：??`}>
-            {skelton}
-          </Tab>
-
-          <Tab key="card_gds" title={`グッズ：??`}>
-            {skelton}
-          </Tab>
-
-          <Tab key="card_tool" title={`ポケモンのどうぐ：??`}>
-            {skelton}
-          </Tab>
-
-          <Tab key="card_sup" title={`サポート：??`}>
-            {skelton}
-          </Tab>
-
-          <Tab key="card_sta" title={`スタジアム：??`}>
-            {skelton}
-          </Tab>
-
-          <Tab key="card_ene" title={`エネルギー：??`}>
-            {skelton}
-          </Tab>
-        </CategoryTabs>
-      </div>
-    );
+    return <DeckCardDetailRowSkeleton />;
   }
 
   if (error) {

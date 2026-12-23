@@ -31,6 +31,7 @@ vi.mock("@app/components/organisms/Record/Records", () => ({ default: () => null
 vi.mock("@app/components/organisms/Deck/DeckCodeCard", () => ({ default: () => null }));
 vi.mock("@app/components/organisms/Deck/DeckCardDetailRow", () => ({
   default: () => null,
+  DeckCardDetailRowSkeleton: () => null,
 }));
 vi.mock("@app/components/organisms/Share/PanelShareModal", () => ({
   default: () => null,
@@ -404,9 +405,9 @@ describe("DeckById の対戦成績", () => {
       const cache = new Map<string, State>();
       renderDeck(cache, initialData("render-reused"));
 
-      // デッキ本体は使い回しの値を最初から出す(ページ全体を「読み込み中...」にしない)
+      // デッキ本体は使い回しの値を最初から出す(ページ全体を骨格にしない)
       expect(screen.getByText("テストのデッキ")).toBeTruthy();
-      expect(screen.queryByText("読み込み中...")).toBeNull();
+      expect(screen.queryByTestId("deck-detail-skeleton")).toBeNull();
       // そのうえで取り直す(このページで編集した内容が古いまま出ないように)
       await waitFor(() =>
         expect(vi.mocked(fetch).mock.calls.some((call) => String(call[0]) === "/api/decks/d1")).toBe(

@@ -6,7 +6,7 @@ import { useFixedBarAlignment } from "@app/hooks/useFixedBarAlignment";
  * リスト/ギャラリー切り替えバーの「入れ物」。
  *
  * 中身（読み込み中はスケルトン、読み込み後は実際のトグル）だけを差し替えられるよう
- * 分けてある。Suspense の fallback (decks/loading.tsx) と実体 (Decks.tsx) の双方が
+ * 分けてある。Suspense の fallback (decks/(index)/loading.tsx) と実体 (Decks.tsx) の双方が
  * これを使うことで、両者のバーの位置・高さ・空き枠が構造的に必ず一致する。
  *
  * 以前は fallback 側がバーを通常フローに置いていたため、実体へ切り替わった瞬間に

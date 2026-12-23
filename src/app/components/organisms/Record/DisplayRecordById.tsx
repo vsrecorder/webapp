@@ -8,8 +8,11 @@ import BoardPanel from "@app/components/organisms/Record/BoardPanel";
 import IgnoreStatsFlgSetting from "@app/components/organisms/Record/IgnoreStatsFlgSetting";
 import RegulationSetting from "@app/components/organisms/Record/RegulationSetting";
 import RecordTagSetting from "@app/components/organisms/Record/RecordTagSetting";
-import Matches from "@app/components/organisms/Match/Matches";
+import Matches, { MatchesHandle } from "@app/components/organisms/Match/Matches";
 import UsedDeckById from "@app/components/organisms/Deck/UsedDeckById";
+import RecordNextGymPrompt from "@app/components/organisms/NextGym/RecordNextGymPrompt";
+import RecordNextStepCard from "@app/components/organisms/NextStep/RecordNextStepCard";
+import NextTryNotes from "@app/components/organisms/Match/NextTryNotes";
 import RecordActionsFloating from "@app/components/molecules/Floating/RecordActionsFloating";
 import FloatingButtonClearance from "@app/components/atoms/Floating/FloatingButtonClearance";
 
@@ -22,6 +25,7 @@ import {
 
 import { useRecordMatches } from "@app/hooks/useRecordMatches";
 
+import { NEXT_LINE_PREFIX } from "@app/utils/matchMemoTemplate";
 import { summarizeMatches } from "@app/utils/matchStats";
 
 import { RecordGetByIdResponseType } from "@app/types/record";
@@ -57,6 +61,9 @@ export default function DisplayRecordById({ recordData }: Props) {
 
   const deckCardRef = useRef<HTMLDivElement>(null);
 
+  // 対戦一覧の外(「次に向けて」のカード)から、対戦の編集を開くための口
+  const matchesHandleRef = useRef<MatchesHandle>(null);
+
   const stats = summarizeMatches(matches ?? []);
 
   return (
@@ -88,7 +95,33 @@ export default function DisplayRecordById({ recordData }: Props) {
                 enableCreateMatchModalButton={true}
                 enableUpdateMatchModalButton={true}
                 flat={true}
+                handleRef={matchesHandleRef}
               />
+            }
+          />
+        )}
+
+        {/* 同じデッキの対戦メモに書いた「次に試すこと：」。大会の前・最中に見返せるよう、
+          戦績と対戦結果(ヒーロー)のすぐ下に置く。開催日が今日以降の記録だけで、
+          無ければ何も描かない */}
+        {record && (
+          <NextTryNotes recordId={record.id} deckId={record.deck_id} eventDate={record.event_date} />
+        )}
+
+        {/* 案A「次はどこで対戦する？」(SECOND_WEEK_PLAN.md)。対戦結果の一覧(ヒーローの中)の
+          すぐ下に置く。出す場面と相手の判定は中で行い、出さないときは何も描かない */}
+        {record && (
+          <RecordNextGymPrompt record={record} matches={matchesFailed ? null : matches} />
+        )}
+
+        {/* 「次に向けて」(SECOND_WEEK_PLAN.md §6.5 案8)。勝ち越せなかった記録で、負けた相手の
+          デッキ・入賞デッキとの比較・次に試すことを書く入口をまとめる。案Aが出るあいだは出さない */}
+        {record && (
+          <RecordNextStepCard
+            record={record}
+            matches={matchesFailed ? null : matches}
+            onWriteNextTry={(matchId) =>
+              matchesHandleRef.current?.openEdit(matchId, { memoLinePrefix: NEXT_LINE_PREFIX })
             }
           />
         )}

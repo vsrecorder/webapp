@@ -28,6 +28,7 @@ import {
 } from "@app/utils/excludeDefaultMatches";
 import { RECORDING_DISMISSED_COOKIE } from "@app/utils/recordingNow";
 import { WINBACK_DISMISSED_COOKIE, isWinbackDismissed } from "@app/utils/winback";
+import { NEXT_GYM_PROMPT_DISMISSED_COOKIE } from "@app/utils/nextGym";
 import { STATS_VISIBLE_COOKIE, parseStatsVisibleCookie } from "@app/utils/statsVisible";
 import { parseNextPath } from "@app/utils/signInReturn";
 
@@ -125,6 +126,8 @@ export default async function Home({ searchParams }: Props) {
     const recordingDismissed = store.get(RECORDING_DISMISSED_COOKIE)?.value;
     // 「おかえり」カード(D-4)を7日以内に閉じたか。同じ理由で cookie だけで持つ(utils/winback)
     const winbackDismissed = isWinbackDismissed(store.get(WINBACK_DISMISSED_COOKIE)?.value);
+    // 「次はどこで対戦する？」(SECOND_WEEK_PLAN.md 案A)を閉じた記録。同じ理由で cookie だけで持つ
+    const nextGymPromptDismissed = store.get(NEXT_GYM_PROMPT_DISMISSED_COOKIE)?.value;
     // Myジムパネルの骨格が取る形。実体は中身で高さが3倍以上変わる(未登録 184px /
     // 予定0件 106px / 日付7本 354px)ので、前回描いた形を cookie から受け取る
     const myGymShape = parseMyGymSkeleton(store.get(MY_GYM_SKELETON_COOKIE)?.value);
@@ -146,6 +149,7 @@ export default async function Home({ searchParams }: Props) {
           statsVisible={statsVisible ?? undefined}
           recordingDismissed={recordingDismissed}
           winbackDismissed={winbackDismissed}
+          nextGymPromptDismissed={nextGymPromptDismissed}
         />
       </Suspense>
     );

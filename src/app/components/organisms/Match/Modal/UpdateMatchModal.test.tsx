@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { SWRConfig } from "swr";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import UpdateMatchModal from "@app/components/organisms/Match/Modal/UpdateMatchModal";
 
@@ -83,7 +83,11 @@ const bo1Match = (
     tags: [],
   }) as unknown as MatchGetResponseType;
 
-const modalElement = (match: MatchGetResponseType | null, isOpen = true) => (
+const modalElement = (
+  match: MatchGetResponseType | null,
+  isOpen = true,
+  focusMemoLine: string | null = null,
+) => (
   <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
     <UpdateMatchModal
       match={match}
@@ -91,6 +95,7 @@ const modalElement = (match: MatchGetResponseType | null, isOpen = true) => (
       isOpen={isOpen}
       onOpenChange={vi.fn()}
       onClose={vi.fn()}
+      focusMemoLine={focusMemoLine}
     />
   </SWRConfig>
 );
@@ -197,5 +202,74 @@ describe("UpdateMatchModal の「この対戦を戦績集計に含めない」",
     fireEvent.click(updateButton());
 
     await waitFor(() => expect(body.ignore_stats_flg).toBe(true));
+  });
+});
+
+/*
+ * 記録の詳細画面の「次に向けて」から開いたとき。メモ欄の下の「＋次に試すこと」を押したのと
+ * 同じ形でメモを用意する(行が無ければ足し、あれば足さない)。
+ */
+describe("UpdateMatchModal をメモの行の型を指定して開く", () => {
+  const LINE = "次に試すこと：";
+  const memoBox = async () =>
+    (await screen.findByPlaceholderText("対戦のメモを残そう")) as HTMLTextAreaElement;
+
+  // jsdom には scrollIntoView が無い。メモ欄へ送る呼び出しを受けられるようにする
+  const scrollIntoView = vi.fn();
+  const original = Element.prototype.scrollIntoView;
+
+  beforeEach(() => {
+    scrollIntoView.mockClear();
+    Element.prototype.scrollIntoView = scrollIntoView;
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    Element.prototype.scrollIntoView = original;
+  });
+
+  it("メモが空なら、その行だけを用意する", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("[]", { headers: json })));
+    render(modalElement(bo1Match("m1", {}), true, LINE));
+
+    expect((await memoBox()).value).toBe(LINE);
+  });
+
+  it("メモがあれば、その下の行に足す", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("[]", { headers: json })));
+    render(modalElement({ ...bo1Match("m1", {}), memo: "事故" }, true, LINE));
+
+    expect((await memoBox()).value).toBe(`事故\n${LINE}`);
+  });
+
+  it("もうその行があれば、足さない", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("[]", { headers: json })));
+    const memo = `${LINE}先にボスを使う\n事故`;
+    render(modalElement({ ...bo1Match("m1", {}), memo }, true, LINE));
+
+    expect((await memoBox()).value).toBe(memo);
+  });
+
+  it("開き終えたら、メモ欄まで送ってその行の末尾にカーソルを置く", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("[]", { headers: json })));
+    const memo = `${LINE}先にボスを使う\n事故`;
+    render(modalElement({ ...bo1Match("m1", {}), memo }, true, LINE));
+
+    const box = await memoBox();
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled(), { timeout: 2000 });
+
+    expect(document.activeElement).toBe(box);
+    const end = `${LINE}先にボスを使う`.length;
+    expect([box.selectionStart, box.selectionEnd]).toEqual([end, end]);
+  });
+
+  it("指定が無ければ、メモはそのままで、メモ欄へも送らない", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("[]", { headers: json })));
+    render(modalElement({ ...bo1Match("m1", {}), memo: "事故" }));
+
+    expect((await memoBox()).value).toBe("事故");
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(scrollIntoView).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useMemo, useLayoutEffect } from "react";
+import { useState, useRef, useMemo, useEffect, useLayoutEffect } from "react";
 import { SetStateAction, Dispatch } from "react";
 
 import useSWR from "swr";
@@ -30,6 +30,13 @@ import { Modal } from "@app/components/atoms/AppModal";
 import PokemonSprite from "@app/components/atoms/PokemonSprite";
 import HScrollRow from "@app/components/atoms/HScrollRow";
 import ChoiceButtonGroup from "@app/components/molecules/ChoiceButtonGroup";
+import MatchMemoChips from "@app/components/molecules/MatchMemoChips";
+import {
+  MATCH_MEMO_MIN_ROWS,
+  MATCH_MEMO_PLACEHOLDER,
+  ensureTemplateLine,
+  templateLineEnd,
+} from "@app/utils/matchMemoTemplate";
 import PokemonSpriteSelectButton from "@app/components/molecules/PokemonSpriteSelectButton";
 import PrizeCardsStepper from "@app/components/molecules/PrizeCardsStepper";
 import PokemonSpriteModal from "@app/components/organisms/Match/Modal/PokemonSpriteModal";
@@ -126,7 +133,16 @@ type Props = {
   isOpen: boolean;
   onOpenChange: () => void;
   onClose: () => void;
+  /*
+   * 開いたときにメモへ用意しておく行の型(「次に試すこと：」など。utils/matchMemoTemplate)。
+   * 記録の詳細画面の「次に向けて」から開いたときに渡る。行が無ければ足し、メモ欄まで送って
+   * その行の末尾にカーソルを置く(メモ欄の下のボタンを押したときと同じ結果)。
+   */
+  focusMemoLine?: string | null;
 };
+
+// モーダルがせり上がり終えるのを待ってからメモ欄へ送る(開く動きの途中で送ると位置がずれる)
+const FOCUS_MEMO_LINE_DELAY_MS = 450;
 
 export default function UpdateMatchModal({
   match,
@@ -134,6 +150,7 @@ export default function UpdateMatchModal({
   isOpen,
   onOpenChange,
   onClose,
+  focusMemoLine = null,
 }: Props) {
   // 選択中のタブ（"bo1" / "bo3" / "team"）。
   // "bo3" はBO3(2本先取)、"team" はチーム戦として登録する（BO3とチーム戦は排他）
@@ -174,6 +191,7 @@ export default function UpdateMatchModal({
   const [opponentsPrizeCards, setOpponentsPrizeCards] = useState(0);
 
   const [memo, setMemo] = useState("");
+  const memoRef = useRef<HTMLTextAreaElement>(null);
   const [tagIds, setTagIds] = useState<string[]>([]);
   // この対戦を戦績集計から外すか
   const [ignoreStatsFlg, setIgnoreStatsFlg] = useState(false);
@@ -349,7 +367,11 @@ export default function UpdateMatchModal({
     setYourPrizeCards(match.games?.[0]?.your_prize_cards ?? 0);
     setOpponentsPrizeCards(match.games?.[0]?.opponents_prize_cards ?? 0);
 
-    setMemo(match.memo ?? "");
+    setMemo(
+      focusMemoLine
+        ? ensureTemplateLine(match.memo ?? "", focusMemoLine).memo
+        : (match.memo ?? ""),
+    );
     setTagIds((match.tags ?? []).map((tag) => tag.id));
     setIgnoreStatsFlg(match.ignore_stats_flg ?? false);
 
@@ -383,6 +405,25 @@ export default function UpdateMatchModal({
   useSyncOnChange({ match, isOpen }, () => {
     if (match && isOpen) restoreFromMatch(match);
   });
+
+  // 行の型を指定して開かれたら、メモ欄まで送り、その行の末尾にカーソルを置く。
+  // iOS はタップの外からのフォーカスではキーボードを出さないが、メモ欄は見える位置に来る
+  useEffect(() => {
+    if (!isOpen || !focusMemoLine) return;
+
+    const timer = setTimeout(() => {
+      const el = memoRef.current;
+      if (!el) return;
+
+      el.scrollIntoView({ block: "center" });
+      el.focus({ preventScroll: true });
+
+      const end = templateLineEnd(el.value, focusMemoLine);
+      if (end >= 0) el.setSelectionRange(end, end);
+    }, FOCUS_MEMO_LINE_DELAY_MS);
+
+    return () => clearTimeout(timer);
+  }, [isOpen, focusMemoLine]);
 
   // 予選と決勝トーナメントの両方は選べない
   const isValidedFlg = !(qualifyingRoundFlg && finalTournamentFlg);
@@ -890,20 +931,25 @@ export default function UpdateMatchModal({
 
         {/* textarea 自身に overflow を持たせると、その上のスワイプが iOS で
             モーダルのスクロールに繋がらない。内容の高さまで伸ばし、スクロールはモーダルに任せる */}
-        <Textarea
-          size="md"
-          className=""
-          label="対戦メモ"
-          value={memo}
-          placeholder="対戦のメモを残そう"
-          maxRows={999}
-          classNames={{ input: "overflow-hidden" }}
-          onChange={(e) => {
-            const inputValue = e.target.value;
-            setMemo(inputValue);
-          }}
-          onFocus={(e) => scrollIntoViewAfterKeyboard(e.currentTarget)}
-        />
+        <div className="flex flex-col gap-2">
+          <Textarea
+            ref={memoRef}
+            size="md"
+            className=""
+            label="対戦メモ"
+            value={memo}
+            placeholder={MATCH_MEMO_PLACEHOLDER}
+            minRows={MATCH_MEMO_MIN_ROWS}
+            maxRows={999}
+            classNames={{ input: "overflow-hidden" }}
+            onChange={(e) => {
+              const inputValue = e.target.value;
+              setMemo(inputValue);
+            }}
+            onFocus={(e) => scrollIntoViewAfterKeyboard(e.currentTarget)}
+          />
+          <MatchMemoChips memo={memo} onMemoChange={setMemo} textareaRef={memoRef} place="update" />
+        </div>
       </div>
     );
   };

@@ -19,14 +19,14 @@
 #
 # ビルド側(base)の Node を上げるときは、下の runtime のダイジェストも
 # その版以上の Node が入ったものへ上げること。ずれていると prep 段の検査でビルドが落ちる。
-# いまのダイジェストの中身: Node 26.15.0(2026-12-10 に確認)。
+# いまのダイジェストの中身: Node 26.15.1(2026-12-22 に確認)。
 # 最新のダイジェストは次で分かる(先頭の Digest。プラットフォーム別ではなく index のもの):
 #   docker buildx imagetools inspect gcr.io/distroless/nodejs26-debian13:latest
 #
 # CI の lint・テスト(.github/workflows/pull_request-to-main-branch.yml)は、下の行から Node の版を
 # 読んで同じ版で走る。`FROM node:<x.y.z>-… AS base` の形を変えると、読み取れずに CI が落ちる。
 #
-FROM node:26.15.0-trixie-slim AS base
+FROM node:26.15.1-trixie-slim AS base
 
 #
 # pnpm は corepack 経由で、package.json の packageManager に書いた版を使う。
@@ -42,7 +42,7 @@ ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
     COREPACK_HOME=/opt/corepack
 RUN npm install -g corepack@0.36.0 && corepack enable pnpm
 
-FROM gcr.io/distroless/nodejs26-debian13:latest@sha256:ffe2e25a467625133295ca1f6d93758faaf2743aa84b92cc773a2401017d3c36 AS runtime
+FROM gcr.io/distroless/nodejs26-debian13:latest@sha256:351a33934f885827006929ac6195ad0b6dacd860f039285affa9ff7f23daa578 AS runtime
 
 #
 # pnpm の実行ファイルを 1 回だけ取ってくる段。deps と builder はここから始める。
@@ -129,6 +129,10 @@ RUN --mount=type=bind,from=runtime,source=/nodejs/bin/node,target=/tmp/runtime-n
 # (npm の依存に掛けている 7 日の cooldown が、ここだけ効いていなかった)。
 # 更新は Dependabot の PR で受ける(.github/dependabot.yml の /docker/pm2)。
 # 手で上げるときは docker/pm2 で package.json の版を書き換え、`npm install --package-lock-only`。
+#
+# package.json の overrides の semver は、範囲の解析の ReDoS(GHSA-rfgr-cjwv-66j6)への対応。
+# pm2 は最新の 7.1.4 でも semver を 7.7.2 に固定していて、pm2 を上げても直らないので上書きしている。
+# pm2 が修正済みの版(7.8.6 以上)を指定するようになったら、overrides を消して lock を作り直す。
 #
 # アプリの依存は pnpm に移したが(2026-11-30)、ここは npm のまま残している。
 # pm2 はアプリから import しない独立した道具で、本番の pid 1 として動く。pnpm にすると node_modules が

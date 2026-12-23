@@ -3,6 +3,9 @@ export type UserStatType = {
   // 週(月曜始まり)で絞ったときだけ入る。値は週内の指定日 "YYYY-MM-DD"
   week?: string;
   year_month: string;
+  // 暦年(YYYY)で絞ったときだけ入る。上流が古い(year を知らない)と届かず、そのときの数字は
+  // 年のものではない(期間の指定なしとして当月が返る)ので、年のレポートはこれで確かめる
+  year?: string;
   environment_id: string;
   season: string;
   regulation_id: string;

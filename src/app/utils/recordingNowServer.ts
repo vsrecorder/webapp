@@ -18,6 +18,7 @@ import { TonamelEventGetByIdResponseType } from "@app/types/tonamel_event";
 import { UnofficialEventGetByIdResponseType } from "@app/types/unofficial_event";
 import { DeckGetByIdResponseType } from "@app/types/deck";
 import { DeckCodeType } from "@app/types/deck_code";
+import { MatchNextTryType, parseMatchNextTries } from "@app/types/match_next_try";
 import { resolveVersionSprites } from "@app/utils/deckSprite";
 import { todayJSTDateString } from "@app/utils/date";
 import {
@@ -67,6 +68,11 @@ export type RecordingNowType = {
   lastActiveAt: string;
   // その起点から数える窓の長さ(ミリ秒)。対戦0件か否かで変わる(utils/recordingNow)
   windowMs: number;
+  /*
+   * 同じデッキで前に書いた「次に試すこと：」(直近30日・この記録を除いて新しい順に最大3件)。
+   * 使用デッキが無い・無い・取れない・頼まれていない(withNextTry)なら空。
+   */
+  nextTries: MatchNextTryType[];
 };
 
 function authHeaders(userId: string): HeadersInit {
@@ -245,6 +251,8 @@ async function fetchCardDeck(
 export async function getRecordingNow(
   userId: string,
   dismissed: string | null | undefined,
+  // ホームのカードだけが使う。画面下のバー(/api/recording_now)は見せないので取らない
+  { withNextTry = false }: { withNextTry?: boolean } = {},
 ): Promise<RecordingNowType | null> {
   const records = await getHomeRecordsHead(userId);
   if (!records) return null;
@@ -255,10 +263,13 @@ export async function getRecordingNow(
   if (!candidate) return null;
   if (isRecordingDismissed(dismissed, candidate.data.id)) return null;
 
-  const [summary, event, deck] = await Promise.all([
+  const [summary, event, deck, nextTries] = await Promise.all([
     fetchSummary(userId, candidate.data.id),
     fetchEventInfo(userId, candidate.data),
     fetchCardDeck(userId, candidate.data.deck_id, candidate.data.deck_code_id),
+    withNextTry && candidate.data.deck_id
+      ? fetchNextTries(userId, candidate.data.deck_id, candidate.data.id)
+      : Promise.resolve([]),
   ]);
 
   const { lastActiveAt, windowMs } = recordingActivityOf(candidate, summary);
@@ -272,5 +283,32 @@ export async function getRecordingNow(
     // isWithinRecordingWindow を通っているので null ではない
     lastActiveAt: lastActiveAt as string,
     windowMs,
+    // デッキの行が無いカードには出さない(どのデッキの話か分からなくなる)
+    nextTries: deck ? nextTries : [],
   };
+}
+
+// 記録中カードでスライドして見せる件数の上限
+const RECORDING_NOW_NEXT_TRIES_LIMIT = 3;
+
+/*
+ * 同じデッキで前に書いた「次に試すこと：」を新しい順に取る。いま記録中の記録の分は除く
+ * (今日書いたばかりの行を「前回の」として見せない)。
+ */
+async function fetchNextTries(
+  userId: string,
+  deckId: string,
+  recordId: string,
+): Promise<MatchNextTryType[]> {
+  const params = new URLSearchParams({
+    deck_id: deckId,
+    exclude_record_id: recordId,
+    limit: String(RECORDING_NOW_NEXT_TRIES_LIMIT),
+  });
+  const json = await getOptional<unknown>(
+    "next try",
+    upstreamUrl`/api/v1beta/matches/next_tries?${params}`,
+    authHeaders(userId),
+  );
+  return (parseMatchNextTries(json) ?? []).slice(0, RECORDING_NOW_NEXT_TRIES_LIMIT);
 }

@@ -36,11 +36,16 @@ export default function MobileNavigation() {
       <nav> を余白ぶん縮めてバーだけを置くと、空いた隙間から背後のカードやボタンに
       タップが抜けてしまい、ナビの脇を触っただけで別の画面へ飛ぶ。
       面も枠も持たない透明な帯なので見た目は変わらず、タップだけをここで止める。
-      スワイプは fixed 要素の上でもページへ伝わるので、スクロールは妨げない。
+
+      touch-pinch-zoom: ナビの上で始めたスワイプではページをスクロールさせない。
+      fixed 要素の上のスワイプはそのままだと背後のページへ伝わり、項目を押そうとして指が
+      滑っただけで画面が動く。touch-action はこの帯の中の項目にも効くので、ここだけに付ける
+      (途中に overflow が auto / scroll の箱を挟むと、そこで効かなくなる)。
+      touch-none にしないのは、2本指の拡大まで止めないため。
     */
     <nav
       // mobile-nav: 記録中バーの暗幕が出ているあいだ、暗幕より上の段に置く目印(globals.css)
-      className="mobile-nav fixed z-50 bottom-0 left-0 right-0 px-4 lg:hidden"
+      className="mobile-nav fixed z-50 bottom-0 left-0 right-0 px-4 touch-pinch-zoom lg:hidden"
       style={{
         paddingBottom: "calc(env(safe-area-inset-bottom) + var(--mobile-nav-gap))",
       }}

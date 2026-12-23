@@ -19,6 +19,8 @@ import EnvironmentWindowCardSkeleton from "@app/components/organisms/Dashboard/S
 import FirstRecordCtaCardSkeleton from "@app/components/organisms/Dashboard/Skeleton/FirstRecordCtaCardSkeleton";
 import RecordingNowCardSkeleton from "@app/components/organisms/Dashboard/Skeleton/RecordingNowCardSkeleton";
 import WinbackCardSkeleton from "@app/components/organisms/Dashboard/Skeleton/WinbackCardSkeleton";
+import NextGymPromptCardSkeleton from "@app/components/organisms/Dashboard/Skeleton/NextGymPromptCardSkeleton";
+import NextBattleCardSkeleton from "@app/components/organisms/Dashboard/Skeleton/NextBattleCardSkeleton";
 
 import {
   DASHBOARD_RECENT_RECORDS_LIMIT,
@@ -117,6 +119,20 @@ export default function DashboardBlockSkeleton({
     case "recording_now_no_deck":
       // 使用デッキが未登録の記録。実体にデッキの行が無いぶん背が低い
       return <RecordingNowCardSkeleton withDeck={false} />;
+
+    case "recording_now_with_try":
+      // 同じデッキで前に書いた「次に試すこと」の箱を持つぶん背が高い
+      return <RecordingNowCardSkeleton withNextTry />;
+
+    case "next_gym_prompt":
+      return <NextGymPromptCardSkeleton />;
+
+    case "next_battle":
+      return <NextBattleCardSkeleton />;
+
+    case "next_battle_today":
+      // 当日は「今日の対戦を記録する」のボタンのぶん背が高い
+      return <NextBattleCardSkeleton withRecordButton />;
 
     case "first_record_cta":
       return <FirstRecordCtaCardSkeleton />;

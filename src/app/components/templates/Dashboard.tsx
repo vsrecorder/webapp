@@ -22,6 +22,8 @@ import RecordingNowCard from "@app/components/organisms/Dashboard/RecordingNowCa
 import QuickStartModal from "@app/components/organisms/Dashboard/QuickStartModal";
 import EnvironmentWindowCard from "@app/components/organisms/Dashboard/EnvironmentWindowCard";
 import WinbackCard from "@app/components/organisms/Dashboard/WinbackCard";
+import NextBattleCard from "@app/components/organisms/Dashboard/NextBattleCard";
+import NextGymPromptCard from "@app/components/organisms/NextGym/NextGymPromptCard";
 import StreakPanel from "@app/components/organisms/Badge/StreakPanel";
 import OnboardingBadgePanel from "@app/components/organisms/Badge/OnboardingBadgePanel";
 import BadgeGallery from "@app/components/organisms/Badge/BadgeGallery";
@@ -52,6 +54,7 @@ import {
   isQuickStartModalEnabled,
   isWinbackCardEnabled,
   isRecordingNowEnabled,
+  isNextGymEnabled,
 } from "@app/utils/featureFlags";
 
 import { upstreamUrl } from "@app/utils/upstream";
@@ -61,6 +64,7 @@ import { getDashboardInitialData } from "@app/utils/dashboardServer";
 import { getHomeRecordsHead, getRecordingNow } from "@app/utils/recordingNowServer";
 import { formatElapsedDuration } from "@app/utils/recordingNow";
 import { decideWinback } from "@app/utils/winback";
+import { decideHomeNextGym } from "@app/utils/nextGymServer";
 import { DEFAULT_EXCLUDE_DEFAULT_MATCHES } from "@app/utils/excludeDefaultMatches";
 import {
   isPastCityleaguePreviewReveal,
@@ -143,6 +147,11 @@ type Props = {
    * 同じく、閉じたカードが初回描画に一瞬だけ出るのを防ぐためサーバで判定に混ぜる(utils/winback)。
    */
   winbackDismissed?: boolean;
+  /*
+   * 「次はどこで対戦する？」(SECOND_WEEK_PLAN.md 案A)を × で閉じた記録のID(cookie 由来)。
+   * 同じく、閉じたカードが初回描画に一瞬だけ出るのを防ぐためサーバで判定に混ぜる(utils/nextGym)。
+   */
+  nextGymPromptDismissed?: string;
 };
 
 async function getUser(userId: string): Promise<UserType | null> {
@@ -229,6 +238,7 @@ export default async function TemplateDashboard({
   statsVisible,
   recordingDismissed,
   winbackDismissed,
+  nextGymPromptDismissed,
 }: Props) {
   const date = getJstNow();
 
@@ -241,8 +251,9 @@ export default async function TemplateDashboard({
   const envWindowEnabled = isEnvWindowEnabled();
   const quickStartModalEnabled = isQuickStartModalEnabled();
   const winbackEnabled = isWinbackCardEnabled();
+  const nextGymEnabled = isNextGymEnabled();
   const needTotalRecords =
-    ctaEnabled || envWindowEnabled || quickStartModalEnabled || winbackEnabled;
+    ctaEnabled || envWindowEnabled || quickStartModalEnabled || winbackEnabled || nextGymEnabled;
   const recordingNowEnabled = isRecordingNowEnabled();
 
   // 各取得は互いに独立しているため、直列に await すると往復回数ぶん
@@ -273,7 +284,7 @@ export default async function TemplateDashboard({
     // 記録一覧の取得は getCappedRecordCount と共有される(getHomeRecordsHead が
     // React の cache で1回に畳む)ので、並べても往復は増えない
     recordingNowEnabled
-      ? getRecordingNow(userId, recordingDismissed).catch(() => null)
+      ? getRecordingNow(userId, recordingDismissed, { withNextTry: true }).catch(() => null)
       : Promise.resolve(null),
   ]);
 
@@ -375,6 +386,24 @@ export default async function TemplateDashboard({
             winback.lastWeek <= toJSTDateString(e.to_date),
         ) ?? null)
       : null;
+
+  /*
+   * 「始めた人の2週目」の案(SECOND_WEEK_PLAN.md)。始めたばかりの人に、記録中カードの場所で
+   * Myジムが未登録なら「次はどこで対戦する？」(案A)、登録済みなら「次の対戦」(案B)を出す。
+   * 記録中・おかえりカードを出すとき、記録0件のときは出さない(判定は utils/nextGymServer)。
+   * 「記録を終える」を押すと記録中カードが router.refresh() で取り直され、ここが代わりに出る。
+   */
+  const nextGym = nextGymEnabled
+    ? await decideHomeNextGym({
+        userId,
+        totalRecords,
+        daysSinceSignup: cohort.daysSinceSignup,
+        recordingNow: recordingNow !== null,
+        winback: winback !== null,
+        myGymEvents: panels.myGymEvents,
+        dismissed: nextGymPromptDismissed,
+      }).catch(() => null)
+    : null;
 
   const sections: DashboardSection[] = [];
 
@@ -670,7 +699,18 @@ export default async function TemplateDashboard({
     "profile",
     // 使用デッキの行があるかで骨格の背丈が変わるので、描いたほうのIDを残す
     ...(recordingNow
-      ? ([recordingNow.deck ? "recording_now" : "recording_now_no_deck"] as const)
+      ? ([
+          !recordingNow.deck
+            ? "recording_now_no_deck"
+            : recordingNow.nextTries.length > 0
+              ? "recording_now_with_try"
+              : "recording_now",
+        ] as const)
+      : []),
+    // 案A・案B。当日の「次の対戦」はボタンのぶん背が高いので、描いたほうのIDを残す
+    ...(nextGym?.kind === "prompt" ? (["next_gym_prompt"] as const) : []),
+    ...(nextGym?.kind === "battle"
+      ? ([nextGym.isToday ? "next_battle_today" : "next_battle"] as const)
       : []),
     ...(showFirstRecordCta ? (["first_record_cta"] as const) : []),
     // レポートへのリンクがあるかで骨格の背丈が変わるので、描いたほうのIDを残す
@@ -766,12 +806,28 @@ export default async function TemplateDashboard({
                   venue={recordingNow.venue}
                   deck={recordingNow.deck}
                   summary={recordingNow.summary}
+                  nextTries={recordingNow.nextTries}
                   lastActiveAt={recordingNow.lastActiveAt}
                   windowMs={recordingNow.windowMs}
                   // 経過時間はサーバで一度組み立てて渡す。クライアントで初期値を
                   // 計算するとハイドレーションの前後で文言がずれることがある
                   initialElapsedLabel={formatElapsedDuration(recordingNow.lastActiveAt)}
                 />
+                )}
+                {/*
+                「始めた人の2週目」の案(SECOND_WEEK_PLAN.md)。記録中カードと同じ場所に、
+                記録中でないときだけ出る(並べ替え・非表示の対象にしない)。
+                */}
+                {nextGym?.kind === "prompt" && (
+                <NextGymPromptCard
+                  placement="home"
+                  recordId={nextGym.prompt.recordId}
+                  shop={nextGym.prompt.shop}
+                  nextEvent={nextGym.prompt.nextEvent}
+                />
+                )}
+                {nextGym?.kind === "battle" && (
+                <NextBattleCard event={nextGym.event} isToday={nextGym.isToday} />
                 )}
                 {/*
                 施策0-6 止血: 記録0件のユーザーにだけ、プロフィールカードの直後に

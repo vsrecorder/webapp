@@ -75,7 +75,7 @@ function formatRegulation(event: OfficialEventType): string {
  * 開催日と公式イベントIDを渡すと、公式イベントタブでその日のイベントが
  * 選択済みの状態で開く(/records/create 側が両方を読む)。
  */
-function buildRecordCreateHref(event: OfficialEventType): string {
+export function buildRecordCreateHref(event: OfficialEventType): string {
   const params = new URLSearchParams({
     event_type: "official",
     official_event_id: String(event.id),

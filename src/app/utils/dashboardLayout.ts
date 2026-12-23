@@ -44,9 +44,17 @@ export const DASHBOARD_LAYOUT_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 export const DASHBOARD_BLOCK_IDS = [
   // pinned(プロフィールカードと、その直下に固定で並ぶカード)
   "profile",
-  // 記録中のイベント。使用デッキの行を持つかで背丈が変わるのでIDを分けている
+  // 記録中のイベント。使用デッキの行を持つか・「次に試すこと」の箱を持つかで背丈が変わるのでIDを分けている
   "recording_now",
   "recording_now_no_deck",
+  "recording_now_with_try",
+  // 「始めた人の2週目」の案(SECOND_WEEK_PLAN.md)。記録中カードと同じ場所に、記録中でないときだけ出る。
+  //   next_gym_prompt   … 案A「次はどこで対戦する？」(Myジムが未登録の人)
+  //   next_battle       … 案B「次の対戦」(Myジムを登録した人。予定が今日でない・予定なし)
+  //   next_battle_today … 案B の当日。「今日の対戦を記録する」のボタンのぶん背が高い
+  "next_gym_prompt",
+  "next_battle",
+  "next_battle_today",
   "first_record_cta",
   // おかえりカード(D-4)。直前の4週すべてで対戦していない人にだけ出る。
   // 末尾のレポートへのリンク(最後の対戦が前の環境のとき)を持つかで背丈が変わるのでIDを分けている
@@ -92,6 +100,7 @@ export type DashboardBlockId = (typeof DASHBOARD_BLOCK_IDS)[number];
 export const RECORDING_NOW_BLOCK_IDS: readonly DashboardBlockId[] = [
   "recording_now",
   "recording_now_no_deck",
+  "recording_now_with_try",
 ];
 
 /*
@@ -100,11 +109,25 @@ export const RECORDING_NOW_BLOCK_IDS: readonly DashboardBlockId[] = [
  */
 export const WINBACK_BLOCK_IDS: readonly DashboardBlockId[] = ["winback", "winback_with_report"];
 
+/*
+ * 「始めた人の2週目」の案のブロックID。閉じた・登録したときは、どれが書かれていても外す
+ * (RECORDING_NOW_BLOCK_IDS と同じ事情)。
+ */
+export const NEXT_GYM_PROMPT_BLOCK_IDS: readonly DashboardBlockId[] = ["next_gym_prompt"];
+export const NEXT_BATTLE_BLOCK_IDS: readonly DashboardBlockId[] = [
+  "next_battle",
+  "next_battle_today",
+];
+
 // pinned に置かれるブロック。骨格側は cookie の並びからこれらを拾って先頭のまとまりにする
 const PINNED_BLOCK_IDS: readonly DashboardBlockId[] = [
   "profile",
   "recording_now",
   "recording_now_no_deck",
+  "recording_now_with_try",
+  "next_gym_prompt",
+  "next_battle",
+  "next_battle_today",
   "first_record_cta",
   "winback",
   "winback_with_report",

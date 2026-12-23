@@ -86,8 +86,19 @@ deploy-pulled:
 	git fetch --prune
 	docker compose pull
 	$(MAKE) verify-image
-	docker compose up -d --no-deps --wait webapp
-	$(MAKE) warmup
+	$(MAKE) swap
+
+#
+# 本体のコンテナを、応答を止めずに作り直す(イメージか .env が変わっていなければ何もしない)。
+#
+# 新しい版の控えを先に立て、nginx の流す先を控えへ切り替えてから本体を作り直す。
+# 手順と、途中で止まったときの扱いは scripts/deploy-swap.sh の冒頭を参照。
+# .env の変更(機能の緊急停止用フラグなど)を止めずに反映するときも、これを使う。
+# make up はその場で作り直すので速いが(10 秒ほど)、そのあいだ利用者には 503 が出る。
+#
+.PHONY: swap
+swap:
+	DEPLOY_SWAP_FROM_MAKE=1 ./scripts/deploy-swap.sh
 
 #
 # 取り込んだイメージが、いまチェックアウトしているコミットから作られたものかを確かめる。
@@ -143,15 +154,19 @@ verify-image:
 # (400/404 になるリクエストでは読み込みが済まない)。ヘッダーのアイコンを使う。
 # pm2 がメモリ上限でプロセスを立ち上げ直したときの分までは温められない。
 #
+# 温める相手。入れ替えのあいだは控え(webapp-standby)も温める(scripts/deploy-swap.sh)。
+# 控えは profiles で隠してあるので --profile を付ける(本体だけを相手にするときも害は無い)。
+WARMUP_SERVICE ?= webapp
+
 WARMUP_IMAGE_URL = http://127.0.0.1:3003/_next/image?url=https%3A%2F%2Fxx8nnpgt.user.webaccel.jp%2Fimages%2Ficons%2Ficon.png&w=48&q=75
 
 .PHONY: warmup
 warmup:
 	for i in 1 2 3 4; do \
-		docker compose exec -T webapp node -e "fetch('http://127.0.0.1:3003/',{signal:AbortSignal.timeout(30000)}).then(r=>r.arrayBuffer()).catch(()=>{})" || true; \
+		docker compose --profile standby exec -T $(WARMUP_SERVICE) node -e "fetch('http://127.0.0.1:3003/',{signal:AbortSignal.timeout(30000)}).then(r=>r.arrayBuffer()).catch(()=>{})" || true; \
 	done
 	for i in 1 2 3 4; do \
-		docker compose exec -T webapp node -e "fetch('$(WARMUP_IMAGE_URL)',{signal:AbortSignal.timeout(60000)}).then(r=>r.arrayBuffer()).catch(()=>{})" || true; \
+		docker compose --profile standby exec -T $(WARMUP_SERVICE) node -e "fetch('$(WARMUP_IMAGE_URL)',{signal:AbortSignal.timeout(60000)}).then(r=>r.arrayBuffer()).catch(()=>{})" || true; \
 	done
 
 #

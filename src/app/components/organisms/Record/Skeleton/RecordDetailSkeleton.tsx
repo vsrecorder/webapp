@@ -24,9 +24,11 @@ import { TagSelectorSkeleton } from "@app/components/organisms/Tag/TagSelector";
 type Props = {
   // 使用デッキが登録されている記録か。未登録の実体は「デッキ情報」の区画ごと出さない
   hasDeck?: boolean;
+  // 対戦の件数。分かっているときだけ渡す(MatchSkeleton の matchCount)
+  matchCount?: number;
 };
 
-export default function RecordDetailSkeleton({ hasDeck = true }: Props) {
+export default function RecordDetailSkeleton({ hasDeck = true, matchCount }: Props) {
   return (
     <>
       <div
@@ -36,7 +38,7 @@ export default function RecordDetailSkeleton({ hasDeck = true }: Props) {
       >
         <span className="sr-only">記録を読み込み中</span>
 
-        <RecordHeroSkeleton matchesEditable hasDeck={hasDeck} />
+        <RecordHeroSkeleton matchesEditable hasDeck={hasDeck} matchCount={matchCount} />
 
         {hasDeck && (
           <Card shadow="sm" className="w-full overflow-hidden">

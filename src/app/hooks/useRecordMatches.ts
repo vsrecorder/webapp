@@ -3,6 +3,7 @@
 import { Dispatch, SetStateAction, useCallback, useEffect, useState } from "react";
 
 import { fetchMatchesByRecordId } from "@app/utils/matchStats";
+import { rememberRecordMatchCount } from "@app/utils/recordSkeletonHint";
 
 import { MatchGetResponseType } from "@app/types/match";
 
@@ -73,6 +74,12 @@ export function useRecordMatches(recordId: string): RecordMatches {
       ignore = true;
     };
   }, [recordId, attempt]);
+
+  // 次にこの記録を開くときの骨格の行数を合わせる。追加・削除も反映するため、取得時ではなく
+  // 一覧が変わるたびに覚え直す
+  useEffect(() => {
+    if (matches) rememberRecordMatchCount(shownRecordId, matches.length);
+  }, [shownRecordId, matches]);
 
   const retry = useCallback(() => {
     setLoading(true);

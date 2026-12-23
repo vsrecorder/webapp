@@ -37,7 +37,7 @@ import {
   reactSelectTheme,
 } from "@app/components/molecules/Select/reactSelectStyles";
 import { useTonamelEventCheck } from "@app/hooks/useTonamelEventCheck";
-import { rememberRecordDeck } from "@app/utils/recordDeckHint";
+import { rememberRecordDeck } from "@app/utils/recordSkeletonHint";
 import {
   TONAMEL_EVENT_INVALID_MESSAGE,
   TONAMEL_EVENT_UNAVAILABLE_MESSAGE,

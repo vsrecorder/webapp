@@ -12,7 +12,7 @@ import FetchError from "@app/components/molecules/FetchError";
 
 import { RecordGetByIdResponseType } from "@app/types/record";
 
-import { recordHasDeckHint } from "@app/utils/recordDeckHint";
+import { recordHasDeckHint, recordMatchCountHint } from "@app/utils/recordSkeletonHint";
 import { isModalHistoryPushState } from "@app/utils/modalHistory";
 import { writeSessionStorage } from "@app/utils/sessionStorageStore";
 import {
@@ -150,14 +150,21 @@ export default function RecordById({ id }: Props) {
     };
   }, [id]);
 
+  const skeleton = (
+    <RecordDetailSkeleton
+      hasDeck={recordHasDeckHint(id)}
+      matchCount={recordMatchCountHint(id)}
+    />
+  );
+
   if (status === "loading") {
-    return <RecordDetailSkeleton hasDeck={recordHasDeckHint(id)} />;
+    return skeleton;
   } else if (status == "unauthenticated") {
     return;
   }
 
   if (loading) {
-    return <RecordDetailSkeleton hasDeck={recordHasDeckHint(id)} />;
+    return skeleton;
   }
 
   if (error) {

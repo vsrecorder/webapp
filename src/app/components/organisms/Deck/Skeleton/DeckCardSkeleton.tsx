@@ -1,6 +1,7 @@
 import { Card, CardHeader } from "@heroui/react";
 import { Skeleton } from "@heroui/react";
 
+import DeckSpritesSkeleton from "@app/components/molecules/Skeleton/DeckSpritesSkeleton";
 import type { DeckCardView } from "@app/components/organisms/Deck/DeckCard";
 
 // リスト表示（コンパクト行）用スケルトン。実際のリストカードの構造に合わせて、
@@ -28,17 +29,8 @@ export function DeckListRowSkeleton({
 
         {/* コンテンツ行 */}
         <div className="flex items-center gap-3">
-          {/* スプライト2体。実データ描画時のレイアウトシフトを避けるため、実物の
-              PokemonSprite と同じ 48px スロットを隙間なく2つ並べる。中の丸は
-              PokemonSprite が実際に見せるキャラ位置（枠いっぱいではなく、やや小さめ・
-              下端中央寄り）に合わせてスロット内の下端中央へ配置する。 */}
-          <div className="flex items-center shrink-0">
-            {[0, 1].map((i) => (
-              <div key={i} className="relative h-12 w-12">
-                <Skeleton className="absolute bottom-0 left-1/2 h-10 w-10 -translate-x-1/2 rounded-full" />
-              </div>
-            ))}
-          </div>
+          {/* スプライト2体 */}
+          <DeckSpritesSkeleton />
           {/* 勝率リング */}
           <Skeleton className="h-11 w-11 rounded-full shrink-0" />
 
@@ -120,17 +112,9 @@ export function DeckCardSkeleton({
           {withFavorite ? <Skeleton className="h-9 w-9 rounded-full shrink-0" /> : <span />}
           <Skeleton className="h-3.5 w-28 rounded-lg" />
         </div>
-        {/* スプライトを上、デッキ名ときずなLv.を下に配置（中央揃え）。
-            スプライト骨格は実物の PokemonSprite（48px スロットを隙間なく2つ）に合わせ、
-            中の丸はキャラ位置（やや小さめ・下端中央寄り）に合わせて下端中央へ配置する。 */}
+        {/* スプライトを上、デッキ名ときずなLv.を下に配置（中央揃え）。 */}
         <div className="flex w-full min-w-0 flex-col items-center gap-1">
-          <div className="flex items-center shrink-0">
-            {[0, 1].map((i) => (
-              <div key={i} className="relative h-12 w-12">
-                <Skeleton className="absolute bottom-0 left-1/2 h-10 w-10 -translate-x-1/2 rounded-full" />
-              </div>
-            ))}
-          </div>
+          <DeckSpritesSkeleton />
           {/* デッキ名（text-large の28px行） */}
           <div className="flex h-7 items-center">
             <Skeleton className="h-5 w-40 rounded-lg" />

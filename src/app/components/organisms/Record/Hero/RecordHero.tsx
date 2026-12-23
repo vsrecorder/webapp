@@ -46,6 +46,7 @@ import RecordMetaRows, {
   type RecordMetaRow,
 } from "@app/components/organisms/Record/RecordMetaRows";
 
+import { rememberRecordDeck } from "@app/utils/recordDeckHint";
 import { tagTextColor } from "@app/utils/tagColor";
 import { isParenNoteLine, keepNamesUnbroken, splitTitleLines } from "@app/utils/titleBreak";
 
@@ -604,6 +605,11 @@ export default function RecordHero({
     onOpenChange: onOpenChangeForUsedDeckModal,
   } = useDisclosure();
 
+  // 記録詳細の骨格が「デッキ情報」の区画を出すかどうかの手がかりにする
+  useEffect(() => {
+    rememberRecordDeck(record.id, record.deck_id);
+  }, [record.id, record.deck_id]);
+
   // イベント・使用デッキの取得が完了したら親へ通知する(シェア画像のスケルトン撮影防止)。
   // 使用デッキは未登録なら取得不要。登録済みは現在の deck_id と一致するまで待つ。
   useEffect(() => {
@@ -638,6 +644,7 @@ export default function RecordHero({
           <RecordHeroSkeleton
             metaRows={isOfficial ? 3 : 0}
             matchesEditable={enableEditMatches}
+            hasDeck={!!record.deck_id}
           />
         }
         onRetry={loadEvent}
@@ -652,6 +659,7 @@ export default function RecordHero({
       <RecordHeroSkeleton
         metaRows={isOfficial ? 3 : 0}
         matchesEditable={enableEditMatches}
+        hasDeck={!!record.deck_id}
       />
     );
   }

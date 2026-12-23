@@ -39,6 +39,11 @@ type Props = {
    * 付くため、ここを合わせないと骨格が約100px低くなる。
    */
   matchesEditable?: boolean;
+  /*
+   * 使用デッキが登録されている記録か。未登録の実体はスプライトの代わりに枠を1つ、
+   * デッキ名の代わりに「未登録」を出すので、骨格もその形にする(高さは同じ)。
+   */
+  hasDeck?: boolean;
 };
 
 /*
@@ -54,6 +59,7 @@ type Props = {
 export default function RecordHeroSkeleton({
   metaRows = 3,
   matchesEditable = false,
+  hasDeck = true,
 }: Props) {
   return (
     <Card shadow="sm" className="relative w-full overflow-hidden bg-content1">
@@ -115,9 +121,15 @@ export default function RecordHeroSkeleton({
         <div className="mt-3.5 flex w-full flex-col gap-1.5 border-t border-divider pt-3">
           <SectionLabelSkeleton text="使用デッキ" />
           <div className="flex w-full items-center gap-2.5 rounded-xl border border-divider bg-content1 px-2.5 py-2">
-            <DeckSpritesSkeleton size={44} />
+            {hasDeck ? (
+              <DeckSpritesSkeleton size={44} />
+            ) : (
+              <Skeleton className="h-11 w-11 shrink-0 rounded-lg" />
+            )}
             <div className="min-w-0 flex-1">
-              <Skeleton className="h-4 w-32 max-w-full rounded-md" />
+              <Skeleton
+                className={`h-4 ${hasDeck ? "w-32" : "w-11"} max-w-full rounded-md`}
+              />
             </div>
           </div>
         </div>

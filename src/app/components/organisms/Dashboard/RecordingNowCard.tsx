@@ -18,6 +18,7 @@ import RecordMetaRows from "@app/components/organisms/Record/RecordMetaRows";
 import { MatchSummaryType } from "@app/types/match";
 import { MatchNextTryType } from "@app/types/match_next_try";
 import { RecordCardDeckType, RecordGetByIdResponseType } from "@app/types/record";
+import { rememberRecordDeck } from "@app/utils/recordDeckHint";
 import { writeClientCookie } from "@app/utils/clientCookie";
 import { OPEN_CREATE_MATCH_RECORD_ID } from "@app/utils/createMatchIntent";
 import {
@@ -181,6 +182,8 @@ export default function RecordingNowCard({
     sendGAEvent("event", "recording_now_add_match_click");
     // 着いた先で対戦追加モーダルを開いてもらう(遷移先が読んだ時点で消える)
     writeSessionStorage(OPEN_CREATE_MATCH_RECORD_ID, record.id);
+    // 遷移先の骨格を、使用デッキの有無に合わせる
+    rememberRecordDeck(record.id, record.deck_id);
     router.push(`/records/${record.id}`);
   }
 

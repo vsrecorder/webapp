@@ -14,6 +14,7 @@ import {
   RECORDING_WINDOW_AFTER_MATCH_MS,
   RECORDING_WINDOW_NO_MATCH_MS,
 } from "@app/utils/recordingNow";
+import { recordHasDeckHint, recordMatchCountHint } from "@app/utils/recordSkeletonHint";
 
 // 計測はこのカードの表示とは別物なので、描画の検証からは外す
 vi.mock("@next/third-parties/google", () => ({ sendGAEvent: vi.fn() }));
@@ -240,6 +241,23 @@ describe("RecordingNowCard", () => {
       "01M2J6M2XH8JVG6VZT4RF889TE",
     );
     expect(push).toHaveBeenCalledWith("/records/01M2J6M2XH8JVG6VZT4RF889TE");
+  });
+
+  it("遷移先の骨格のために、使用デッキの有無と対戦の件数を覚える", () => {
+    renderCard({ record: { ...record, id: "hint-1", deck_id: "" } });
+    expect(recordMatchCountHint("hint-1")).toBeUndefined();
+
+    fireEvent.click(screen.getByText("対戦結果を追加する"));
+
+    expect(recordHasDeckHint("hint-1")).toBe(false);
+    expect(recordMatchCountHint("hint-1")).toBe(4);
+  });
+
+  it("集計が取れなかったときは、対戦の件数を覚えない（0件と混ぜない）", () => {
+    renderCard({ record: { ...record, id: "hint-2" }, summary: null });
+    fireEvent.click(screen.getByText("対戦結果を追加する"));
+
+    expect(recordMatchCountHint("hint-2")).toBeUndefined();
   });
 
   it("「記録を終える」でカードが消え、その記録IDが cookie に残る", async () => {

@@ -3,6 +3,8 @@
 import { Card, CardBody } from "@heroui/react";
 import { Skeleton } from "@heroui/react";
 
+import DeckSpritesSkeleton from "@app/components/molecules/Skeleton/DeckSpritesSkeleton";
+
 type Props = {
   enableCreateMatchModalButton: boolean;
   // 並び替えボタン(左のガター)を表示するか。実態(編集可能な詳細ページ)に合わせる。
@@ -65,13 +67,12 @@ function Rows({
           <Skeleton className="h-9 w-9 shrink-0 rounded-lg" />
           {/* 相手のスプライト2枚(実態は gap-0 で隣接)＋デッキ名/チップを1つのフレックスに収める */}
           <div className="flex flex-1 items-center gap-1.5 min-w-0">
-            <div className="ml-1.5 flex shrink-0 items-center gap-1.5">
-              <Skeleton className="h-11 w-11 rounded-lg" />
-              <Skeleton className="h-11 w-11 rounded-lg" />
+            <div className="ml-1.5 shrink-0">
+              <DeckSpritesSkeleton size={44} />
             </div>
             {/* 相手のデッキ名＋チップ(先攻/後攻・サイド差など)の2行 */}
             <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <Skeleton className="h-5 w-32 rounded-md" />
+              <Skeleton className="h-5 w-32 max-w-full rounded-md" />
               <div className="flex gap-1">
                 <Skeleton className="h-4 w-10 rounded-sm" />
                 <Skeleton className="h-4 w-12 rounded-sm" />

@@ -183,8 +183,9 @@ Docker イメージのビルドと Docker Compose によるデプロイに対応
 
 ```bash
 make image     # Docker イメージのビルド & push
-make deploy    # git pull → イメージ pull → イメージの元コミットを確認 → compose up
-make up        # docker compose up -d
+make deploy    # git pull → イメージ pull → イメージの元コミットを確認 → 止めずに入れ替え(make swap)
+make swap      # 本体のコンテナを、応答を止めずに作り直す(.env の変更の反映・切り戻しにも使う)
+make up        # docker compose up -d(その場で作り直す。10 秒ほど 503 になる)
 make down      # docker compose down
 make restart   # 再起動
 ```
@@ -193,6 +194,18 @@ make restart   # 再起動
 （CI がイメージに刻むラベル `org.opencontainers.image.revision` と `HEAD` を比べる）。
 止まったときは GitHub Actions の For Staging が終わっているかを確かめてください。
 切り戻しなどでわざと別のコミットのイメージを動かすときは `make deploy SKIP_IMAGE_CHECK=1`。
+
+入れ替えのあいだも応答は止まりません。`make swap`（`scripts/deploy-swap.sh`）が、新しい版の控え（`webapp-standby`、3004 番）を
+先に立てて温め、nginx の流す先を控えへ切り替えてから本体を作り直し、本体へ戻して控えを消します（1 分ほど）。
+切り替えは nginx が旗のファイル（`/run/vsrecorder-deploy/webapp-standby`）の有無で決めます（proxy リポジトリの `sites-enabled/vsrecorder.mobi`）。
+
+- 新しい版が起動しない・API に届かないときは、控えの段階で止まります。本体には触らないので、利用者にはいまの版が出続けます。
+- 入れ替えのあいだは本体と控えが同時に動くので、空きメモリが 700MB 無いと始めません。
+- 入れ替えのあいだの要求は控えが処理します。控えのログはコンテナと一緒に消えるので、直近の分を
+  `/run/vsrecorder-deploy/webapp-standby.last.log` に写してあります（反映直後のエラーを調べるときはここも見る）。
+- 本体が立たずに止まったときは、控えが応答を続けています。原因を直して `make deploy`（または `make swap`）を流し直すと、本体の作り直しから続けます。
+- 切り戻しは、戻し先のイメージに `latest` を付け直して `make swap`（`make deploy` は pull で `latest` を上書きするので使わない）。
+- `docker compose up -d` を直接流すと、控えを使わずにその場で作り直します（そのあいだ 503）。急いで止めたい機能のフラグなど、速さを優先するときだけ。
 
 実行用イメージはディストロレス（`gcr.io/distroless/nodejs26-debian13`）で、シェルも `wget` も `ps` も入っていません。
 

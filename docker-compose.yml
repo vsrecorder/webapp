@@ -1,5 +1,5 @@
 services:
-  webapp:
+  webapp: &webapp
     image: vsrecorder/webapp:latest
     restart: unless-stopped
     #
@@ -173,6 +173,36 @@ services:
       # (所有者が 1001 になっていること)
       #
       - webapp-next-cache:/app/.next/cache
+
+  #
+  # 控え。デプロイのあいだだけ動かし、本体(webapp)を作り直しているあいだの応答を受け持つ
+  # (scripts/deploy-swap.sh。流す先は nginx が旗のファイルで決める: proxy リポジトリの
+  # sites-enabled/vsrecorder.mobi の「入れ替えのあいだの切り替え」)。
+  #
+  # profiles を付けているので、`docker compose up -d` では起動しない。
+  # 設定は本体と同じもの(<<: *webapp)で、違うのは下に書いた項目だけ。
+  #
+  # ports: nginx の upstream vsrecorder_webapp_standby(127.0.0.1:3004)と揃える。
+  #   コンテナの中のポートは本体と同じ 3003 なので、healthcheck はそのまま使える。
+  # restart: デプロイの途中でホストが再起動しても、控えは戻さない(旗は /run にあって消えるので、
+  #   再起動のあとは本体が受ける)。
+  # networks: 本体とは別のネットワークに置く。nginx の計画メンテナンスの除外が本体のアドレス
+  #   (172.18.0.2)を名指ししているので、控えが本体のネットワークに居るあいだに本体を作ると、
+  #   本体のアドレスがずれる余地がある。流量制限と fail2ban の除外は 172.16.0.0/12 の範囲で
+  #   見ているので、控えが別のネットワークでも「自サービス」として扱われる。
+  # キャッシュの volume は本体と共有する(pm2 の 2 プロセスがふだんから共有しているのと同じ)。
+  #
+  webapp-standby:
+    <<: *webapp
+    profiles: ["standby"]
+    restart: "no"
+    ports:
+      - "127.0.0.1:3004:3003"
+    networks:
+      - standby
+
+networks:
+  standby:
 
 volumes:
   webapp-next-cache:

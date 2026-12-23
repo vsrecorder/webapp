@@ -85,6 +85,18 @@ beforeEach(() => {
     "fetch",
     vi.fn(async () => Response.json({ count: 2, official_events: [GYM, CITY] })),
   );
+  // 既定はタッチ主体の端末として扱う。jsdom は 31.1 から matchMedia を持ち、
+  // (pointer: fine) に一致すると答える(マウス主体の端末になる)ので、置き換えておく
+  vi.stubGlobal(
+    "matchMedia",
+    (query: string) =>
+      ({
+        matches: false,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }) as unknown as MediaQueryList,
+  );
 });
 
 afterEach(() => {

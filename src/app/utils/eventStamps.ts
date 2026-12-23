@@ -58,7 +58,7 @@ const KIND_ORDER: EventStampKind[] = [
   "unofficial",
 ];
 
-const STAR_KINDS: ReadonlySet<EventStampKind> = new Set([
+export const STAR_KINDS: ReadonlySet<EventStampKind> = new Set([
   "pjcs",
   "championsleague",
   "scramble",
@@ -94,7 +94,7 @@ const TYPE_NAME_TO_KIND: Record<string, EventStampKind> = {
  */
 const NOT_MAIN_EVENT =
   /サイドイベント|ティーチング|チャレンジ|ジャッジ|募集|セミナー|カンファレンス|研修|テスト/;
-const MAIN_EVENT_KINDS: ReadonlySet<EventStampKind> = new Set([
+export const MAIN_EVENT_KINDS: ReadonlySet<EventStampKind> = new Set([
   "pjcs",
   "championsleague",
   "scramble",
@@ -123,7 +123,9 @@ export function eventVenueKey(title: string): string {
     .trim();
 }
 
-function stampKind(event: { type_id: number; title: string }): {
+// 公式イベント1つの種類(大型大会の本戦でない付帯イベントは「その他」)と、種別の名前。
+// 年のレポートの「思い出の大会」(utils/yearHighlights)も、同じ判定で格を決める
+export function stampKind(event: { type_id: number; title: string }): {
   kind: EventStampKind;
   typeName: string;
 } {

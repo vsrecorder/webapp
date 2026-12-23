@@ -9,6 +9,8 @@ export type NotificationCategory =
   // 月の切り替わり・環境の切り替わりに届く、終わった期間のバトルレポート
   | "monthly_report"
   | "environment_report"
+  // 年のバトルレポート(その年の12月に、日を決めて1回届く)
+  | "yearly_report"
   | "reminder"
   | "env_news"
   // みんなの公開デッキの投稿へのいいね(日次のまとめ)

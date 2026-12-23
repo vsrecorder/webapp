@@ -28,6 +28,7 @@ describe("notificationLinkPath", () => {
     "weekly_report",
     "monthly_report",
     "environment_report",
+    "yearly_report",
     "reminder",
     "env_news",
     "like",

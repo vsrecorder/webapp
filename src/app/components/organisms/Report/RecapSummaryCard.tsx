@@ -13,12 +13,29 @@ import {
 type Props = {
   period: RecapPeriod;
   stat: UserStatType;
+  // その期間に使ったデッキの数。年のレポートだけが渡す(大会の数と並べて、1年の広がりを添える)
+  deckCount?: number;
 };
 
+// 「大会・イベント 50回 ・ 使ったデッキ 14個」。年のレポートの1枚目だけに添える。
+// 大会の数は大会スタンプと同じ数え方(同じ大会は何戦記録しても1つ)。どちらも 0 なら出さない
+export function summaryYearLine(stat: UserStatType, deckCount: number): string {
+  const eventCount =
+    stat.official_event_count + stat.tonamel_event_count + stat.unofficial_event_count;
+
+  return [
+    eventCount > 0 ? `大会・イベント ${eventCount}回` : "",
+    deckCount > 0 ? `使ったデッキ ${deckCount}個` : "",
+  ]
+    .filter(Boolean)
+    .join(" ・ ");
+}
+
 // 1枚目。その期間に何戦したかだけを主役にする。
-export default function RecapSummaryCard({ period, stat }: Props) {
+export default function RecapSummaryCard({ period, stat, deckCount }: Props) {
   const t = TONE.primary;
   const draws = drawCount(stat);
+  const yearLine = period.kind === "year" ? summaryYearLine(stat, deckCount ?? 0) : "";
 
   return (
     <RecapCardFrame
@@ -83,6 +100,14 @@ export default function RecapSummaryCard({ period, stat }: Props) {
         <span style={{ fontSize: 54, lineHeight: 1.35, color: t.fg, opacity: 0.88 }}>
           を記録しました。
         </span>
+        {yearLine && (
+          <span
+            style={{ fontSize: 34, lineHeight: 1.35, color: t.sub, marginTop: 12 }}
+            className="font-bold tabular-nums"
+          >
+            {yearLine}
+          </span>
+        )}
       </div>
     </RecapCardFrame>
   );

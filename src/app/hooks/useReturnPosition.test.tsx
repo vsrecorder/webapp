@@ -37,10 +37,13 @@ function Links({ withPinned = false }: { withPinned?: boolean }) {
       {/* 画面に貼り付いた戻るリンク(大型大会の区分ページ・個別ページ) */}
       {withPinned && (
         <div style={{ position: "sticky" }}>
+          {/* 位置の記憶だけを試すので、next/link ではなく素の a を置く */}
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
           <a href={BACK_HREF}>戻る</a>
         </div>
       )}
       {HREFS.map((href) => (
+        // eslint-disable-next-line @next/next/no-html-link-for-pages
         <a key={href} href={href}>
           {href}
         </a>

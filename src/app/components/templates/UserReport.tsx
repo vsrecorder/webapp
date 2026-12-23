@@ -21,11 +21,20 @@ import RecapOpponentCard from "@app/components/organisms/Report/RecapOpponentCar
 import RecapStreakCard from "@app/components/organisms/Report/RecapStreakCard";
 import RecapEventStampCard from "@app/components/organisms/Report/RecapEventStampCard";
 import RecapOutroCard from "@app/components/organisms/Report/RecapOutroCard";
+import RecapMonthlyCard from "@app/components/organisms/Report/RecapMonthlyCard";
+import RecapMemorableEventsCard from "@app/components/organisms/Report/RecapMemorableEventsCard";
+import RecapDeckListCard from "@app/components/organisms/Report/RecapDeckListCard";
+import RecapMatchupCard from "@app/components/organisms/Report/RecapMatchupCard";
+import RecapWinStreakCard from "@app/components/organisms/Report/RecapWinStreakCard";
+import RecapTrophyCard from "@app/components/organisms/Report/RecapTrophyCard";
 
 import { UserStatType } from "@app/types/user_stat";
 import { DeckUsageStatType } from "@app/types/deck_usage_stat";
 import { OpponentDeckUsageStatType } from "@app/types/opponent_deck_usage_stat";
 import { UserStreakType } from "@app/types/streak";
+import { UserStatHistoryType, UserStatMonthlyType } from "@app/types/user_stat_history";
+import { YearReportExtrasType } from "@app/types/year_report";
+import { UserStatHighlightsType } from "@app/types/user_stat_highlights";
 
 import {
   fetchPeriodDeckEnv,
@@ -37,9 +46,15 @@ import {
   buildRecapPostText,
   buildShareAllDescription,
   pickShareAllKinds,
+  RECAP_DECK_LIST_KINDS,
   type RecapCardKind,
+  type RecapDeckListItem,
   type RecapPostContext,
 } from "@app/utils/recapPostText";
+import { buildYearMonthly, shouldShowMonthlyCard } from "@app/utils/yearMonthly";
+import { pickYearMatchups } from "@app/utils/yearMatchup";
+import { yearWinStreak } from "@app/utils/yearWinStreak";
+import { recapStreakVariant } from "@app/utils/recapStreak";
 import {
   isPeriodEnded,
   periodQuery,
@@ -71,14 +86,33 @@ type ReportData = {
   deckStat: DeckUsageStatType | null;
   opponentStat: OpponentDeckUsageStatType | null;
   streak: UserStreakType | null;
+  // ここから下は年のレポートだけが引く(ほかの期間では null)
+  // 月ごとの戦績(対戦のあった月だけ)
+  monthlyHistory: UserStatMonthlyType[] | null;
+  // 思い出の大会・入賞のまとめ・デッキのレシピ
+  yearExtras: YearReportExtrasType | null;
+  // 最長の連勝・いちばん対戦した日
+  highlights: UserStatHighlightsType | null;
 };
+
+// 欠けてもカードを減らして出せる材料の取得。通信の失敗も「取れなかった」に丸める
+// (Promise.all に素の fetch を並べると、1本の失敗でレポート全体が失敗になる)
+async function fetchOptionalJson<T>(url: string): Promise<T | null> {
+  try {
+    const res = await fetch(url, { cache: "no-store" });
+    return res.ok ? await res.json() : null;
+  } catch {
+    return null;
+  }
+}
 
 async function fetchReportData(userId: string, period: RecapPeriod): Promise<ReportData> {
   // ふりかえりの数字は全て不戦勝・不戦敗を外して集計する。1枚ずつカードにして見せる面なので、
   // カードごとに条件が違うと同じ期間の勝率が2種類出てしまう(utils/excludeDefaultMatches)。
   // 全体戦績のカードには、公式のスイスドロー成績と違う数字だと分かるよう断りを出している。
   const query = `${periodQuery(period)}&${EXCLUDE_DEFAULT_MATCHES_QUERY}`;
-  const [statRes, deckRes, opponentRes, streakRes] = await Promise.all([
+  const year = period.kind === "year" ? period.year : null;
+  const [statRes, deckRes, opponentRes, streakRes, history, yearExtras, highlights] = await Promise.all([
     fetch(`/api/users/${userId}/stat?${query}`, { cache: "no-store" }),
     // デッキは1デッキ1行で数える(相棒=スプライトの違いでは分けない)。レポート通知の
     // 「相棒デッキは『◯◯』でした」(core-apiserver の topDeckName)がデッキ単位の1位を出すので、
@@ -89,21 +123,51 @@ async function fetchReportData(userId: string, period: RecapPeriod): Promise<Rep
       cache: "no-store",
     }),
     fetch(`/api/users/${userId}/streak`, { cache: "no-store" }),
+    // 年のレポートだけ: 月ごとの戦績と、思い出の大会・デッキのレシピ
+    year
+      ? fetchOptionalJson<UserStatHistoryType>(
+          `/api/users/${userId}/stat/history?period=year&year=${year}&${EXCLUDE_DEFAULT_MATCHES_QUERY}`,
+        )
+      : null,
+    year
+      ? fetchOptionalJson<YearReportExtrasType>(`/api/users/${userId}/report/year?year=${year}`)
+      : null,
+    // 上流が古いと 404 が返る(そのときは最長の連勝のカードを出さない)
+    year
+      ? fetchOptionalJson<UserStatHighlightsType>(
+          `/api/users/${userId}/stat/highlights?year=${year}&${EXCLUDE_DEFAULT_MATCHES_QUERY}`,
+        )
+      : null,
   ]);
 
   if (!statRes.ok) throw new Error("failed to fetch user stat");
 
+  const stat: UserStatType = await statRes.json();
+
+  /*
+   * 年で絞れたかを応答で確かめる。上流が古い(year を知らない)と、期間の指定なしとして
+   * 当月の数字が 200 で返る。それを「2026年の戦績」として出すと、月の数字が年の数字に見える。
+   * 新しい上流は絞った年を応答に載せるので、載っていなければ取得失敗として扱う。
+   */
+  if (year && stat.year !== year) {
+    throw new Error("upstream does not support the year filter");
+  }
+
   return {
-    stat: await statRes.json(),
+    stat,
     deckStat: deckRes.ok ? await deckRes.json() : null,
     opponentStat: opponentRes.ok ? await opponentRes.json() : null,
     streak: streakRes.ok ? await streakRes.json() : null,
+    // 月ごとの戦績も、年で引けた応答だけを使う(理由は上と同じ)
+    monthlyHistory: year && history?.year === year ? (history.history ?? []) : null,
+    yearExtras: year && yearExtras?.year === year ? yearExtras : null,
+    highlights: year && highlights?.year === year ? highlights : null,
   };
 }
 
 /*
  * ふりかえり（/users/report/weeks/[week]、/users/report/[yearMonth]、
- * /users/report/environments/[id]）。
+ * /users/report/years/[year]、/users/report/environments/[id]）。
  *
  * その期間の記録から「1枚1メッセージ」のカードを組み立て、縦に流して読ませる。
  * カードは画面に入ったところで下からふわりと現れ、1枚ずつ画像としてシェアできる。
@@ -138,6 +202,9 @@ export default function TemplateUserReport({ userId, period }: Props) {
   const deckStat = report?.deckStat ?? null;
   const opponentStat = report?.opponentStat ?? null;
   const streak = report?.streak ?? null;
+  const monthlyHistory = report?.monthlyHistory ?? null;
+  const yearExtras = report?.yearExtras ?? null;
+  const highlights = report?.highlights ?? null;
 
   // その期間に多く使ったデッキ / 多く当たった相手を上位3件まで。
   // API は件数降順で返すが、表示の根拠を並び順に依存させないため明示的に並べ替える。
@@ -154,9 +221,11 @@ export default function TemplateUserReport({ userId, period }: Props) {
   const topDeck = topDecks[0] ?? null;
   const topOpponent = topOpponents[0] ?? null;
 
-  // 相手のデッキが決まってから、その期間の環境データを引く（相手がいない期間は引かない）
+  // 相手のデッキが決まってから、その期間の環境データを引く（相手がいない期間は引かない）。
+  // 年のレポートでは引かない。環境の集計は週ごとで、1年ぶん(約52週)を引くと往復が増えすぎるうえ、
+  // 新しい16週だけで比べると「1年で当たった割合」と「直近4か月の環境」を並べることになる
   useEffect(() => {
-    if (!topOpponent) return;
+    if (!topOpponent || period.kind === "year") return;
 
     let cancelled = false;
     fetchPeriodDeckEnv(period).then((result) => {
@@ -181,6 +250,57 @@ export default function TemplateUserReport({ userId, period }: Props) {
     [stat, period],
   );
 
+  // 年のレポートだけ: 月ごとの対戦数(12か月ぶんに広げたもの)
+  const monthly = useMemo(
+    () =>
+      period.kind === "year" && monthlyHistory
+        ? buildYearMonthly(period.year, monthlyHistory)
+        : null,
+    [period, monthlyHistory],
+  );
+
+  // 年のレポートだけ: 思い出の大会
+  const memorableEvents = useMemo(
+    () => (period.kind === "year" ? (yearExtras?.events ?? []) : []),
+    [period, yearExtras],
+  );
+
+  // 年のレポートだけ: いちばん勝てた相手・いちばん苦戦した相手
+  const matchups = useMemo(
+    () => (period.kind === "year" ? pickYearMatchups(opponentStat?.decks ?? []) : null),
+    [period, opponentStat],
+  );
+
+  // 年のレポートだけ: 最長の連勝(といちばん対戦した日)
+  const winStreak = useMemo(
+    () => (period.kind === "year" ? yearWinStreak(highlights) : null),
+    [period, highlights],
+  );
+
+  // 年のレポートだけ: 入賞のまとめ
+  const trophies = period.kind === "year" ? (yearExtras?.trophies ?? null) : null;
+
+  // 連続記録のカードを出すかと、いまの週数・最長の週数のどちらを主役にするか
+  const streakVariant = recapStreakVariant(period, streak);
+
+  // 年のレポートだけ: 多く使ったデッキのレシピ。相棒デッキのページと同じ順位で、
+  // デッキコードが引けたものだけ(コードを登録していないデッキは出さない)
+  const deckLists = useMemo<RecapDeckListItem[]>(() => {
+    if (period.kind !== "year" || !yearExtras) return [];
+
+    return topDecks.flatMap((deck, index) => {
+      const kind = RECAP_DECK_LIST_KINDS[index];
+      const code = yearExtras.deck_lists.find((item) => item.deck_id === deck.deck_id)?.code;
+      return kind && deck.deck_id && code ? [{ kind, rank: index + 1, deck, code }] : [];
+    });
+  }, [period, yearExtras, topDecks]);
+
+  // その期間に使ったデッキの数(年のレポートの1枚目に添える)
+  const usedDeckCount = useMemo(
+    () => (deckStat?.decks ?? []).filter((deck) => deck.deck_id && deck.count > 0).length,
+    [deckStat],
+  );
+
   // usage_rate の分母は相手のデッキ集計側で数えた試合数。戦績(stat)側の試合数とは
   // 集計条件が異なりうるため、「N戦中M回」はこちらを分母にして率と食い違わせない。
   const opponentTotalMatches = opponentStat?.total_matches || stat?.total_matches || 0;
@@ -189,8 +309,20 @@ export default function TemplateUserReport({ userId, period }: Props) {
     if (!stat || stat.total_matches === 0) return [];
 
     const list: RecapCard[] = [
-      { kind: "summary", node: <RecapSummaryCard period={period} stat={stat} /> },
+      {
+        kind: "summary",
+        node: <RecapSummaryCard period={period} stat={stat} deckCount={usedDeckCount} />,
+      },
     ];
+
+    // 年のレポートだけ: 12か月の対戦数。まとめのすぐ後に置き、1年の流れを先に見せる
+    // (対戦した月の少ない年には出さない。shouldShowMonthlyCard)
+    if (monthly && shouldShowMonthlyCard(monthly)) {
+      list.push({
+        kind: "months",
+        node: <RecapMonthlyCard period={period} monthly={monthly} />,
+      });
+    }
 
     if (topDecks.length > 0) {
       list.push({
@@ -201,6 +333,16 @@ export default function TemplateUserReport({ userId, period }: Props) {
             decks={topDecks}
             totalMatches={stat.total_matches}
           />
+        ),
+      });
+    }
+
+    // 年のレポートだけ: 多く使ったデッキのレシピ(相棒デッキのページの続き)
+    for (const item of deckLists) {
+      list.push({
+        kind: item.kind,
+        node: (
+          <RecapDeckListCard period={period} rank={item.rank} deck={item.deck} code={item.code} />
         ),
       });
     }
@@ -220,6 +362,38 @@ export default function TemplateUserReport({ userId, period }: Props) {
       });
     }
 
+    // 年のレポートだけ: 相性。いちばん向き合った相手(回数の話)に続けて、勝敗の話を置く
+    if (matchups) {
+      list.push({
+        kind: "matchup",
+        node: <RecapMatchupCard period={period} matchups={matchups} />,
+      });
+    }
+
+    // 年のレポートだけ: 最長の連勝。デッキと相手の話が終わったところで、結果の話へ移る
+    if (winStreak) {
+      list.push({
+        kind: "winstreak",
+        node: <RecapWinStreakCard period={period} winStreak={winStreak} />,
+      });
+    }
+
+    // 年のレポートだけ: 思い出の大会。大会スタンプ(どの舞台に何回立ったか)の前に置く
+    if (memorableEvents.length > 0) {
+      list.push({
+        kind: "memories",
+        node: <RecapMemorableEventsCard period={period} events={memorableEvents} />,
+      });
+    }
+
+    // 年のレポートだけ: 入賞のまとめ(思い出の大会の続き)
+    if (trophies) {
+      list.push({
+        kind: "trophies",
+        node: <RecapTrophyCard period={period} trophies={trophies} />,
+      });
+    }
+
     if (eventStamps) {
       list.push({
         kind: "events",
@@ -227,14 +401,11 @@ export default function TemplateUserReport({ userId, period }: Props) {
       });
     }
 
-    // 連続記録は「いま何週続いているか」であって期間の集計ではない。
-    // 過去の環境のふりかえりに現在値を混ぜると読み違えるため、環境別では出さない
-    // （週次・月次は「直近」のふりかえりなので現在値と噛み合う）。
-    // 途切れている人に「0週連続」を見せても意味がないので、続いている人だけ。
-    if (period.kind !== "environment" && streak && streak.current_weeks > 0) {
+    // 連続記録。出す期間と、いまの週数・最長の週数のどちらを主役にするかは recapStreakVariant
+    if (streak && streakVariant) {
       list.push({
         kind: "streak",
-        node: <RecapStreakCard period={period} streak={streak} />,
+        node: <RecapStreakCard period={period} streak={streak} variant={streakVariant} />,
       });
     }
 
@@ -254,6 +425,14 @@ export default function TemplateUserReport({ userId, period }: Props) {
     env,
     eventStamps,
     streak,
+    streakVariant,
+    usedDeckCount,
+    monthly,
+    deckLists,
+    memorableEvents,
+    matchups,
+    winStreak,
+    trophies,
   ]);
 
   // まとめてシェアに載せるページ。X に載せられる4枚に絞る(選び方は pickShareAllKinds)
@@ -272,7 +451,14 @@ export default function TemplateUserReport({ userId, period }: Props) {
         opponentTotalMatches,
         envRate,
         streak: streak ?? undefined,
+        streakVariant: streakVariant ?? undefined,
         eventStamps: eventStamps ?? undefined,
+        monthly: monthly ?? undefined,
+        memorableEvents,
+        deckLists,
+        matchups: matchups ?? undefined,
+        winStreak: winStreak ?? undefined,
+        trophies: trophies ?? undefined,
       }
     : null;
 

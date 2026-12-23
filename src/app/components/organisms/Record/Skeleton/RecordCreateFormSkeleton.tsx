@@ -5,6 +5,7 @@ import { LuCalendar } from "react-icons/lu";
 import { LuHouse } from "react-icons/lu";
 import { LuMapPin } from "react-icons/lu";
 
+import RegulationSegmentedControlSkeleton from "@app/components/molecules/Skeleton/RegulationSegmentedControlSkeleton";
 import StepLabel from "@app/components/molecules/StepLabel";
 import { RecordCreateTab } from "@app/utils/recordCreatePrefs";
 
@@ -36,23 +37,12 @@ import { RecordCreateTab } from "@app/utils/recordCreatePrefs";
  */
 const SELECT_HEIGHT = "h-[2.375rem]";
 
-/*
- * レギュレーションのセグメント。実体(RegulationSegmentedControl)と同じ枠に、
- * 取得前のフォールバック(スタンダード/エクストラ/殿堂/その他)と同じ4つを置く。
- * セグメント1つの高さは leading-4(1rem) + py-2(1rem) + 枠(2px) = calc(2rem + 2px) = 34px。
- * 枠だけが rem ではないので、h-8.5(2.125rem)と書くとルートの文字サイズを上げる帯で
- * 0.25px ずれる。calc でそのまま持つ。
- */
 function RegulationSkeleton() {
   return (
     <div className="flex flex-col gap-1 pt-1">
       <StepLabel num={4}>レギュレーション</StepLabel>
 
-      <div className="grid grid-cols-4 gap-1 rounded-xl border border-divider bg-default-100 p-1">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <Skeleton key={i} className="h-[calc(2rem+2px)] rounded-lg" />
-        ))}
-      </div>
+      <RegulationSegmentedControlSkeleton />
     </div>
   );
 }

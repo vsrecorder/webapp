@@ -16,6 +16,7 @@ import {
 } from "react-icons/lu";
 
 import { Dropdown } from "@app/components/atoms/AppDropdown";
+import { RECORD_ACTIONS_POSITION_CLASS } from "@app/components/molecules/Floating/recordActionsPosition";
 import DeleteRecordModal from "@app/components/organisms/Record/Modal/DeleteRecordModal";
 import EditEventInfoModal from "@app/components/organisms/Record/Modal/EditEventInfoModal";
 import UpdateUsedDeckModal from "@app/components/organisms/Deck/Modal/UpdateUsedDeckModal";
@@ -280,10 +281,8 @@ export default function RecordActionsFloating({
       )}
 
       {/* 右下のフローティング操作群。シェアは独立したフローティングに分離し、
-          3点メニューには削除など低頻度の操作を残す。
-          下部ナビ(--mobile-nav-height)の上に 16px の間隔を空ける位置に置く。lg以上は
-          下部ナビが消えるため、従来どおり画面下から 80px に戻す。 */}
-      <div className="fixed z-30 bottom-[calc(var(--mobile-nav-height)+var(--recording-bar-height)+1rem)] lg:bottom-20 right-4 lg:right-3 flex flex-col items-center gap-3">
+          3点メニューには削除など低頻度の操作を残す。 */}
+      <div className={RECORD_ACTIONS_POSITION_CLASS}>
         {/* シェア用フローティング。メニューは上向きに開くため、展開中は
             重なりを避けてシェアボタンを隠す。 */}
         {!isDropdownOpen && (

@@ -59,7 +59,8 @@ type TimelineItem = {
   title: string;
   // 環境のときだけ入る、名前の次の行に置く語
   titleSuffix?: string;
-  subtitle: string;
+  // 年のタイルには付けない
+  subtitle?: string;
   // 環境のときだけ入る拡張パックの画像URL
   badgeImageUrl?: string;
   // 環境は2列ぶんの横長で置く（正方形だけが並ぶ単調さを崩す）
@@ -299,15 +300,15 @@ export default function TemplateUserReportIndex({ userId }: Props) {
       sortAt: new Date(environment.to_date).getTime(),
     }));
 
-    // 大きく出す年以外の年。その年の末日を基準に、月や環境と同じ並びに混ぜる
+    // 大きく出す年以外の年。その年の末日を基準に、月や環境と同じ並びに混ぜる。
+    // 大きく出すタイル(RecapYearTile)と同じく、対戦数と勝率は出さない
     const years: TimelineItem[] = yearStats
       .filter((entry) => entry !== featuredYear)
-      .map(({ year, stat }) => ({
+      .map(({ year }) => ({
         key: `year-${year}`,
         href: `/users/report/years/${year}`,
         kindLabel: "ANNUAL",
         title: `${yearLabel(year)}のまとめ`,
-        subtitle: `${stat.total_matches}戦 ・ 勝率 ${(stat.win_rate * 100).toFixed(1)}%`,
         isWide: true,
         sortAt: new Date(Number(year), 11, 31).getTime(),
       }));

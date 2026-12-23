@@ -11,7 +11,14 @@ type Props = {
   enableUpdateMatchModalButton?: boolean;
   // ボードのパネル内に置く場合は true。外側のカード枠を外す。
   flat?: boolean;
+  /*
+   * 対戦の件数。分かっているときだけ渡し、行の数を実体に合わせる。
+   * 0件は渡さないときと同じ3行にする(実体の空状態が、3行の骨格と同じ高さを取るため)。
+   */
+  matchCount?: number;
 };
+
+const DEFAULT_ROWS = 3;
 
 /*
  * 骨格パネルの高さ(px)。実体が0件のとき(Matches の空状態)にも同じ高さを下限として当て、
@@ -29,19 +36,21 @@ type Props = {
  */
 export function matchPanelHeight(rowsEditable: boolean, withAddButton: boolean): number {
   const rowHeight = rowsEditable ? 62 : 48;
-  return 4 + (rowHeight + 4) * 3 + (withAddButton ? 6 + 48 : 0);
+  return 4 + (rowHeight + 4) * DEFAULT_ROWS + (withAddButton ? 6 + 48 : 0);
 }
 
 // 対戦行の骨格。実態(Matches)の1行に合わせて
 // 「並び替えガター(編集時)＋W/Lバッジ＋相手スプライト2枚＋相手のデッキ名/チップ2行」を並べる。
 function Rows({
   enableUpdateMatchModalButton,
+  count,
 }: {
   enableUpdateMatchModalButton: boolean;
+  count: number;
 }) {
   return (
     <div className="flex w-full flex-col">
-      {[0, 1, 2].map((i) => (
+      {Array.from({ length: count }, (_, i) => (
         <div
           key={i}
           // 実態の対戦行は HeroUI Button(高さ固定)に py-6 を付けており、行の高さは
@@ -89,13 +98,17 @@ export default function MatchSkeleton({
   enableCreateMatchModalButton,
   enableUpdateMatchModalButton = false,
   flat = false,
+  matchCount,
 }: Props) {
   const content = (
     // 実体は CardBody(px-0 py-0.5)の内側に表がある。この 4px が無いとパネルが低くなる
     <div className="flex w-full flex-col gap-1.5 py-0.5">
       {/* 対戦行。実態は Table の wrapper(px-1 py-1) で内側に余白があるため合わせる */}
       <div className="px-1 py-0">
-        <Rows enableUpdateMatchModalButton={enableUpdateMatchModalButton} />
+        <Rows
+          enableUpdateMatchModalButton={enableUpdateMatchModalButton}
+          count={matchCount || DEFAULT_ROWS}
+        />
       </div>
       {/* 「対戦結果を追加する」ボタン。実態は横幅いっぱい・h-10・pill 型で
           px-1 pb-3 の余白を持つ(CreateMatchModalButton + Matches のラッパー) */}

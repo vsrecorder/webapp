@@ -44,6 +44,8 @@ type Props = {
    * デッキ名の代わりに「未登録」を出すので、骨格もその形にする(高さは同じ)。
    */
   hasDeck?: boolean;
+  // 対戦の件数。分かっているときだけ渡す(MatchSkeleton の matchCount)
+  matchCount?: number;
 };
 
 /*
@@ -60,6 +62,7 @@ export default function RecordHeroSkeleton({
   metaRows = 3,
   matchesEditable = false,
   hasDeck = true,
+  matchCount,
 }: Props) {
   return (
     <Card shadow="sm" className="relative w-full overflow-hidden bg-content1">
@@ -142,6 +145,7 @@ export default function RecordHeroSkeleton({
               enableCreateMatchModalButton={matchesEditable}
               enableUpdateMatchModalButton={matchesEditable}
               flat
+              matchCount={matchCount}
             />
           </div>
         </div>

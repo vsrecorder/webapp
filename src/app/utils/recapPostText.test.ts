@@ -9,6 +9,8 @@ import {
   buildShareAllDescription,
   pickShareAllKinds,
   SHARE_ALL_MAX_IMAGES,
+  shareAllLimit,
+  X_MAX_IMAGES,
   type RecapCardKind,
   type RecapDeckListItem,
   type RecapPostContext,
@@ -165,7 +167,7 @@ describe("まとめてシェアを4枚に絞る", () => {
         ["summary", "deck", "opponent", "events"],
       ),
     ).toBe(
-      "4枚を画像にして、ポスト文と一緒にシェアできます。X に載せられる画像は4枚までなので、" +
+      "4枚を画像にして、ポスト文と一緒にシェアできます。" +
         "連続記録・締めのページは含めていません（1枚ずつのシェアから出せます）。",
     );
   });
@@ -304,6 +306,37 @@ describe("年のレポートのポスト文", () => {
 
   it("まとめてシェアは、まとめ・相棒デッキ・いちばん使ったデッキのレシピ・思い出の大会を残す", () => {
     expect(pickShareAllKinds(yearKinds)).toEqual(["summary", "deck", "decklist1", "memories"]);
+  });
+
+  it("年のレポートの画像は、全部のページを画面の順のまま載せる", () => {
+    const allKinds: RecapCardKind[] = [
+      "summary",
+      "months",
+      "deck",
+      "decklist1",
+      "decklist2",
+      "decklist3",
+      "opponent",
+      "matchup",
+      "winstreak",
+      "memories",
+      "trophies",
+      "events",
+      "streak",
+      "outro",
+    ];
+    const picked = pickShareAllKinds(allKinds, shareAllLimit({ kind: "year", year: "2026" }));
+
+    expect(picked).toEqual(allKinds);
+    expect(allKinds.length).toBeLessThanOrEqual(X_MAX_IMAGES);
+    expect(buildShareAllDescription(allKinds, picked)).toBe(
+      "14枚すべてを画像にして、ポスト文と一緒にシェアできます。" +
+        "X に5枚以上を付けるには、最新版の X アプリが必要です。",
+    );
+  });
+
+  it("年のほかのレポートは、これまでどおり4枚に絞る", () => {
+    expect(shareAllLimit({ kind: "month", yearMonth: "2026-08" })).toBe(SHARE_ALL_MAX_IMAGES);
   });
 
   it("思い出の大会やレシピが無い年は、月ごとの対戦数・相手のデッキの順に繰り上げる", () => {

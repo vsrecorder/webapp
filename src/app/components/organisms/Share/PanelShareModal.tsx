@@ -19,6 +19,7 @@ import {
 import {
   LuCheck,
   LuCopy,
+  LuDownload,
   LuImageOff,
   LuRefreshCw,
   LuShare2,
@@ -30,10 +31,14 @@ import { sendGAEvent } from "@next/third-parties/google";
 import {
   captureThemedPng,
   hasUnloadedImages,
+  shrinkForPreview,
 } from "@app/utils/captureImage";
 import {
   dataUrlToFile,
+  downloadImages,
+  exceedsWebShareLimit,
   ANDROID_SHARE_IMAGES_ONLY,
+  WEB_SHARE_MAX_FILES,
   type ShareImage,
 } from "@app/utils/saveImage";
 import { Modal } from "@app/components/atoms/AppModal";
@@ -58,6 +63,12 @@ const CAPTURE_DEBOUNCE_MS = 250;
 // 返ってこないことがあるため、待ち続けずに失敗として扱う。
 // 複数枚のときは1枚ごとにこの時間を見るので、待ち時間は最大で「枚数 × この値」になる。
 const CAPTURE_TIMEOUT_MS = 15000;
+
+// 横に並べるプレビューの画像の高さ(px)。表示は h-52(208px)で、高精細な画面の3倍ぶん
+const BATCH_PREVIEW_HEIGHT = 624;
+
+// 生成した画像と、プレビューに出す画像(複数枚のときは縮めたもの)
+type CapturedImage = ShareImage & { previewUrl: string };
 
 type Props = {
   isOpen: boolean;
@@ -152,7 +163,7 @@ export default function PanelShareModal({
       : null;
   const [captured, setCaptured] = useState<{
     key: string;
-    images: ShareImage[];
+    images: CapturedImage[];
     incomplete: boolean;
     failed: boolean;
   } | null>(null);
@@ -186,6 +197,19 @@ export default function PanelShareModal({
    */
   const canShare = !capturing && (images.length > 0 || (captureFailed && !isBatch));
 
+  /*
+   * 一度に共有できる枚数(か容量)を超えるので、共有ではなく保存してもらうか(iOS 以外)。
+   * 枚数は生成の前から分かるので先に案内し、容量は生成が終わってから確かめる。
+   */
+  const overShareLimit = useClientValue(
+    () =>
+      exceedsWebShareLimit(
+        sheetCount,
+        images.reduce((sum, img) => sum + img.file.size, 0),
+      ),
+    false,
+  );
+
   // モーダルを閉じるとキャプチャ用DOMは破棄されるため、生成済み画像も捨てる
   // (次に開いたとき、古い内容の画像を共有してしまわないようにする)。
   // 次に開いたときはキャプチャ用DOMも開くアニメーションが終わってから描画し直し、
@@ -217,7 +241,7 @@ export default function PanelShareModal({
     let cancelled = false;
     const timer = setTimeout(async () => {
       try {
-        const captures: ShareImage[] = [];
+        const captures: CapturedImage[] = [];
         const stamp = Date.now();
         let hasMissing = false;
 
@@ -244,15 +268,18 @@ export default function PanelShareModal({
           // captureThemedPng が待ちと再試行を終えた後に判定する。
           if (hasUnloadedImages(el)) hasMissing = true;
 
-          // 複数枚のときは順番が分かるよう連番を挟む
+          // 複数枚のときは順番が分かるよう連番を挟む(名前順でも並ぶよう2桁にそろえる)
           const filename =
             sheetCount > 1
-              ? `${filenamePrefix}_${index + 1}_${stamp}.png`
+              ? `${filenamePrefix}_${String(index + 1).padStart(2, "0")}_${stamp}.png`
               : `${filenamePrefix}_${stamp}.png`;
           const file = await dataUrlToFile(dataUrl, filename);
 
+          const previewUrl =
+            sheetCount > 1 ? await shrinkForPreview(dataUrl, BATCH_PREVIEW_HEIGHT) : dataUrl;
+
           if (cancelled) return;
-          captures.push({ dataUrl, filename, file });
+          captures.push({ dataUrl, filename, file, previewUrl });
           setProgress({ key: captureKey, count: captures.length });
         }
 
@@ -300,6 +327,21 @@ export default function PanelShareModal({
     if (!canShare) return;
     setBusy("share");
     try {
+      if (overShareLimit) {
+        await downloadImages(images);
+        sendGAEvent("event", "share", {
+          method: "download",
+          content_type: filenamePrefix,
+        });
+        addToast({
+          title: `${images.length}枚の画像を保存しました`,
+          description: "X の投稿画面で選んで、ポスト文を貼り付けてください",
+          color: "success",
+          timeout: 6000,
+        });
+        return;
+      }
+
       // 画像の生成に失敗した場合は画像を渡さない。共有処理はその場合
       // ポスト文だけの共有にフォールバックする(ボタンの表記もそうなっている)。
       const shareImages = images.length > 0 && !captureFailed ? images : [];
@@ -376,7 +418,17 @@ export default function PanelShareModal({
 
                   {/* Android では画像とポスト文を一緒に共有できない(X が片方を捨てる)ため、
                       画像のみ共有することと、ポスト文はコピーして貼り付ける必要があることを伝える。 */}
-                  {androidImagesOnly && (
+                  {overShareLimit ? (
+                    <div className="flex items-start gap-2.5 rounded-xl border border-warning-200 bg-warning-50 px-3 py-2.5">
+                      <LuTriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning-600" />
+                      <p className="min-w-0 flex-1 text-[0.6875rem] leading-relaxed text-warning-700">
+                        このブラウザで一度に共有できる画像は{WEB_SHARE_MAX_FILES}
+                        枚までのため、画像を端末に保存します。X
+                        の投稿画面で保存した画像を選び、上の「コピー」でコピーしたポスト文を貼り付けてください。
+                        複数のファイルのダウンロードを確認されたら、許可してください。
+                      </p>
+                    </div>
+                  ) : androidImagesOnly ? (
                     <div className="flex items-start gap-2.5 rounded-xl border border-warning-200 bg-warning-50 px-3 py-2.5">
                       <LuTriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning-600" />
                       <p className="min-w-0 flex-1 text-[0.6875rem] leading-relaxed text-warning-700">
@@ -386,7 +438,7 @@ export default function PanelShareModal({
                         の投稿画面に貼り付けてください。
                       </p>
                     </div>
-                  )}
+                  ) : null}
 
                   {/* iOSでは<textarea>の既定のoverflowがautoのため、モーダルのスクロール抑止
                       (react-ariaのpreventScrollMobileSafari)が「テキストエリア自身がスクロール
@@ -474,7 +526,7 @@ export default function PanelShareModal({
                       {images.length === 1 ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
-                          src={images[0].dataUrl}
+                          src={images[0].previewUrl}
                           alt="シェア画像のプレビュー"
                           // 大きな画像のデコードでスクロールが止まらないようにする
                           decoding="async"
@@ -486,7 +538,7 @@ export default function PanelShareModal({
                             // eslint-disable-next-line @next/next/no-img-element
                             <img
                               key={img.filename}
-                              src={img.dataUrl}
+                              src={img.previewUrl}
                               alt={`シェア画像のプレビュー ${index + 1}枚目`}
                               decoding="async"
                               className="h-52 w-auto shrink-0 rounded-xl border border-divider bg-content2"
@@ -512,7 +564,11 @@ export default function PanelShareModal({
                   className="w-full"
                   color="primary"
                   size="lg"
-                  startContent={busy !== "share" && canShare && <LuShare2 />}
+                  startContent={
+                    busy !== "share" &&
+                    canShare &&
+                    (overShareLimit ? <LuDownload /> : <LuShare2 />)
+                  }
                   // 生成中はスピナー。失敗して共有できないときは、回っていると
                   // 待てば直るように見えるため、無効化だけにする。
                   isLoading={busy === "share" || (!canShare && !captureFailed)}
@@ -524,7 +580,9 @@ export default function PanelShareModal({
                       ? "画像を作り直してください"
                       : "テキストだけでシェア"
                     : canShare
-                      ? "シェアする"
+                      ? overShareLimit
+                        ? `${sheetCount}枚の画像を保存`
+                        : "シェアする"
                       : "画像を準備しています"}
                 </Button>
               </ModalFooter>

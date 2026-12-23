@@ -54,7 +54,7 @@ export async function tryShareImage(dataUrl: string, filename: string): Promise<
   }
 }
 
-import { isAndroid } from "@app/utils/platform";
+import { isAndroid, isIOS } from "@app/utils/platform";
 
 // Android で「画像＋ポスト文」を一緒に共有せず、画像だけを共有するかどうか。
 //
@@ -164,6 +164,38 @@ export async function saveGeneratedImage(
   link.click();
 }
 
+/*
+ * Chromium(Android・PC の Chrome など)の navigator.share() に渡せるファイルの上限。
+ * 超えると canShare() は true のまま share() だけが NotAllowedError で失敗するので、呼ぶ前に自分で確かめる
+ * (chromium の navigator_share.cc の kMaxSharedFileCount・kMaxSharedFileBytes。2026-12 に確認)。
+ * iOS にはこの上限が無い。
+ */
+export const WEB_SHARE_MAX_FILES = 10;
+export const WEB_SHARE_MAX_BYTES = 50 * 1024 * 1024;
+
+// 一度に共有できる枚数・容量を超えているか(超えていたら、共有ではなく保存してもらう)
+export function exceedsWebShareLimit(count: number, totalBytes: number): boolean {
+  if (isIOS()) return false;
+  return count > WEB_SHARE_MAX_FILES || totalBytes > WEB_SHARE_MAX_BYTES;
+}
+
+// 連続ダウンロードのブロックを避けるために空ける間隔
+const DOWNLOAD_INTERVAL_MS = 400;
+
+// 複数枚の画像を、共有シートを通さずに1枚ずつダウンロードする(exceedsWebShareLimit のとき用)
+export async function downloadImages(images: ShareImage[]): Promise<void> {
+  for (const img of images) {
+    const url = URL.createObjectURL(img.file);
+    const link = document.createElement("a");
+    link.download = img.filename;
+    link.href = url;
+    link.click();
+    await new Promise((resolve) => setTimeout(resolve, DOWNLOAD_INTERVAL_MS));
+    // ダウンロードが読み終える前に破棄しないよう、十分に待ってから手放す
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+}
+
 // 複数枚の画像をまとめて保存する。
 // Web Share API が使える環境では1回の共有シートで一括保存(写真アプリ等)を試み、
 // 使えない/失敗した場合は間隔を空けて順次ダウンロードする(連続クリックのブロック回避)。
@@ -202,7 +234,7 @@ export async function saveImages(
     link.href = img.dataUrl;
     link.click();
     // 連続ダウンロードのブロックを避けるため少し待つ
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await new Promise((resolve) => setTimeout(resolve, DOWNLOAD_INTERVAL_MS));
   }
 }
 

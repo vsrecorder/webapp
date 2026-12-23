@@ -107,8 +107,8 @@ async function retryFailedImages(root: HTMLElement, timeoutMs = 5000): Promise<v
 // スプライトが1枚CDNに無いだけで画像を1枚も作れなくなるのは割に合わないため、
 // 失敗した画像は透明として扱い、書き出しそのものは成功させる。
 // (欠けたことは hasUnloadedImages で検知して呼び出し側が知らせる)
-const TRANSPARENT_PIXEL =
-  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+export const TRANSPARENT_PIXEL =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNgAAIAAAUAAen63NgAAAAASUVORK5CYII=";
 
 // 次の描画(フレーム)まで待つ。
 // バックグラウンドのタブでは requestAnimationFrame が止まるため、
@@ -428,6 +428,37 @@ export function fillCanvasBackground(canvas: HTMLCanvasElement, color: string): 
   context2d.fillRect(0, 0, canvas.width, canvas.height);
 }
 
+/**
+ * 書き出した画像を、指定した高さ(px)まで縮めた data URL にする(プレビュー用)。
+ *
+ * 原寸(2160×2700)の画像は表示するだけで1枚 23MB ほどのメモリを使う。何枚も並べるプレビューに
+ * 原寸を使うと端末のメモリを使い切りうるので、小さく作り直したものを見せる。
+ * 縮められなかったときは元の画像を返す。
+ */
+export async function shrinkForPreview(dataUrl: string, height: number): Promise<string> {
+  try {
+    const img = new Image();
+    img.src = dataUrl;
+    await img.decode();
+    if (img.naturalHeight <= height) return dataUrl;
+
+    const canvas = document.createElement("canvas");
+    canvas.height = height;
+    canvas.width = Math.round((img.naturalWidth * height) / img.naturalHeight);
+    const context2d = canvas.getContext("2d");
+    if (!context2d) return dataUrl;
+    context2d.imageSmoothingQuality = "high";
+    context2d.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+    const shrunk = canvas.toDataURL("image/png");
+    canvas.width = 0;
+    canvas.height = 0;
+    return shrunk;
+  } catch {
+    return dataUrl;
+  }
+}
+
 // 実行環境(ENV)はサーバー側でしか参照できないため、layout.tsxが<html>に埋め込んだ
 // data-env属性から取得する（クライアント側でNEXT_PUBLIC_*を使わない理由はappIcon.ts参照）
 function getAppIconSrc(): string {
@@ -678,7 +709,12 @@ export async function captureThemedPng(
         const canvas = await domToCanvas(context);
         // 描き直しで消えた地色を敷き直してから PNG にする(理由は fillCanvasBackground)
         fillCanvasBackground(canvas, bgColor);
-        return canvas.toDataURL("image/png");
+        const dataUrl = canvas.toDataURL("image/png");
+        // iOS は canvas に使えるメモリの合計に上限があり、回収を待つあいだも数えられる。
+        // 年のレポートのように続けて何枚も撮ると届きうるので、使い終わったらすぐ手放す
+        canvas.width = 0;
+        canvas.height = 0;
+        return dataUrl;
       } finally {
         // context を自前で作った場合は自動破棄されないため、明示的に後始末する
         destroyContext(context);

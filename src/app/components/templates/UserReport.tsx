@@ -47,6 +47,7 @@ import {
   buildShareAllDescription,
   pickShareAllKinds,
   RECAP_DECK_LIST_KINDS,
+  shareAllLimit,
   type RecapCardKind,
   type RecapDeckListItem,
   type RecapPostContext,
@@ -184,7 +185,7 @@ export default function TemplateUserReport({ userId, period }: Props) {
   // 開閉フラグ(shareOpen)とは別に持つ。
   const [shareTarget, setShareTarget] = useState<RecapCard | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
-  // ページをまとめてシェアするモーダル(X に載せられる4枚まで。shareAllCards)
+  // ページをまとめてシェアするモーダル(載せるページは shareAllCards)
   const [shareAllOpen, setShareAllOpen] = useState(false);
 
   const shouldReduceMotion = useReducedMotion();
@@ -435,11 +436,14 @@ export default function TemplateUserReport({ userId, period }: Props) {
     trophies,
   ]);
 
-  // まとめてシェアに載せるページ。X に載せられる4枚に絞る(選び方は pickShareAllKinds)
+  // まとめてシェアに載せるページ。年のレポートは全部、ほかは4枚に絞る(選び方は pickShareAllKinds)
   const shareAllCards = useMemo(() => {
-    const kinds = pickShareAllKinds(cards.map((card) => card.kind));
+    const kinds = pickShareAllKinds(
+      cards.map((card) => card.kind),
+      shareAllLimit(period),
+    );
     return cards.filter((card) => kinds.includes(card.kind));
-  }, [cards]);
+  }, [cards, period]);
   const shareAllKinds = shareAllCards.map((card) => card.kind);
 
   const postContext: RecapPostContext | null = stat
@@ -506,7 +510,7 @@ export default function TemplateUserReport({ userId, period }: Props) {
         </div>
       )}
 
-      {/* 1枚ずつのシェアとは別に、ページをまとめて渡す(X に載せられる4枚まで)。
+      {/* 1枚ずつのシェアとは別に、ページをまとめて渡す(年のレポートは全部、ほかは4枚まで)。
           主役はレポートそのものなので、幅いっぱいの面を張らず、
           読み終わりに置いた控えめなボタンにしている。 */}
       {!hasError && !isLoading && shareAllCards.length > 1 && (
@@ -533,7 +537,7 @@ export default function TemplateUserReport({ userId, period }: Props) {
             cards.map((card) => card.kind),
             shareAllKinds,
           )}
-          postText={buildRecapAllPostText(postContext, shareAllKinds)}
+          postText={buildRecapAllPostText(postContext, pickShareAllKinds(shareAllKinds))}
           filenamePrefix={`recap_${periodValue(period).replace(":", "_")}_all`}
           capture={{
             width: CARD_WIDTH,

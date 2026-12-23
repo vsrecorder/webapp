@@ -69,7 +69,7 @@ export default function PartnerDeckLink({ userId, initial }: Props) {
     >
       {/* 灯火のにじみはスプライトよりかなり広く、そのままだと枠の上下で断ち切られて見える。
           灯火の作りは一覧と同じまま、枠の縁 12px で薄れさせて中に収める。スプライトは中央の
-          56px(上下 20px の余白)なので、いちばん大きく揺れても(約 8px)掛からない。
+          48px(上下 24px の余白)なので、いちばん大きく揺れても(約 8px)掛からない。
           mask は自分の箱の外も消すため、左右はにじみのぶんを padding で広げ、margin で打ち消す */}
       <div className="-mr-6 -ml-4 flex shrink-0 items-center self-stretch pr-6 pl-4 mask-y-from-[calc(100%-12px)] mask-y-to-100%">
         <KizunaDeckSprites

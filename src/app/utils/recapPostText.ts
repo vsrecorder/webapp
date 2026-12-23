@@ -87,13 +87,24 @@ function recordText(wins: number, losses: number, draws: number): string {
 }
 
 /*
- * まとめてシェアに載せる枚数の上限。X の1ポストに付けられる画像は4枚までで、
- * それを超える枚数を Web Share で渡すと、X 側で一部が落ちるか投稿できない。
+ * まとめてシェアで選ぶページの数。週・月・環境のレポートで画像にするページと、
+ * どのレポートでもポスト文で触れるページは、この数に絞る。
  */
 export const SHARE_ALL_MAX_IMAGES = 4;
 
 /*
- * 4枚に絞るときに残す順(上ほど残す)。
+ * X の1ポストに付けられる画像の上限。2026-11-12 に4枚から20枚へ増えた。
+ * 年のレポートは全部のページ(最大14枚)を載せる。
+ */
+export const X_MAX_IMAGES = 20;
+
+// まとめてシェアで画像にするページの数の上限
+export function shareAllLimit(period: RecapPeriod): number {
+  return period.kind === "year" ? X_MAX_IMAGES : SHARE_ALL_MAX_IMAGES;
+}
+
+/*
+ * ページを絞るときに残す順(上ほど残す)。
  * 締めは他のページの要約なので最初に外し、連続記録は期間の集計ではない(いま何週続いているか)
  * ので次に外す。外したページも1枚ずつのシェアからは出せる。
  *
@@ -120,11 +131,14 @@ const SHARE_ALL_PRIORITY: RecapCardKind[] = [
 ];
 
 // 画面に出ている順のページから、まとめてシェアに載せるものを選ぶ。並びは画面の順のまま
-export function pickShareAllKinds(kinds: RecapCardKind[]): RecapCardKind[] {
+export function pickShareAllKinds(
+  kinds: RecapCardKind[],
+  max: number = SHARE_ALL_MAX_IMAGES,
+): RecapCardKind[] {
   const keep = new Set(
     [...kinds]
       .sort((a, b) => SHARE_ALL_PRIORITY.indexOf(a) - SHARE_ALL_PRIORITY.indexOf(b))
-      .slice(0, SHARE_ALL_MAX_IMAGES),
+      .slice(0, max),
   );
   return kinds.filter((kind) => keep.has(kind));
 }
@@ -155,11 +169,14 @@ export function buildShareAllDescription(
   const n = pickedKinds.length;
   const omitted = allKinds.filter((kind) => !pickedKinds.includes(kind));
   if (omitted.length === 0) {
-    return `${n}枚すべてを画像にして、ポスト文と一緒にシェアできます。`;
+    return (
+      `${n}枚すべてを画像にして、ポスト文と一緒にシェアできます。` +
+      // 5枚以上は、上限が増えたあとの版のアプリでないと付けられない
+      (n > 4 ? "X に5枚以上を付けるには、最新版の X アプリが必要です。" : "")
+    );
   }
   return (
     `${n}枚を画像にして、ポスト文と一緒にシェアできます。` +
-    `X に載せられる画像は${SHARE_ALL_MAX_IMAGES}枚までなので、` +
     `${omitted.map((kind) => RECAP_CARD_LABEL[kind]).join("・")}のページは含めていません` +
     `（1枚ずつのシェアから出せます）。`
   );
@@ -170,8 +187,9 @@ export function buildShareAllDescription(
  *
  * 画像を1枚ずつ説明すると長くなるので、レポート全体の要点だけを並べる。
  * 相棒・相手・大会スタンプ・連続記録は、そのページを画像に載せるときだけ触れる
- * （画像に無いページの文が載ると、画像と食い違う）。載せるページは kinds で渡す
- * (pickShareAllKinds で4枚に絞ったもの)。
+ * （画像に無いページの文が載ると、画像と食い違う）。触れるページは kinds で渡す
+ * (pickShareAllKinds で4つに絞ったもの)。年のレポートは画像には全部のページを載せるが、
+ * 文まで全部に触れると X の文字数に収まらないので、同じ4つに絞って渡す。
  */
 export function buildRecapAllPostText(
   ctx: RecapPostContext,

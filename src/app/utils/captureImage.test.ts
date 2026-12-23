@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { inflateSync } from "node:zlib";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -6,6 +8,7 @@ import {
   fillCanvasBackground,
   getCaptureStyleProperties,
   inlineSvgVarPaints,
+  TRANSPARENT_PIXEL,
 } from "@app/utils/captureImage";
 
 /*
@@ -177,5 +180,17 @@ describe("applyCaptureClassSwaps", () => {
     applyCaptureClassSwaps(root);
 
     expect(root.className).toBe("image");
+  });
+});
+
+describe("TRANSPARENT_PIXEL", () => {
+  // 半透明の青になっていて、取得に失敗したアイコンがシェア画像に青い四角で出ていた(2026-12-24)
+  it("取得に失敗した画像の代わりは、完全に透明な1px", () => {
+    const png = Buffer.from(TRANSPARENT_PIXEL.split(",")[1], "base64");
+    const idat = png.indexOf("IDAT");
+    const data = inflateSync(png.subarray(idat + 4, idat + 4 + png.readUInt32BE(idat - 4)));
+
+    // 先頭の1バイトはフィルタの種類。続く4バイトが RGBA
+    expect([...data].slice(1)).toEqual([0, 0, 0, 0]);
   });
 });

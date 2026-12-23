@@ -59,6 +59,7 @@ import { MatchStats } from "@app/utils/matchStats";
 
 import { useModalDragToClose } from "@app/hooks/useModalDragToClose";
 import { closingPassthroughClassNames } from "@app/utils/modal";
+import { H_SCROLL_ROW } from "@app/utils/hScrollRow";
 
 type Props = {
   record: RecordGetByIdResponseType;
@@ -91,6 +92,11 @@ const CAPTURE_DEBOUNCE_MS = 250;
 // 開くアニメーションの最中に画面外の戦績カード(＋対戦一覧)を描画すると、
 // その重さがそのまま開く動きのカクつきになるため、動き終わってから描画する。
 const CAPTURE_MOUNT_DELAY_MS = 400;
+
+// プレビューの枠の高さ。生成中・完成後・失敗のどれでも同じにして、切り替わりで中身が跳ねないようにする。
+// 本文に余りがあればそのぶん伸び、無ければ 320px。切り替えの項目が並ぶこの画面はもともと縦に送るので、
+// パネルのシェア(PanelShareModal。144px まで縮めて送らずに済ませる)より大きくして、画像を見やすくする。
+const PREVIEW_BOX = "min-h-80 flex-1";
 
 // 撮り終えた戦績画像を、条件の組み合わせごとに取っておく上限枚数。
 // トグルを戻したときに撮り直さずに済むが、書き出し画像は1枚でも数MBあるため
@@ -657,7 +663,9 @@ export default function ShareRecordModal({
                   シェア
                 </div>
               </ModalHeader>
-              <ModalBody className="gap-5 px-4 pb-6">
+              {/* overscroll-y-none: 端まで送ったときに本文が伸び縮みする効果(Android)・跳ね返り(iOS)を
+                  切る。縦のガタつきに見えるため(パネルのシェアと共通)。 */}
+              <ModalBody className="gap-5 overscroll-y-none px-4 pb-6">
                 <p className="text-tiny text-default-500">
                   記録の戦績を画像にして、ポスト文と一緒にシェアできます。
                 </p>
@@ -875,8 +883,9 @@ export default function ShareRecordModal({
                 {/* シェアされる画像のプレビュー。
                     実際に共有される生成済み画像(images)をそのまま表示する。
                     オプション(使用デッキの表示/追加)を変えると再生成され、ここも追従する。
-                    生成が終わるまで(images===null)はスピナーを出す。 */}
-                <div className="flex flex-col gap-2">
+                    生成が終わるまで(images===null)はスピナーを出す。
+                    本文に余りがあれば伸び(grow)、中身より低くはならない(shrink-0)。 */}
+                <div className="flex shrink-0 grow flex-col gap-2">
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-bold">プレビュー</span>
                     {images && images.length > 1 && (
@@ -916,7 +925,9 @@ export default function ShareRecordModal({
                     // 生成に失敗したまま準備中の表示を続けると、待てば直るのか分からず
                     // 手詰まりになる。何が起きたかを示し、作り直す手段を置く。
                     // (ポスト文だけのシェアは下のボタンから行える)
-                    <div className="flex h-56 flex-col items-center justify-center gap-3 rounded-xl border border-divider bg-content2 px-4">
+                    <div
+                      className={`flex flex-col items-center justify-center gap-3 rounded-xl border border-divider bg-content2 px-4 ${PREVIEW_BOX}`}
+                    >
                       <LuImageOff className="h-6 w-6 text-default-400" />
                       <p
                         role="alert"
@@ -936,31 +947,37 @@ export default function ShareRecordModal({
                       </Button>
                     </div>
                   ) : images === null || images.length === 0 ? (
-                    // 生成中は枠内にスピナーを表示(画像の縦横比は不定なので固定高さの枠にする)
-                    <div className="flex h-56 flex-col items-center justify-center gap-2 rounded-xl border border-divider bg-content2">
+                    // 生成中は枠内にスピナーを表示
+                    <div
+                      className={`flex flex-col items-center justify-center gap-2 rounded-xl border border-divider bg-content2 ${PREVIEW_BOX}`}
+                    >
                       <Spinner size="sm" />
                       <span className="text-[0.6875rem] text-default-400">
                         画像を生成しています
                       </span>
                     </div>
                   ) : (
-                    // 複数枚(戦績＋デッキ)のときは縦に並べて表示する。
                     // 撮り直している間も直前の画像を残したまま、上に重ねて知らせる。
-                    // 消してしまうと枠の高さが変わり、トグルを押すたびに中身が飛び跳ねる。
-                    <div className="relative flex flex-col gap-3">
-                      {images.map((img) => (
-                        // 実際の書き出し画像。プレビューなので枠幅に収めて縮小表示する。
-                        // h-auto で本来の縦横比を保ち、引き伸ばしを防ぐ。
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          key={img.filename}
-                          src={img.dataUrl}
-                          alt="シェア画像のプレビュー"
-                          // 大きな画像のデコードでスクロールが止まらないようにする
-                          decoding="async"
-                          className="h-auto w-full rounded-xl border border-divider bg-content2"
-                        />
-                      ))}
+                    <div className={`relative ${PREVIEW_BOX}`}>
+                      {/* 実際の書き出し画像。プレビューなので、1枚ずつ全体が枠に収まる大きさに縮める。
+                          複数枚(戦績＋デッキ)のときは横に並べ、入りきらなければ横に送る。 */}
+                      <div
+                        className={`absolute inset-0 flex items-start gap-2 ${
+                          images.length > 1 ? `${H_SCROLL_ROW} pb-1` : "justify-center"
+                        }`}
+                      >
+                        {images.map((img) => (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            key={img.filename}
+                            src={img.dataUrl}
+                            alt="シェア画像のプレビュー"
+                            // 大きな画像のデコードでスクロールが止まらないようにする
+                            decoding="async"
+                            className="max-h-full max-w-full shrink-0 rounded-xl border border-divider bg-content2"
+                          />
+                        ))}
+                      </div>
                       {capturing && (
                         <div className="absolute inset-0 flex items-center justify-center rounded-xl bg-content1/60">
                           <Spinner size="sm" />

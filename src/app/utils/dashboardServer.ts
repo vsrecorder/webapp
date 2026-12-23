@@ -2,14 +2,18 @@ import { cache } from "react";
 
 import { UserBadgesType } from "@app/types/badge";
 import { ChampionshipSeriesType } from "@app/types/championship_series";
+import { DeckGetAllType } from "@app/types/deck";
 import { UserDesignationType } from "@app/types/designation";
 import { UserEnvironmentBadgesResponseType } from "@app/types/environment_badge";
+import { KizunaType } from "@app/types/kizuna";
+import { PartnerDeckType } from "@app/types/partner_deck";
 import { DEFAULT_REGULATION_ID } from "@app/types/regulation";
 import { UserStreakType } from "@app/types/streak";
 import { UserPlayerType } from "@app/types/user_player";
 import { UserGymOfficialEventGetResponseType } from "@app/types/user_gym";
 import { UserStatType } from "@app/types/user_stat";
 import { MyGymEventRange, getMyGymEventRange } from "@app/utils/myGymEventRange";
+import { pickPartnerDeck } from "@app/utils/partnerDeck";
 import { currentSeasonValue } from "@app/utils/season";
 import { fetchUpstream, upstreamUrl } from "@app/utils/upstream";
 import { fetchCoreApi } from "@app/utils/coreApiFetch";
@@ -25,7 +29,7 @@ import { getCurrentYearMonth } from "@app/utils/yearMonthOptions";
  * 「/」は 1 日に 2,000 回以上ハードロードされる(PWA の起動)アプリの入口で、
  * 記録一覧(/records)よりもハードロードの回数が多い。
  *
- * サーバから見た上流は速い(実測 p50 3〜90ms)ので、8 本を並列に取ってもページの応答は
+ * サーバから見た上流は速い(実測 p50 3〜90ms)ので、並列に取ってもページの応答は
  * 数十 ms しか伸びない。記録一覧(recordListServer)と同じ考え方。
  *
  * どれかが取れなくても undefined にしてページは出す(パネルが従来どおり自分で取り直す)。
@@ -71,6 +75,24 @@ async function getUserPlayer(headers: HeadersInit): Promise<UserPlayerType | nul
   }
 }
 
+/*
+ * プロフィールカードに出す相棒デッキ。利用中の全デッキときずなLv.から 1 つに決めて、それだけを返す
+ * (全デッキをページへ載せない)。選び方と null / undefined の意味は utils/partnerDeck を参照。
+ */
+async function getPartnerDeck(
+  userId: string,
+  headers: HeadersInit,
+): Promise<PartnerDeckType | null | undefined> {
+  const [decks, kizuna] = await Promise.all([
+    getPanel<DeckGetAllType>("decks", upstreamUrl`/api/v1beta/decks/all`, headers),
+    getPanel<KizunaType>("kizuna", upstreamUrl`/api/v1beta/users/${userId}/kizuna`, headers),
+  ]);
+
+  if (!Array.isArray(decks)) return undefined;
+
+  return pickPartnerDeck(decks, Array.isArray(kizuna?.decks) ? kizuna.decks : null);
+}
+
 function statUrl(userId: string, params: Record<string, string>): string {
   const query = new URLSearchParams(params);
   return upstreamUrl`/api/v1beta/users/${userId}/stats?${query}`;
@@ -89,6 +111,8 @@ export type DashboardInitialDataType = {
   designation?: UserDesignationType;
   // 連携済みのプレイヤーID。null は「未連携」(取れた上で無い)
   userPlayer?: UserPlayerType | null;
+  // プロフィールカードの相棒デッキ。null は「利用中のデッキが無い」(取れた上で無い)
+  partnerDeck?: PartnerDeckType | null;
   // 戦績パネルの初期表示(対戦環境で絞り、レギュレーションは既定)
   stat?: UserStatType;
   // stat / monthlyStat をどの条件で取ったか。パネル側は自分の設定と一致するときだけ使う
@@ -150,6 +174,7 @@ export const getDashboardInitialData = cache(
       streak,
       designation,
       userPlayer,
+      partnerDeck,
       stat,
       monthlyStat,
       myGymEvents,
@@ -180,6 +205,7 @@ export const getDashboardInitialData = cache(
         authHeaders,
       ),
       getUserPlayer(authHeaders),
+      getPartnerDeck(userId, authHeaders),
       environmentId
         ? getPanel<UserStatType>(
             "stat",
@@ -217,6 +243,7 @@ export const getDashboardInitialData = cache(
       streak,
       designation,
       userPlayer,
+      partnerDeck,
       stat,
       excludeDefaultMatches,
       statEnvironmentId: environmentId,

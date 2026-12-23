@@ -1,13 +1,17 @@
 import { Card, CardBody } from "@heroui/react";
 
+import { PartnerDeckPlaceholder } from "@app/components/molecules/PartnerDeckPlaceholder";
+
 type Props = {
   isDevEnv?: boolean;
+  // 相棒デッキを持つか。利用中のデッキが無い人のカードはこのぶん背が低い
+  withPartnerDeck?: boolean;
 };
 
 // UserProfileCard のスケルトン。
 //
 // 実カードは「グラデーションヘッダー(アバター・名前・プレイヤーズクラブ連携・勝率)＋
-// 統計グリッド(試合数・勝利・敗北)＋不戦勝・不戦敗の除外トグル」という3段構成なので、
+// 相棒デッキ(利用中のデッキがある人だけ)＋統計グリッド(試合数・勝利・敗北)＋不戦勝・不戦敗の除外トグル」という構成なので、
 // 同じ骨格・同じ余白で組む。
 // 各ブロックの高さは実カードの行ボックス(ブラウザで実測した値)に合わせてあり、
 // スケルトンから実カードに入れ替わってもカードの高さが変わらない。
@@ -16,7 +20,10 @@ type Props = {
 // (プレイヤーズクラブ連携のバッジ)と同じ「半透明ブロック + animate-pulse」で揃えている。
 // Skeleton だとヘッダーではグラデーションの上に default 色のシマーが浮き、統計グリッドでは
 // ダークテーマのときチップの背景(bg-default-100)とほぼ同色になって見えなくなるため。
-export default function UserProfileCardSkeleton({ isDevEnv = false }: Props) {
+export default function UserProfileCardSkeleton({
+  isDevEnv = false,
+  withPartnerDeck = false,
+}: Props) {
   return (
     <Card className="overflow-hidden">
       {/* グラデーションヘッダー（dev環境の色分けも実カードに合わせる） */}
@@ -57,6 +64,9 @@ export default function UserProfileCardSkeleton({ isDevEnv = false }: Props) {
 
       {/* 統計グリッド */}
       <CardBody className="p-3 -mt-2 bg-content1 rounded-t-2xl relative z-10">
+        {/* 相棒デッキ（部品側の読み込み中と同じプレースホルダ） */}
+        {withPartnerDeck && <PartnerDeckPlaceholder />}
+
         <div className="grid grid-cols-3 gap-5">
           {[...Array(3)].map((_, i) => (
             <div

@@ -693,10 +693,12 @@ export default async function TemplateDashboard({
    * DashboardSections が実際に描いた並びとして cookie に残す(utils/dashboardLayout)。
    * 下の pinned の中身と順序を揃えること。
    */
-  // user の取得に失敗しても "profile" は外さない。外すとその並びが cookie に残り、
+  // user の取得に失敗してもプロフィールカードのIDは外さない。外すとその並びが cookie に残り、
   // 次回以降の読み込み骨格からもプロフィールカードが消えてしまう
   const pinnedIds: DashboardBlockId[] = [
-    "profile",
+    // 相棒デッキがあるかで骨格の背丈が変わるので、描いたほうのIDを残す(取れなかったときは
+    // カードが自分で取りに行くので、あるものとして扱う)
+    panels.partnerDeck === null ? "profile" : "profile_with_deck",
     // 使用デッキの行があるかで骨格の背丈が変わるので、描いたほうのIDを残す
     ...(recordingNow
       ? ([
@@ -787,9 +789,13 @@ export default async function TemplateDashboard({
                   initialExcludeDefaultMatches={panels.excludeDefaultMatches}
                   initialStatsVisible={statsVisible}
                   initialUserPlayer={panels.userPlayer}
+                  initialPartnerDeck={panels.partnerDeck}
                 />
                 ) : (
-                <UserProfileCardSkeleton isDevEnv={isDevEnv()} />
+                <UserProfileCardSkeleton
+                  isDevEnv={isDevEnv()}
+                  withPartnerDeck={panels.partnerDeck !== null}
+                />
                 )}
                 {/*
                 いま記録中のイベントがあれば、プロフィールカードの直後に置く。

@@ -49,7 +49,12 @@ describe("parseDashboardLayout", () => {
 
 describe("serializeDashboardLayout", () => {
   it("書き出した値をそのまま読み戻せる", () => {
-    const layout = ["profile", "first_record_cta", "streak", "recent_records"] as const;
+    const layout = [
+      "profile_with_deck",
+      "first_record_cta",
+      "streak",
+      "recent_records",
+    ] as const;
 
     expect(parseDashboardLayout(serializeDashboardLayout(layout))).toEqual([...layout]);
   });

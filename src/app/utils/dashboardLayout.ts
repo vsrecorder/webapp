@@ -43,7 +43,9 @@ export const DASHBOARD_LAYOUT_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
  */
 export const DASHBOARD_BLOCK_IDS = [
   // pinned(プロフィールカードと、その直下に固定で並ぶカード)
+  // プロフィールカードは、相棒デッキ(利用中のデッキがある人だけ)を持つかで背丈が変わるのでIDを分けている
   "profile",
+  "profile_with_deck",
   // 記録中のイベント。使用デッキの行を持つか・「次に試すこと」の箱を持つかで背丈が変わるのでIDを分けている
   "recording_now",
   "recording_now_no_deck",
@@ -122,6 +124,7 @@ export const NEXT_BATTLE_BLOCK_IDS: readonly DashboardBlockId[] = [
 // pinned に置かれるブロック。骨格側は cookie の並びからこれらを拾って先頭のまとまりにする
 const PINNED_BLOCK_IDS: readonly DashboardBlockId[] = [
   "profile",
+  "profile_with_deck",
   "recording_now",
   "recording_now_no_deck",
   "recording_now_with_try",

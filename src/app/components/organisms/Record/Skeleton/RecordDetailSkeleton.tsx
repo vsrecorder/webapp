@@ -21,7 +21,12 @@ import { TagSelectorSkeleton } from "@app/components/organisms/Tag/TagSelector";
  * 対戦3件)。違う記録では、届いたときにヒーローの高さが変わって下がずれる。
  * 場面を選んで出るカード(次に試すこと・次はどこで対戦する？・次に向けて)は置かない。
  */
-export default function RecordDetailSkeleton() {
+type Props = {
+  // 使用デッキが登録されている記録か。未登録の実体は「デッキ情報」の区画ごと出さない
+  hasDeck?: boolean;
+};
+
+export default function RecordDetailSkeleton({ hasDeck = true }: Props) {
   return (
     <>
       <div
@@ -31,15 +36,17 @@ export default function RecordDetailSkeleton() {
       >
         <span className="sr-only">記録を読み込み中</span>
 
-        <RecordHeroSkeleton matchesEditable />
+        <RecordHeroSkeleton matchesEditable hasDeck={hasDeck} />
 
-        <Card shadow="sm" className="w-full overflow-hidden">
-          <CardBody className="p-0">
-            <BoardPanel icon={<LuLayers />} label="デッキ情報">
-              <DeckCardSkeleton compact enableCardList />
-            </BoardPanel>
-          </CardBody>
-        </Card>
+        {hasDeck && (
+          <Card shadow="sm" className="w-full overflow-hidden">
+            <CardBody className="p-0">
+              <BoardPanel icon={<LuLayers />} label="デッキ情報">
+                <DeckCardSkeleton compact enableCardList />
+              </BoardPanel>
+            </CardBody>
+          </Card>
+        )}
 
         <Card shadow="sm" className="w-full overflow-hidden">
           <CardBody className="p-0">

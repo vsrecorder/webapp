@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import RecordHero from "@app/components/organisms/Record/Hero/RecordHero";
 
+import { recordHasDeckHint } from "@app/utils/recordDeckHint";
 import { summarizeMatches } from "@app/utils/matchStats";
 import { RecordGetByIdResponseType } from "@app/types/record";
 
@@ -228,6 +229,27 @@ describe("RecordHero", () => {
     // カードが 108.5px 縮む
     expect(hero.getByText("使用デッキ")).toBeTruthy();
     expect(hero.getByText("未登録")).toBeTruthy();
+  });
+
+  it("使用デッキの有無を、記録詳細の骨格の手がかりとして覚える", async () => {
+    stubEventFetch();
+
+    const { container, rerender } = render(
+      <RecordHero record={record} setRecord={() => {}} stats={summarizeMatches([])} />,
+    );
+    await waitFor(() => expect(within(container).getByText("未登録")).toBeTruthy());
+    expect(recordHasDeckHint(record.id)).toBe(false);
+
+    // 詳細ページでデッキを登録したら、次に開くときは「登録あり」の骨格にする
+    rerender(
+      <RecordHero
+        record={{ ...record, deck_id: "deck-1" }}
+        setRecord={() => {}}
+        stats={summarizeMatches([])}
+      />,
+    );
+    await waitFor(() => expect(within(container).getByText("リザードンex")).toBeTruthy());
+    expect(recordHasDeckHint(record.id)).toBe(true);
   });
 
   it("使用デッキが登録済みならデッキ名を出す", async () => {

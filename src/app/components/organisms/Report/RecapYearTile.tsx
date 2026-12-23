@@ -10,6 +10,7 @@ import { LuArrowRight } from "react-icons/lu";
  * 年のレポートは年に一度の特別な1本なので、月や環境のタイル(RecapPeriodTile)とは別の見た目にして、
  * 今月のタイルより上に置く。面は年のレポートの中のカードと同じ色(紺 → 藍 → 紅)をつなげ、
  * 年の数字を主役の色(レポートの数字と同じ金)で大きく出す。
+ * 対戦数と勝率は出さない(中を開いて1枚目で見せる)。
  */
 
 type Props = {
@@ -20,8 +21,6 @@ type Props = {
   onNavigate?: () => void;
   // "2026"
   year: string;
-  // 補足（231戦 ・ 勝率 61.5%）
-  subtitle: string;
 };
 
 // 色はテーマに追従させない(レポートの面と同じく固定色)
@@ -29,7 +28,7 @@ const BACKGROUND = "linear-gradient(to bottom right in oklab, #0f172a, #312e81 5
 const ACCENT = "#fbbf24";
 const SUB = "rgba(255, 255, 255, 0.65)";
 
-export default function RecapYearTile({ href, id, onNavigate, year, subtitle }: Props) {
+export default function RecapYearTile({ href, id, onNavigate, year }: Props) {
   return (
     <Link
       href={href}
@@ -43,17 +42,12 @@ export default function RecapYearTile({ href, id, onNavigate, year, subtitle }: 
         ANNUAL REPORT
       </span>
 
-      <div className="flex flex-col gap-1.5">
-        <span className="flex items-baseline gap-1.5 font-black leading-none">
-          <span style={{ color: ACCENT }} className="text-6xl tracking-tight tabular-nums">
-            {year}
-          </span>
-          <span className="text-xl">年のまとめ</span>
+      <span className="flex items-baseline gap-1.5 font-black leading-none">
+        <span style={{ color: ACCENT }} className="text-6xl tracking-tight tabular-nums">
+          {year}
         </span>
-        <span style={{ color: SUB }} className="text-xs font-bold tabular-nums">
-          {subtitle}
-        </span>
-      </div>
+        <span className="text-xl">年のまとめ</span>
+      </span>
 
       <LuArrowRight
         className="absolute right-5 top-1/2 h-5 w-5 -translate-y-1/2 transition-transform group-hover:translate-x-0.5"

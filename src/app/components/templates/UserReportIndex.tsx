@@ -370,7 +370,6 @@ export default function TemplateUserReportIndex({ userId }: Props) {
                 id={reportTileAnchorId(`year-${featuredYear.year}`)}
                 onNavigate={() => markReturn(`year-${featuredYear.year}`)}
                 year={featuredYear.year}
-                subtitle={`${featuredYear.stat.total_matches}戦 ・ 勝率 ${(featuredYear.stat.win_rate * 100).toFixed(1)}%`}
               />
             )}
 

@@ -3,6 +3,7 @@
 import RecapCardFrame, { TONE } from "@app/components/organisms/Report/RecapCardFrame";
 import { monthOnlyLabel } from "@app/utils/yearMonth";
 import { weekRangeLabel } from "@app/utils/week";
+import { yearLabel } from "@app/utils/year";
 import { periodNextLabel, type RecapPeriod } from "@app/utils/recapPeriod";
 
 type Props = {
@@ -27,7 +28,7 @@ export default function RecapOutroCard({ period, totalMatches }: Props) {
   const breaksAfterEnvironmentName =
     period.kind === "environment" && [...period.environment.title].length > 8;
 
-  // 「今週も、」「9月も、」「次の環境も、」(言い回しの選び方は periodNextLabel)
+  // 「今週も、」「9月も、」「2027年も、」「次の環境も、」(言い回しの選び方は periodNextLabel)
   const nextLabel = `${periodNextLabel(period)}も、`;
 
   return (
@@ -89,6 +90,8 @@ export default function RecapOutroCard({ period, totalMatches }: Props) {
             </>
           ) : period.kind === "week" ? (
             <>{weekRangeLabel(period.week)}の週に記録した{" "}</>
+          ) : period.kind === "year" ? (
+            <>{yearLabel(period.year)}に記録した{" "}</>
           ) : (
             <>{monthOnlyLabel(period.yearMonth)}に記録した{" "}</>
           )}

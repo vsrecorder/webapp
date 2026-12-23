@@ -26,7 +26,19 @@ import {
 export const CARD_WIDTH = 1080;
 export const CARD_HEIGHT = 1350;
 
-export type RecapTone = "primary" | "secondary" | "dark" | "amber" | "teal" | "light";
+export type RecapTone =
+  | "primary"
+  | "secondary"
+  | "dark"
+  | "amber"
+  | "teal"
+  | "rose"
+  | "indigo"
+  | "plum"
+  | "ocean"
+  | "flame"
+  | "bronze"
+  | "light";
 
 type ToneStyle = {
   bg: string;
@@ -89,6 +101,59 @@ export const TONE: Record<RecapTone, ToneStyle> = {
     sub: "rgba(255, 255, 255, 0.65)",
     accent: "#fbbf24",
     rule: "rgba(255, 255, 255, 0.22)",
+  },
+  /*
+   * ここから下(light の手前まで)は年のレポートだけに出るカードの面。年はカードが多いので、
+   * 続けて並べても面が切り替わって見えるよう、既存のどの面とも違う色にする
+   * (白文字とのコントラストはどれも 5:1 以上)。
+   */
+  // 月ごとの対戦数(RecapMonthlyCard)。rose-700
+  rose: {
+    bg: "#be123c",
+    fg: "#ffffff",
+    sub: "rgba(255, 255, 255, 0.7)",
+    accent: "#fbbf24",
+    rule: "rgba(255, 255, 255, 0.25)",
+  },
+  // 思い出の大会(RecapMemorableEventsCard)。indigo-900
+  indigo: {
+    bg: "#312e81",
+    fg: "#ffffff",
+    sub: "rgba(255, 255, 255, 0.6)",
+    accent: "#fbbf24",
+    rule: "rgba(255, 255, 255, 0.2)",
+  },
+  // デッキのレシピ(RecapDeckListCard)。相棒デッキ(secondary)の続きに見えるよう、同じ紫の暗い側(purple-950)
+  plum: {
+    bg: "#3b0764",
+    fg: "#ffffff",
+    sub: "rgba(255, 255, 255, 0.6)",
+    accent: "#fbbf24",
+    rule: "rgba(255, 255, 255, 0.2)",
+  },
+  // 得意な相手・苦手な相手(RecapMatchupCard)。相手のデッキ(dark)の続きなので寒色のまま、明るい側へ(sky-800)
+  ocean: {
+    bg: "#075985",
+    fg: "#ffffff",
+    sub: "rgba(255, 255, 255, 0.65)",
+    accent: "#fbbf24",
+    rule: "rgba(255, 255, 255, 0.22)",
+  },
+  // 最長の連勝(RecapWinStreakCard)。勢いの面(orange-700)。主役の数字は金だと地に沈むので白で組む
+  flame: {
+    bg: "#c2410c",
+    fg: "#ffffff",
+    sub: "rgba(255, 255, 255, 0.72)",
+    accent: "#ffffff",
+    rule: "rgba(255, 255, 255, 0.28)",
+  },
+  // 入賞のまとめ(RecapTrophyCard)。メダルの色が映えるよう、暗い銅色(amber-950 寄り)に金の数字
+  bronze: {
+    bg: "#451a03",
+    fg: "#ffffff",
+    sub: "rgba(255, 255, 255, 0.6)",
+    accent: "#fbbf24",
+    rule: "rgba(255, 255, 255, 0.18)",
   },
   // 最後の1枚だけアプリの地色(globals.css の app-dot-bg と同じ #fafcff)に戻す
   light: {

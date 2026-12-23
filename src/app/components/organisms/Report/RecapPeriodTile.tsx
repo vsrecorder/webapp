@@ -64,8 +64,8 @@ type Props = {
   // title の次の行に置く語（環境なら「環境」）。長い環境名でも
   // 「環境」だけは必ず読めるよう、名前とは行を分けて出す
   titleSuffix?: string;
-  // 補足（12戦 ・ 勝率 66.7% / 2026.05 - 07）
-  subtitle: string;
+  // 補足（12戦 ・ 勝率 66.7% / 2026.05 - 07）。年のタイルには付けない
+  subtitle?: string;
   // 環境のタイルに載せる拡張パックの画像URL（環境バッジと同じ画像）
   badgeImageUrl?: string;
   // 折り返し位置より上に出る最初の1枚だけ true にする。
@@ -165,12 +165,14 @@ export default function RecapPeriodTile({
           </span>
           {titleSuffix && (isWide ? null : <span>{titleSuffix}</span>)}
         </span>
-        <span
-          style={{ color: color.sub }}
-          className={`font-bold tabular-nums ${isHero || isWide ? "text-xs" : "text-[0.625rem]"}`}
-        >
-          {subtitle}
-        </span>
+        {subtitle && (
+          <span
+            style={{ color: color.sub }}
+            className={`font-bold tabular-nums ${isHero || isWide ? "text-xs" : "text-[0.625rem]"}`}
+          >
+            {subtitle}
+          </span>
+        )}
       </div>
 
       {isHero && (

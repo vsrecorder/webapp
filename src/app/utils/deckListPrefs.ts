@@ -7,7 +7,7 @@ import type { DeckCardView } from "@app/components/organisms/Deck/DeckCard";
  * それらを読めないため、サーバ描画は常に既定(ギャラリー・利用中)の形で描かれ、
  * リスト表示やアーカイブ済みタブを使う人はハイドレーション後に一覧が組み替わって見えていた
  * (サーバで1ページ目を載せるようにしてから、実カードごと形が変わるので目立つ)。
- * cookie なら decks/page.tsx と loading.tsx が読めて、最初から同じ形で描ける。
+ * cookie なら decks/(index)/page.tsx と loading.tsx が読めて、最初から同じ形で描ける。
  *
  * ここはサーバ・クライアント両方から import するので、ブラウザ専用の処理は置かない
  * (document.cookie の読み書きは utils/clientCookie)。

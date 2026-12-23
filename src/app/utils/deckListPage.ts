@@ -5,7 +5,7 @@ import { DeckGetResponseType, DeckType } from "@app/types/deck";
  *
  * バックエンドの一覧 API は「次のページがあるか」を返さない。以前はクライアントが
  * 1ページ目の後に2ページ目を先読みして判定していたが、その往復が終わるまで骨格が
- * 消えず、初回表示が1往復ぶん遅れていた。BFF(/api/decks)とサーバ描画(decks/page.tsx)で
+ * 消えず、初回表示が1往復ぶん遅れていた。BFF(/api/decks)とサーバ描画(decks/(index)/page.tsx)で
  * 1件多く(limit+1)取り、はみ出した1件の有無で次ページの有無を決めれば、往復を増やさずに判定できる。
  */
 

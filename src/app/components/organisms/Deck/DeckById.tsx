@@ -23,7 +23,6 @@ import { LuEllipsis } from "react-icons/lu";
 import { LuLink } from "react-icons/lu";
 import { LuCopy } from "react-icons/lu";
 import { LuCheck } from "react-icons/lu";
-import { LuShare2 } from "react-icons/lu";
 import { LuCirclePlus } from "react-icons/lu";
 
 import { Dropdown } from "@app/components/atoms/AppDropdown";
@@ -34,10 +33,13 @@ import {
 } from "@app/hooks/useReopenFlagsOnBack";
 import { DECK_MODAL_REOPEN_KEYS } from "@app/utils/deckModalReopen";
 import { navigateAfterModalClose } from "@app/utils/modalHistory";
+import {
+  DeckDetailTopBar,
+  DeckPageUrlHint,
+} from "@app/components/organisms/Deck/DeckDetailParts";
 import DeckKizunaPanel from "@app/components/organisms/Deck/DeckKizunaPanel";
-import BackLink from "@app/components/molecules/BackLink";
-import PinnedBar from "@app/components/molecules/PinnedBar";
-import PulseBar from "@app/components/atoms/PulseBar";
+import DeckDetailSkeleton from "@app/components/organisms/Deck/Skeleton/DeckDetailSkeleton";
+import DeckUsageStatSkeleton from "@app/components/organisms/Deck/Skeleton/DeckUsageStatSkeleton";
 import DeckValueMeter, {
   DeckValueMeterSkeleton,
 } from "@app/components/organisms/Deck/DeckValueMeter";
@@ -319,9 +321,7 @@ export default function DeckById({
 
   // 手元にデッキがあれば(戻る操作で使い回した初期値)、取り直しの間もそれを出す
   if (loading && !deck) {
-    return (
-      <div className="flex justify-center py-16 text-default-400">読み込み中...</div>
-    );
+    return <DeckDetailSkeleton valueMeterEnabled={valueMeterEnabled} />;
   }
 
   if (deckError) {
@@ -370,31 +370,10 @@ export default function DeckById({
 
   return (
     <div className="pb-3 mx-auto flex w-full max-w-2xl flex-col gap-3">
-      {/* 上部バー：左に「デッキ一覧」への戻る導線、右に「シェアする」。スクロールしても
-          追従させる(PinnedBar。sticky にしない理由はそちら)。シェアをここに置くのは、
-          ヘッダーカードの右上に置くと、この固定バー（z-40）にスクロール時に覆われて
-          隠れてしまうため（常時タップできる位置にする）。 */}
-      <PinnedBar className="flex items-center justify-between">
-        <BackLink href="/decks" label="デッキ一覧" />
-        {/* シェア：記録情報のシェアと同じく、プライマリ色で強調した独立ボタン。
-            寸法(余白・文字・アイコン)は左の BackLink に合わせ、同じ大きさの対で見せる */}
-        <button
-          type="button"
-          onClick={() => setShareOpen(true)}
-          // 対戦成績が出そろうまでは押せなくする。シェア画像は開いた時点の内容で作るので、
-          // 取得前・失敗時に開くと、記録があるのに「まだ対戦記録がありません」の画像になる
-          disabled={!usageReady}
-          aria-label="このデッキをシェアする"
-          /* 左の BackLink と同じ大きさ・同じ浮きにする。あちらが使う bg-content1 は
-             ダークでだけ 1px の境界線を持ち(実測: ライト 32px / ダーク 34px)、
-             その白い縁と影で浮いて見える。こちらも同じ境界線(実測 rgba(255,255,255,0.3))と
-             shadow-small を置いて揃える */
-          className="inline-flex items-center gap-1 rounded-full border-white/30 bg-primary/10 py-1.5 pl-2 pr-3.5 text-sm font-bold text-primary shadow-small active:opacity-70 disabled:opacity-50 dark:border"
-        >
-          <LuShare2 className="shrink-0 text-base" />
-          <span className="truncate">シェア</span>
-        </button>
-      </PinnedBar>
+      {/* 上部バー(戻る・シェア)。骨格と同じものを使う。
+          対戦成績が出そろうまでは「シェア」を押せなくする。シェア画像は開いた時点の内容で作るので、
+          取得前・失敗時に開くと、記録があるのに「まだ対戦記録がありません」の画像になる */}
+      <DeckDetailTopBar onShare={() => setShareOpen(true)} shareDisabled={!usageReady} />
 
       {/* ヘッダー：スプライト・デッキ名・登録日・アーカイブ状態 */}
       <Card className="w-full">
@@ -525,10 +504,7 @@ export default function DeckById({
           <LuCopy className="h-4 w-4 shrink-0 text-default-400" />
         )}
       </button>
-      {/* NFC活用のヒント */}
-      <p className="-mt-1.5 px-1 text-[0.625rem] text-default-400">
-        NFCタグに書き込むと、かざすだけでこのページを開いて素早く記録を追加できます。
-      </p>
+      <DeckPageUrlHint />
 
       {/* 対戦成績：勝率リング＋戦績＋先攻/後攻の内訳 */}
       <Card className="w-full">
@@ -537,37 +513,7 @@ export default function DeckById({
         </CardHeader>
         <CardBody className="px-3 pt-1 pb-3 flex flex-col gap-3">
           {usageLoading ? (
-            // 取得が終わるまでは、戦績があるときの形(勝率リング＋戦績＋先攻/後攻)を出す。
-            // 低い形にしておくと、届いたときにカードが伸びて下のきずな以降が押し下がる
-            // (詳細ページを開くのは記録のあるデッキが多いので、そちらの大きさに合わせる)
-            <div className="flex flex-col gap-3" aria-busy="true">
-              <span className="sr-only">対戦成績を読み込み中</span>
-              <div className="flex items-center gap-4">
-                <div className="h-20 w-20 shrink-0 animate-pulse rounded-full bg-default-200" />
-                <div className="flex flex-col gap-2">
-                  <div className="h-6 w-16 animate-pulse rounded-full bg-default-200" />
-                  <div className="h-3 w-20 animate-pulse rounded-full bg-default-100" />
-                </div>
-              </div>
-              {/* 先攻/後攻の枠。実物と同じ文字の箱に棒を置き、行の高さを実物に合わせる */}
-              <div aria-hidden className="grid grid-cols-2 gap-2">
-                {[0, 1].map((i) => (
-                  <div key={i} className="rounded-lg bg-default-100 px-2.5 py-2">
-                    <div className="mb-1 text-tiny font-bold">
-                      <PulseBar className="h-2.5 w-8" />
-                    </div>
-                    <div className="grid grid-cols-1 gap-y-0.5 text-[0.6875rem]">
-                      <span>
-                        <PulseBar className="h-2 w-full" />
-                      </span>
-                      <span>
-                        <PulseBar className="h-2 w-full" />
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <DeckUsageStatSkeleton />
           ) : usageFailed ? (
             // 取得できなかったときは「記録が無い」とは言わず、その場で取り直せるようにする
             <FetchError

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button, Card, CardBody, CardHeader } from "@heroui/react";
 import { LuChartBar, LuRadar } from "react-icons/lu";
 
+import PulseBar from "@app/components/atoms/PulseBar";
 import KizunaRadarChart from "@app/components/molecules/Kizuna/KizunaRadarChart";
 import { kizunaMetricLabel, kizunaTierOf } from "@app/utils/kizuna";
 import { KizunaDeckType } from "@app/types/kizuna";
@@ -27,6 +28,27 @@ type Props = {
   kizuna: KizunaDeckType;
 };
 
+// カードの見出し。固定文言なので骨格でもそのまま出す
+function KizunaPanelHeader() {
+  return (
+    <CardHeader className="flex items-baseline justify-between gap-2 px-3 pt-3 pb-1">
+      <span className="font-bold text-medium">きずな</span>
+      <span className="text-tiny text-default-400">勝率では測れない歩み</span>
+    </CardHeader>
+  );
+}
+
+// 算出方法は暫定であり、同じ記録でも数値が変わりうる（KIZUNA_PLAN.md §4）。
+// 数値を出す画面には必ず明記する。
+function KizunaNote() {
+  return (
+    <p className="text-[0.625rem] leading-relaxed text-default-400">
+      6指標の合計がきずなLv.です。勝率は含まれません。
+      きずなはβ版のため、算出方法は今後変更される場合があります。
+    </p>
+  );
+}
+
 export default function DeckKizunaPanel({ kizuna }: Props) {
   const tier = kizunaTierOf(kizuna.level);
   const ratio = Math.min(1, Math.max(0, kizuna.level / KIZUNA_MAX_LEVEL));
@@ -34,10 +56,7 @@ export default function DeckKizunaPanel({ kizuna }: Props) {
 
   return (
     <Card className="w-full">
-      <CardHeader className="flex items-baseline justify-between gap-2 px-3 pt-3 pb-1">
-        <span className="font-bold text-medium">きずな</span>
-        <span className="text-tiny text-default-400">勝率では測れない歩み</span>
-      </CardHeader>
+      <KizunaPanelHeader />
 
       <CardBody className="flex flex-col gap-3 px-3 pt-1 pb-3">
         {/* 数値と段階名。灯の色（amber）で、一覧カードや結果カードと揃える */}
@@ -134,12 +153,60 @@ export default function DeckKizunaPanel({ kizuna }: Props) {
           ))}
         </div>
 
-        {/* 算出方法は暫定であり、同じ記録でも数値が変わりうる（KIZUNA_PLAN.md §4）。
-            数値を出す画面には必ず明記する。 */}
-        <p className="text-[0.625rem] leading-relaxed text-default-400">
-          6指標の合計がきずなLv.です。勝率は含まれません。
-          きずなはβ版のため、算出方法は今後変更される場合があります。
-        </p>
+        <KizunaNote />
+      </CardBody>
+    </Card>
+  );
+}
+
+/*
+ * きずなカードの骨格(既定のレーダー表示の形)。文字の行は実物と同じ文字の箱に棒を置き、
+ * レーダーは実物の SVG(viewBox 300×210)と同じ縦横比で場所を取る。
+ */
+export function DeckKizunaPanelSkeleton() {
+  return (
+    <Card className="w-full">
+      <KizunaPanelHeader />
+      <CardBody aria-hidden className="flex flex-col gap-3 px-3 pt-1 pb-3">
+        <div className="flex items-end justify-between gap-3">
+          <span className="font-black text-4xl leading-none">
+            <PulseBar className="h-7 w-20" />
+          </span>
+          <div className="flex flex-col items-end gap-0.5">
+            <span className="text-medium">
+              <PulseBar className="h-3.5 w-24" />
+            </span>
+            <span className="text-tiny">
+              <PulseBar className="h-2.5 w-36" />
+            </span>
+          </div>
+        </div>
+
+        <div className="h-1.5 w-full animate-pulse rounded-full bg-default-200" />
+
+        <div className="flex flex-col gap-1.5 pt-1">
+          {/* 表示の切り替え(size="sm" のアイコンボタン2つ) */}
+          <div className="flex justify-end gap-1">
+            {[0, 1].map((i) => (
+              <div key={i} className="h-8 w-8 animate-pulse rounded-small bg-default-100" />
+            ))}
+          </div>
+          <div className="flex aspect-[300/210] w-full items-center justify-center">
+            <div className="aspect-square h-3/5 animate-pulse rounded-full bg-default-100" />
+          </div>
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="flex items-center justify-between gap-2 text-tiny">
+              <span>
+                <PulseBar className="h-2.5 w-20" />
+              </span>
+              <span>
+                <PulseBar className="h-2.5 w-4" />
+              </span>
+            </div>
+          ))}
+        </div>
+
+        <KizunaNote />
       </CardBody>
     </Card>
   );

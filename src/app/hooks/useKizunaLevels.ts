@@ -41,7 +41,7 @@ const EMPTY = new Map<string, KizunaDeckType>();
 // isLoading は「まだ何も無い」間だけ true(SWR のキャッシュか initial があれば false)。
 // デッキ一覧はこれを見て、きずなが揃うまでカードを出さずに骨格を保つ。
 //
-// initial はサーバ描画(decks/page.tsx)で取った値。isInitialFresh はそれが「いま取られたもの」か
+// initial はサーバ描画(decks/(index)/page.tsx)で取った値。isInitialFresh はそれが「いま取られたもの」か
 // (戻る操作でサーバ描画の結果が使い回された場合は false)。
 //   新しい … マウント時の取り直しをやめる。以前の訪問で残ったキャッシュより新しいので上書きする
 //   使い回し … 記録を付けてから戻ると古いので、既定どおりマウント時に取り直す

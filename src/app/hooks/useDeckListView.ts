@@ -43,7 +43,7 @@ function getSnapshot(): DeckCardView {
 }
 
 /*
- * サーバ描画で使う表示モード。decks/page.tsx と loading.tsx が cookie から読み、
+ * サーバ描画で使う表示モード。decks/(index)/page.tsx と loading.tsx が cookie から読み、
  * この Provider で配る。ハイドレーション時はこの値で描き(サーバ描画と一致させる)、
  * その後は cookie の値に切り替わる。同じ cookie を読んでいるので通常は同じ値。
  * Provider の外(cookie を読まないページ)では既定のギャラリー。

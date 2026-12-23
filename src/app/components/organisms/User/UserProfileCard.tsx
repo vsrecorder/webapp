@@ -17,10 +17,12 @@ import {
 import UserAvatar from "@app/components/atoms/UserAvatar";
 
 import UpdateNameModal from "@app/components/organisms/User/Modal/UpdateNameModal";
+import PartnerDeckLink from "@app/components/molecules/PartnerDeckLink";
 import FetchErrorBox from "@app/components/molecules/FetchErrorBox";
 
 import { hasWinRate } from "@app/utils/winRate";
 
+import { PartnerDeckType } from "@app/types/partner_deck";
 import { UserType } from "@app/types/user";
 import { useSeededResource } from "@app/hooks/useSeededResource";
 import { UserStatType } from "@app/types/user_stat";
@@ -53,6 +55,12 @@ type Props = {
    *   null      … 未連携(取れた上で「無い」)
    */
   initialUserPlayer?: UserPlayerType | null;
+  /*
+   * サーバ描画で取った相棒デッキ(お気に入り、無ければきずなLv.が最も高いデッキ)。
+   *   undefined … サーバでは取れなかった(molecules/PartnerDeckLink が自分で取る)
+   *   null      … 利用中のデッキが無い(何も出さない)
+   */
+  initialPartnerDeck?: PartnerDeckType | null;
   /*
    * 不戦勝・不戦敗を外すかの、サーバが cookie から読んだ値(utils/excludeDefaultMatches)。
    * localStorage を読めるまでの最初の描画に使う。initialStat もこの条件で取ってある。
@@ -356,6 +364,7 @@ export default function UserProfileCard({
   initialStat,
   initialYearMonth,
   initialUserPlayer,
+  initialPartnerDeck,
   initialExcludeDefaultMatches,
   initialStatsVisible,
 }: Props) {
@@ -515,6 +524,8 @@ export default function UserProfileCard({
         {/* 統計グリッド。取得に失敗したときは0件の戦績を装わず、ここだけをエラー表示に置き換える
             （プロフィール部分は表示したままにする） */}
         <CardBody className="p-3 -mt-2 bg-content1 rounded-t-2xl relative z-10">
+          {/* 相棒デッキ(利用中のデッキが無い人には出ない)。戦績の取得に失敗しても残す */}
+          <PartnerDeckLink userId={user.id} initial={initialPartnerDeck} />
           {/* 失敗しても、正常時(統計グリッド＋トグル)と同じ高さで出す。
               ここが縮むと最上部のカードなので下の内容ごと動いてしまう */}
           <FetchErrorBox

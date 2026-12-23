@@ -14,7 +14,8 @@ import { useSeededResource } from "@app/hooks/useSeededResource";
 import { useSyncOnChange } from "@app/hooks/useSyncOnChange";
 import { noteServerSnapshot } from "@app/utils/serverSnapshot";
 
-// グラデーションヘッダー。高さはホームのユーザ情報カード(organisms/User/UserProfileCard)に揃える。
+// グラデーションヘッダー。高さはホームのユーザ情報カード(organisms/User/UserProfileCard)の、
+// 相棒デッキを出さないときに揃える(相棒デッキはホームだけに出す)。
 // ホームは右側の「年月・WIN RATE・勝率」の列(18px + 2px + 17.5px + 2px + 34px = 73.5px。
 // Skeleton/UserProfileCardSkeleton の内訳)で高さが決まり、こちらはアイコン(56px)で決まるため、
 // そのままだと 17.5px 低くなる。上下の余白(pt-4 + pb-5 = 36px)と合わせた 109.5px を最小の高さにする

@@ -44,6 +44,7 @@ import {
 import { readSessionStorage, writeSessionStorage } from "@app/utils/sessionStorageStore";
 import { formatJSTDateWithWeekday, isZeroDate } from "@app/utils/date";
 import { sortTagsPresetFirst } from "@app/utils/tagOrder";
+import { FAVORITE_DECK_CARD_CLASS } from "@app/utils/favoriteDeckClass";
 
 // デッキ詳細モーダルは子モーダル9個と chart.js などを抱える。
 // 初期JSと初期マウントから外すため、開くまで読み込まない(理由は createLazyModal を参照)。
@@ -344,9 +345,7 @@ export default function DeckCard({
   // お気に入りであることを示すラベル。★ボタンだけだと「押せる」ことは伝わっても
   // 「今どちらの状態か」が一覧をスクロール中に読み取りにくいため、名前の近くに添える。
   // お気に入りのカードは枠を琥珀色にして、一覧の中で一目で見分けられるようにする。
-  const favoriteCardClass = isFavorited
-    ? "border border-amber-400/70 ring-1 ring-amber-400/20"
-    : "";
+  const favoriteCardClass = isFavorited ? FAVORITE_DECK_CARD_CLASS : "";
 
   const hasStats = !!deckUsageStat && deckUsageStat.count > 0;
   // 戦績がまだ分からない(取得中・取得失敗)。このあいだは「記録が無い」とは言えない

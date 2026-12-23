@@ -113,6 +113,10 @@ export default function DashboardBlockSkeleton({
     case "profile":
       return <UserProfileCardSkeleton isDevEnv={isDevEnv} />;
 
+    case "profile_with_deck":
+      // 利用中のデッキがある人。相棒デッキのぶん背が高い
+      return <UserProfileCardSkeleton isDevEnv={isDevEnv} withPartnerDeck />;
+
     case "recording_now":
       return <RecordingNowCardSkeleton />;
 

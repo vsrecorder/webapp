@@ -1,7 +1,7 @@
 /*
  * 通知ベルのメニューを開いている間の「行の配置」を決める。
  *
- * 未読行は既読行より上下の余白と未読の点の幅だけ大きい。メニューを開いたまま
+ * 未読行は既読行より上下の余白だけ大きい。メニューを開いたまま
  * 「すべて既読にする」で配置まで既読の形に変えると、高さ上限付きのスクロール領域の中身が
  * 縮んで一覧全体が動く。iOS 実機ではスクロール領域の中身が操作なしに変わると
  * 再描画が追いつかず古い描画が残るため、動かすとちらついて見える。
@@ -21,7 +21,7 @@ export function takeNotificationOpenSnapshot(
   return { unreadIds: new Set(notifications.filter((n) => !n.is_read).map((n) => n.id)) };
 }
 
-// この行を未読の配置(上下の余白・点の幅あり)で出すか。
+// この行を未読の配置(上下の余白あり)で出すか。
 // 今未読の行に加え、開いている間に既読になった行も未読の配置のまま残す
 export function usesUnreadLayout(
   notification: { id: string; is_read: boolean },

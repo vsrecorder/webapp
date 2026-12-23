@@ -64,7 +64,14 @@ const CAPTURE_DEBOUNCE_MS = 250;
 // 複数枚のときは1枚ごとにこの時間を見るので、待ち時間は最大で「枚数 × この値」になる。
 const CAPTURE_TIMEOUT_MS = 15000;
 
-// 横に並べるプレビューの画像の高さ(px)。表示は h-52(208px)で、高精細な画面の3倍ぶん
+// プレビューの枠の高さ。生成中・完成後・失敗のどれでも高さが変わらないように、同じ指定を使う。
+//   - 1枚: 本文の残りの高さをすべて使う(画像はその中に全体が収まる大きさにする)
+//   - 複数枚: 208px を基準に、入りきらないぶんは縮む
+// どちらも 144px より低くはしない。
+const PREVIEW_BOX_SINGLE = "min-h-36 flex-1";
+const PREVIEW_BOX_BATCH = "min-h-36 shrink grow-0 basis-52";
+
+// 横に並べるプレビューの画像の高さ(px)。表示は最大 208px で、高精細な画面の3倍ぶん
 const BATCH_PREVIEW_HEIGHT = 624;
 
 // 生成した画像と、プレビューに出す画像(複数枚のときは縮めたもの)
@@ -357,6 +364,17 @@ export default function PanelShareModal({
     }
   };
 
+  /*
+   * プレビューは、本文が表示域に収まるように高さを合わせる。数十 px だけはみ出すと、送る先が
+   * ほとんど無いのに本文が上下に動き、縦にガタついて見える。
+   * min-h は、見出し(20px) + 間隔(8px) + 枠の下限(144px)に少し足した高さ(欠けの案内が出ている
+   * ときはその分も足す)。これより狭いとき(低い画面・キーボードの表示中)は縮めるのをやめて、
+   * 本文を送れるようにする。
+   */
+  const previewBoxClass = isBatch ? PREVIEW_BOX_BATCH : PREVIEW_BOX_SINGLE;
+  const showIncomplete = images.length > 0 && incomplete;
+  const previewSectionClass = `${isBatch ? "shrink" : "flex-1"} ${showIncomplete ? "min-h-64" : "min-h-44"}`;
+
   return (
     <>
       <Modal
@@ -391,7 +409,10 @@ export default function PanelShareModal({
                   シェア
                 </div>
               </ModalHeader>
-              <ModalBody className="gap-5 px-4 pb-1">
+              {/* overscroll-y-none: 端まで送ったときに本文が伸び縮みする効果(Android)・跳ね返り(iOS)を
+                  切る。本文が表示域をわずかに超えるだけだと、指を動かすたびに端へ当たり、
+                  この伸び縮みが縦のガタつきに見える。 */}
+              <ModalBody className="gap-5 overscroll-y-none px-4 pb-1">
                 <p className="text-tiny text-default-500">{description}</p>
 
                 <div className="flex flex-col gap-2">
@@ -456,13 +477,13 @@ export default function PanelShareModal({
                 </div>
 
                 {/* シェアされる画像のプレビュー */}
-                <div className="flex flex-col gap-2">
+                <div className={`flex flex-col gap-2 ${previewSectionClass}`}>
                   <span className="text-sm font-bold">プレビュー</span>
 
                   {/* 画像に欠けがある場合の注意書き。
                       シェア自体は止めない(欠けても内容は正しく、止めると共有する手段が
                       無くなるため)。作り直すか、このままシェアするかは利用者に委ねる。 */}
-                  {images.length > 0 && incomplete && (
+                  {showIncomplete && (
                     <div className="flex items-center gap-2.5 rounded-xl border border-warning-200 bg-warning-50 px-3 py-2.5">
                       <LuTriangleAlert className="h-4 w-4 shrink-0 text-warning-600" />
                       <div
@@ -487,7 +508,9 @@ export default function PanelShareModal({
                   {captureFailed ? (
                     // 生成に失敗したまま準備中の表示を続けると、待てば直るのか分からず
                     // 手詰まりになる。何が起きたかを示し、作り直す手段を置く。
-                    <div className="flex h-56 flex-col items-center justify-center gap-3 rounded-xl border border-divider bg-content2 px-4">
+                    <div
+                      className={`flex flex-col items-center justify-center gap-3 rounded-xl border border-divider bg-content2 px-4 ${previewBoxClass}`}
+                    >
                       <LuImageOff className="h-6 w-6 text-default-400" />
                       <p
                         role="alert"
@@ -509,8 +532,10 @@ export default function PanelShareModal({
                       </Button>
                     </div>
                   ) : images.length === 0 ? (
-                    // 生成中は枠内にスピナーを表示(画像の縦横比は不定なので固定高さの枠にする)
-                    <div className="flex h-52 flex-col items-center justify-center gap-2 rounded-xl border border-divider bg-content2">
+                    // 生成中は枠内にスピナーを表示
+                    <div
+                      className={`flex flex-col items-center justify-center gap-2 rounded-xl border border-divider bg-content2 ${previewBoxClass}`}
+                    >
                       <Spinner size="sm" />
                       <span className="text-[0.6875rem] text-default-400">
                         {sheetCount > 1
@@ -520,20 +545,23 @@ export default function PanelShareModal({
                     </div>
                   ) : (
                     // 撮り直している間も直前の画像を残したまま、上に重ねて知らせる
-                    <div className="relative">
-                      {/* 実際の書き出し画像。プレビューなので枠幅に収めて縮小表示する。
-                          1枚なら幅いっぱい、複数枚は高さを揃えて横に並べる。 */}
+                    <div className={`relative ${previewBoxClass}`}>
+                      {/* 実際の書き出し画像。プレビューなので縮小表示する。
+                          1枚なら全体が枠に収まる大きさで、複数枚は高さを揃えて横に並べる。
+                          枠に重ねて置き、(伸び縮みしたあとの)枠の高さに画像を合わせる。 */}
                       {images.length === 1 ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={images[0].previewUrl}
-                          alt="シェア画像のプレビュー"
-                          // 大きな画像のデコードでスクロールが止まらないようにする
-                          decoding="async"
-                          className="h-auto w-full rounded-xl border border-divider bg-content2"
-                        />
+                        <div className="absolute inset-0 flex items-start justify-center">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={images[0].previewUrl}
+                            alt="シェア画像のプレビュー"
+                            // 大きな画像のデコードで操作が止まらないようにする
+                            decoding="async"
+                            className="max-h-full max-w-full shrink-0 rounded-xl border border-divider bg-content2"
+                          />
+                        </div>
                       ) : (
-                        <div className={`flex gap-2 ${H_SCROLL_ROW} pb-1`}>
+                        <div className={`absolute inset-0 flex gap-2 ${H_SCROLL_ROW} pb-1`}>
                           {images.map((img, index) => (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img
@@ -541,7 +569,7 @@ export default function PanelShareModal({
                               src={img.previewUrl}
                               alt={`シェア画像のプレビュー ${index + 1}枚目`}
                               decoding="async"
-                              className="h-52 w-auto shrink-0 rounded-xl border border-divider bg-content2"
+                              className="h-full w-auto shrink-0 rounded-xl border border-divider bg-content2"
                             />
                           ))}
                         </div>

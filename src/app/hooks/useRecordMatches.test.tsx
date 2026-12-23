@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { useRecordMatches } from "@app/hooks/useRecordMatches";
+import { recordMatchCountHint } from "@app/utils/recordSkeletonHint";
 
 import { MatchGetResponseType } from "@app/types/match";
 
@@ -33,6 +34,17 @@ describe("useRecordMatches", () => {
 
     expect(result.current.matches).toEqual([match("m1")]);
     expect(result.current.failed).toBe(false);
+  });
+
+  it("件数を骨格の手がかりとして覚え、対戦を足したら覚え直す", async () => {
+    vi.stubGlobal("fetch", mockFetch([[match("m1")]]));
+    const { result } = renderHook(() => useRecordMatches("r-hint"));
+    expect(recordMatchCountHint("r-hint")).toBeUndefined();
+
+    await waitFor(() => expect(recordMatchCountHint("r-hint")).toBe(1));
+
+    act(() => result.current.setMatches([match("m1"), match("m2")]));
+    expect(recordMatchCountHint("r-hint")).toBe(2);
   });
 
   it("失敗しても空配列にはしない(0件と混ぜない)", async () => {

@@ -18,7 +18,7 @@ import RecordMetaRows from "@app/components/organisms/Record/RecordMetaRows";
 import { MatchSummaryType } from "@app/types/match";
 import { MatchNextTryType } from "@app/types/match_next_try";
 import { RecordCardDeckType, RecordGetByIdResponseType } from "@app/types/record";
-import { rememberRecordDeck } from "@app/utils/recordDeckHint";
+import { rememberRecordDeck } from "@app/utils/recordSkeletonHint";
 import { writeClientCookie } from "@app/utils/clientCookie";
 import { OPEN_CREATE_MATCH_RECORD_ID } from "@app/utils/createMatchIntent";
 import {

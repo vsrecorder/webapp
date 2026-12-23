@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import RecordHero from "@app/components/organisms/Record/Hero/RecordHero";
 
-import { recordHasDeckHint } from "@app/utils/recordDeckHint";
+import { recordHasDeckHint } from "@app/utils/recordSkeletonHint";
 import { summarizeMatches } from "@app/utils/matchStats";
 import { RecordGetByIdResponseType } from "@app/types/record";
 

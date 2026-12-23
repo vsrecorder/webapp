@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { SetStateAction, Dispatch } from "react";
 
 import { useSeededResource } from "@app/hooks/useSeededResource";
@@ -46,7 +46,7 @@ import RecordMetaRows, {
   type RecordMetaRow,
 } from "@app/components/organisms/Record/RecordMetaRows";
 
-import { rememberRecordDeck } from "@app/utils/recordDeckHint";
+import { recordMatchCountHint, rememberRecordDeck } from "@app/utils/recordSkeletonHint";
 import { tagTextColor } from "@app/utils/tagColor";
 import { isParenNoteLine, keepNamesUnbroken, splitTitleLines } from "@app/utils/titleBreak";
 
@@ -605,6 +605,9 @@ export default function RecordHero({
     onOpenChange: onOpenChangeForUsedDeckModal,
   } = useDisclosure();
 
+  // 骨格の対戦の行数。骨格を出しているあいだに対戦が届いても行数を変えないよう、最初の値で固定する
+  const [matchCountHint] = useState(() => recordMatchCountHint(record.id));
+
   // 記録詳細の骨格が「デッキ情報」の区画を出すかどうかの手がかりにする
   useEffect(() => {
     rememberRecordDeck(record.id, record.deck_id);
@@ -645,6 +648,7 @@ export default function RecordHero({
             metaRows={isOfficial ? 3 : 0}
             matchesEditable={enableEditMatches}
             hasDeck={!!record.deck_id}
+            matchCount={matchCountHint}
           />
         }
         onRetry={loadEvent}
@@ -660,6 +664,7 @@ export default function RecordHero({
         metaRows={isOfficial ? 3 : 0}
         matchesEditable={enableEditMatches}
         hasDeck={!!record.deck_id}
+        matchCount={matchCountHint}
       />
     );
   }

@@ -19,6 +19,7 @@ import {
 } from "react-icons/lu";
 
 import FetchErrorBox from "@app/components/molecules/FetchErrorBox";
+import DeckSpritesSkeleton from "@app/components/molecules/Skeleton/DeckSpritesSkeleton";
 import RecordStatPanel from "@app/components/organisms/Record/Hero/RecordStatPanel";
 import RecordStatPanelSkeleton from "@app/components/organisms/Record/Hero/RecordStatPanelSkeleton";
 import {
@@ -762,11 +763,7 @@ export default function RecordHero({
       {/* 見出しは実体と同じ行の高さ(13.5px)にする。h-2.5 のバーだけだと 3.5px 低くなる */}
       <SectionLabelSkeleton text="使用デッキ" />
       <div className={deckPanelClass}>
-        {/* スプライト2枚の間隔は対戦結果の骨格(MatchSkeleton)と同じ gap-1.5 にする */}
-        <div className="flex shrink-0 items-center gap-1.5">
-          <Skeleton className="h-11 w-11 rounded-lg" />
-          <Skeleton className="h-11 w-11 rounded-lg" />
-        </div>
+        <DeckSpritesSkeleton size={44} />
         <div className="min-w-0 flex-1">
           <Skeleton className="h-4 w-32 max-w-full rounded-md" />
         </div>

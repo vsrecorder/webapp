@@ -6,9 +6,8 @@ import { useEffect } from "react";
 
 import { useSeededResource } from "@app/hooks/useSeededResource";
 
-import { Spinner } from "@heroui/spinner";
-
 import DisplayRecordById from "@app/components/organisms/Record//DisplayRecordById";
+import RecordDetailSkeleton from "@app/components/organisms/Record/Skeleton/RecordDetailSkeleton";
 import FetchError from "@app/components/molecules/FetchError";
 
 import { RecordGetByIdResponseType } from "@app/types/record";
@@ -151,21 +150,13 @@ export default function RecordById({ id }: Props) {
   }, [id]);
 
   if (status === "loading") {
-    return (
-      <div className="pt-30 flex items-center justify-center">
-        <Spinner size="lg" />
-      </div>
-    );
+    return <RecordDetailSkeleton />;
   } else if (status == "unauthenticated") {
     return;
   }
 
   if (loading) {
-    return (
-      <div className="pt-30 flex items-center justify-center">
-        <Spinner size="lg" />
-      </div>
-    );
+    return <RecordDetailSkeleton />;
   }
 
   if (error) {

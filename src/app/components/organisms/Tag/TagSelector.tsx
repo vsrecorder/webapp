@@ -87,6 +87,34 @@ function RowMessage({ children }: { children: ReactNode }) {
   );
 }
 
+/*
+ * 見出しを出さない(showLabel={false})ときの骨格。記録詳細の骨格から使う。
+ * 実体は状態によらず高さが一定なので(上の ROW_CLASS)、付与済みが1行に収まる限り同じ高さになる。
+ * 行の並び: 管理トグル / 付与済み / 入力欄(size="sm" = h-8) / 自分のタグ / プリセット
+ */
+export function TagSelectorSkeleton({ presetCategory }: { presetCategory: TagPresetCategory }) {
+  return (
+    <div aria-hidden className="flex flex-col gap-2">
+      <div className="flex min-h-4 items-center justify-end">
+        <div className="h-2.5 w-14 animate-pulse rounded-full bg-default-200" />
+      </div>
+      <div className="min-h-6" />
+      <div className="h-8 w-full animate-pulse rounded-small bg-default-100" />
+      <div className={`${ROW_CLASS} overflow-hidden`}>
+        <ChipSkeletons />
+      </div>
+      <div className="flex flex-col gap-1">
+        <span className="text-[0.6875rem] font-semibold text-default-500">
+          {PRESET_SECTION_LABEL[presetCategory]}
+        </span>
+        <div className={`${ROW_CLASS} overflow-hidden`}>
+          <ChipSkeletons />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 type Props = {
   // 現在付与しているタグID。
   selectedTagIds: string[];

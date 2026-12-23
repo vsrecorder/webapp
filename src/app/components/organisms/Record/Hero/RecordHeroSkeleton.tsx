@@ -1,5 +1,6 @@
 import { Card, Skeleton } from "@heroui/react";
 
+import DeckSpritesSkeleton from "@app/components/molecules/Skeleton/DeckSpritesSkeleton";
 import MatchSkeleton from "@app/components/organisms/Match/Skeleton/MatchSkeleton";
 import RecordStatPanelSkeleton from "@app/components/organisms/Record/Hero/RecordStatPanelSkeleton";
 import {
@@ -114,11 +115,7 @@ export default function RecordHeroSkeleton({
         <div className="mt-3.5 flex w-full flex-col gap-1.5 border-t border-divider pt-3">
           <SectionLabelSkeleton text="使用デッキ" />
           <div className="flex w-full items-center gap-2.5 rounded-xl border border-divider bg-content1 px-2.5 py-2">
-            {/* スプライト2枚の間隔は対戦結果の骨格(MatchSkeleton)と同じ gap-1.5 にする */}
-            <div className="flex shrink-0 items-center gap-1.5">
-              <Skeleton className="h-11 w-11 rounded-lg" />
-              <Skeleton className="h-11 w-11 rounded-lg" />
-            </div>
+            <DeckSpritesSkeleton size={44} />
             <div className="min-w-0 flex-1">
               <Skeleton className="h-4 w-32 max-w-full rounded-md" />
             </div>

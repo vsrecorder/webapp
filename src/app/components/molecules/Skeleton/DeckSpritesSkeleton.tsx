@@ -2,7 +2,7 @@ import { Skeleton } from "@heroui/react";
 
 /*
  * デッキのスプライト2体の骨格。デッキ一覧のカード・ホームの相棒デッキ(48px)と、
- * デッキ詳細(52px)で共有する。size は実物(KizunaDeckSprites)に渡す値と同じにする。
+ * デッキ詳細(52px)・記録詳細の使用デッキと対戦相手(44px)で共有する。size は実物(KizunaDeckSprites)に渡す値と同じにする。
  *
  * 実データ描画時のレイアウトシフトを避けるため、実物の PokemonSprite と同じ大きさのスロットを
  * 隙間なく2つ並べる。中の丸は PokemonSprite が実際に見せるキャラ位置（枠いっぱいではなく、

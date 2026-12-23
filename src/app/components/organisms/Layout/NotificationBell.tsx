@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { Badge, Button, Chip, DropdownTrigger, DropdownMenu, DropdownItem, DropdownSection } from "@heroui/react";
+import { Badge, Button, DropdownTrigger, DropdownMenu, DropdownItem, DropdownSection } from "@heroui/react";
 import {
   LuBell,
   LuAward,
@@ -298,20 +298,7 @@ export default function NotificationBell({ userId, initialNotifications }: Props
             className="cursor-default data-[hover=true]:bg-transparent"
           >
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5">
-                <span className="font-semibold text-sm">通知</span>
-                <Chip
-                  size="sm"
-                  color="warning"
-                  variant="flat"
-                  classNames={{
-                    base: "h-5 px-0.5",
-                    content: "text-[0.625rem] font-black px-1.5",
-                  }}
-                >
-                  β機能
-                </Chip>
-              </div>
+              <span className="font-semibold text-sm">通知</span>
               {showMarkAllButton && (
                 <button
                   type="button"
@@ -352,7 +339,7 @@ export default function NotificationBell({ userId, initialNotifications }: Props
               // ベルごと落ちないよう、未知のカテゴリは汎用のベルアイコンで表示する
               const Icon = CATEGORY_ICON[notification.category] ?? LuBell;
               const isLast = index === notifications.length - 1;
-              // 配置(上下の余白・点の幅)は開いている間に既読になっても変えない。色だけ今の状態で変える
+              // 配置(上下の余白)は開いている間に既読になっても変えない。色だけ今の状態で変える
               const unreadLayout = usesUnreadLayout(notification, openSnapshot);
               const rankImage =
                 notification.category === "rank"
@@ -448,16 +435,17 @@ export default function NotificationBell({ userId, initialNotifications }: Props
                   onPress={() => handleSelect(notification)}
                 >
                   <div className="flex flex-col gap-1 py-1">
-                    <div className="flex items-center gap-1.5">
+                    <div className="relative flex items-center">
                       {/*
-                       * 未読の点。開いている間に既読になったときはタイトルが左へ動かないよう幅を残したまま
-                       * 透明にし、次に開いたとき(既読の配置)に幅 0 ＋ 負の margin で gap を打ち消して畳む
+                       * 未読の点。タイトルの左の余白に浮かせ、タイトルの書き出しを未読・既読とも本文と揃える。
+                       * 行の中に置いて幅を取ると、開いたまま既読にしたときに点の幅だけが残り、
+                       * タイトルが本文より右へずれて見える。
+                       * アイコンは行の上下中央にあるので、タイトルの高さに置く点とは重ならない
                        */}
                       <span
                         aria-hidden
                         className={[
-                          "h-1.5 rounded-full bg-primary-500 shrink-0 transition-opacity duration-200 motion-reduce:transition-none",
-                          unreadLayout ? "w-1.5" : "w-0 -mr-1.5",
+                          "absolute right-full top-1/2 mr-1.5 h-1.5 w-1.5 -translate-y-1/2 rounded-full bg-primary-500 transition-opacity duration-200 motion-reduce:transition-none",
                           notification.is_read ? "opacity-0" : "opacity-100",
                         ].join(" ")}
                       />

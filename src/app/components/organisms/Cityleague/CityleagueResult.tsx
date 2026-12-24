@@ -30,6 +30,7 @@ import {
 } from "@app/types/official_event";
 import { isCityleagueListRank } from "@app/utils/cityleagueRank";
 import { isDeckArchetypeSeason } from "@app/utils/deckArchetype";
+import { rememberCityleagueResult } from "@app/utils/cityleagueResultSkeletonHint";
 import { formatJSTDateWithWeekday } from "@app/utils/date";
 import { useClientValue } from "@app/hooks/useClientValue";
 import { useHydrated } from "@app/hooks/useHydrated";
@@ -356,6 +357,9 @@ export default function CityleagueResult({
               href={`/cityleague_results/${event.id}`}
               className="text-xs"
               onPress={() => {
+                // 個別ページの骨格を、この大会の形(店舗名・入賞の人数など)に合わせる
+                rememberCityleagueResult(event, event_result, deck_archetypes);
+
                 if (onOpenDetail) {
                   onOpenDetail();
                   return;

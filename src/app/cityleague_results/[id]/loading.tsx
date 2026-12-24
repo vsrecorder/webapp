@@ -4,6 +4,7 @@ import { useParams } from "next/navigation";
 
 import CityleagueResultDetailSkeleton from "@app/components/organisms/Cityleague/Skeleton/CityleagueResultDetailSkeleton";
 
+import { cityleagueResultSkeletonHint } from "@app/utils/cityleagueResultSkeletonHint";
 import { isDeckArchetypeEventId } from "@app/utils/deckArchetype";
 
 /*
@@ -21,13 +22,19 @@ import { isDeckArchetypeEventId } from "@app/utils/deckArchetype";
  * 以前は常に取っていて、旧シーズン(『30th CELEBRATION』環境より前)の大会では骨格にだけスプライトと
  * デッキ名の枠が出て、実体に差し替わるとカードが 1 枚あたり 100px 縮んでいた。
  * loading.tsx は props を受け取らないので、ID はクライアント側で URL から読む(useParams)。
+ *
+ * 一覧から来たときは、一覧で分かっていた大会名・入賞の人数などを引き継ぐ。
+ * URL から直接開いたときは何も覚えておらず、サーバの描画と同じ既定の形になる。
  */
 export default function Loading() {
   const { id } = useParams<{ id: string }>();
 
+  const officialEventId = Number(id);
+
   return (
     <CityleagueResultDetailSkeleton
-      withDeckArchetype={isDeckArchetypeEventId(Number(id))}
+      withDeckArchetype={isDeckArchetypeEventId(officialEventId)}
+      hint={cityleagueResultSkeletonHint(officialEventId)}
     />
   );
 }

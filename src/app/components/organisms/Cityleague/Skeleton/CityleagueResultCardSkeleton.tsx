@@ -2,6 +2,7 @@ import { Card, CardHeader, CardBody } from "@heroui/react";
 import { Skeleton } from "@heroui/react";
 
 import { CITYLEAGUE_CARD_IMAGE_WIDTH_CLASS } from "@app/utils/cityleagueCardImage";
+import { cityleagueRankBorderClass } from "@app/utils/cityleagueRank";
 
 /*
  * 入賞カード(CityleagueResultCard)のスケルトン。
@@ -21,15 +22,28 @@ type Props = {
    * 一覧(常に直近のシーズン)は出す前提、個別ページはそのイベントのシーズンで決める。
    */
   withDeckArchetype?: boolean;
+  // 順位。渡すと枠と地の色を実体と同じにする。分からない場所では渡さない
+  rank?: number;
 };
+
+// 順位の地の色に載せるときの棒の色。HeroUI の Skeleton はダークモードで content2 になり、
+// 準優勝の地の色(default-100)と同じ値なので、棒が見えなくなる。
+// after にも同じ色が敷かれていて、位置を translate でずらした丸(スプライト)では手前に出る
+const BAR_ON_RANK_COLOR =
+  "[&_.bg-content3]:bg-default-200! [&_.bg-content3]:after:bg-default-200!";
 
 export default function CityleagueResultCardSkeleton({
   showRankLabel = true,
   withDeckArchetype = false,
+  rank,
 }: Props) {
-
   return (
-    <Card shadow="sm" className="w-full border-2 border-default-100">
+    <Card
+      shadow="sm"
+      className={`w-full border-2 border-default-100 ${
+        rank ? `${cityleagueRankBorderClass(rank)} ${BAR_ON_RANK_COLOR}` : ""
+      }`}
+    >
       {/* ヘッダー：順位タグの右隣にプレイヤー情報（アイコン・名前・ID）を横並び */}
       <CardHeader className="flex items-center gap-2 px-3 pt-3 pb-0">
         {/* 順位タグ。幅は先頭スライドに必ず来る「🥇 優勝」の実測 72.6px に合わせる */}

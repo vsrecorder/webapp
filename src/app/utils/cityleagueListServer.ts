@@ -143,11 +143,21 @@ async function getResultsByDate(
  * 個別ページで見せる(utils/cityleagueRank)。この値はクライアント部品の props として HTML に
  * 載るので、使わない半分まで送ると、1 日 40 大会で入賞 320 人ぶん(約 55KB)が余計になる。
  * ブラウザが後から取る分(BFF)は 16 位まで返るが、カードは同じ線で区切るので見た目は変わらない。
+ *
+ * 落とした人数は添えておく。個別ページへ進んだとき、骨格の枚数と「入賞 16名」を実体に
+ * 合わせるため(utils/cityleagueResultSkeletonHint)。
  */
 function withListedRanksOnly(result: CityleagueResultType): CityleagueResultType {
+  const results = result.results ?? [];
+  const unlisted = results.filter((entry) => !isCityleagueListRank(entry.rank));
+
   return {
     ...result,
-    results: (result.results ?? []).filter((entry) => isCityleagueListRank(entry.rank)),
+    results: results.filter((entry) => isCityleagueListRank(entry.rank)),
+    unlisted: {
+      count: unlisted.length,
+      deck_code_count: unlisted.filter((entry) => !!entry.deck_code).length,
+    },
   };
 }
 

@@ -1,0 +1,60 @@
+import { Result } from "@app/types/cityleague_result";
+import { OfficialEventType } from "@app/types/official_event";
+import { formatJSTDateWithWeekday } from "@app/utils/date";
+
+/*
+ * シティリーグ結果(個別)の情報カードに出す中身。実体と骨格で共有する
+ * (components/organisms/Cityleague/CityleagueResultEventCard)。
+ */
+export type CityleagueDetailEvent = Pick<
+  OfficialEventType,
+  "title" | "shop_name" | "league_title" | "prefecture_name" | "environment_title"
+> & {
+  // 開催日の表示(「2026年12月20日(日)」)
+  dateText: string;
+};
+
+// 情報カードと順位ごとの節が見る、入賞1件ぶんの項目
+export type CityleagueDetailEntry = Pick<Result, "rank" | "player_name" | "deck_code">;
+
+export function toCityleagueDetailEvent(
+  event: Omit<CityleagueDetailEvent, "dateText"> & { date: Date },
+): CityleagueDetailEvent {
+  return {
+    title: event.title,
+    shop_name: event.shop_name,
+    league_title: event.league_title,
+    prefecture_name: event.prefecture_name,
+    environment_title: event.environment_title,
+    dateText: formatJSTDateWithWeekday(event.date),
+  };
+}
+
+export function countDeckCodes(results: CityleagueDetailEntry[]): number {
+  return results.filter((result) => !!result.deck_code).length;
+}
+
+export function findWinner(results: CityleagueDetailEntry[]): CityleagueDetailEntry | undefined {
+  return results.find((result) => result.rank === 1);
+}
+
+// 検索結果から直接開かれたとき、何のページなのかを冒頭の1文で伝える。
+// 会場・日付・優勝者・件数が入るためページごとに内容が変わり、
+// 入賞者名の羅列しか無かった本文の薄さも補える。
+export function cityleagueResultSummary(
+  event: CityleagueDetailEvent,
+  results: CityleagueDetailEntry[],
+  deckNameOf: (deckCode: string) => string,
+): string {
+  const winner = findWinner(results);
+  const winnerDeckName = winner ? deckNameOf(winner.deck_code) : "";
+
+  return (
+    `${event.dateText}に${event.prefecture_name}の${event.shop_name}で開催された` +
+    `${event.title}（${event.league_title}リーグ / 環境『${event.environment_title}』）の結果です。` +
+    (winner
+      ? `優勝は${winner.player_name}選手${winnerDeckName ? `（${winnerDeckName}）` : ""}。`
+      : "") +
+    `入賞${results.length}名のうち、${countDeckCodes(results)}名のデッキコードを掲載しています。`
+  );
+}

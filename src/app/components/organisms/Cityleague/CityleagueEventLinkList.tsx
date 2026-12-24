@@ -2,10 +2,13 @@ import Link from "next/link";
 
 import { LuChevronRight } from "react-icons/lu";
 
+import CityleagueEventLinkMemory from "@app/components/organisms/Cityleague/CityleagueEventLinkMemory";
+
 import { CityleagueWinnerType } from "@app/types/cityleague_result";
 import { OfficialEventType } from "@app/types/official_event";
 import { formatEventDate } from "@app/utils/cityleague";
 import { toDateParam } from "@app/utils/cityleagueDate";
+import { packCityleagueEvents } from "@app/utils/cityleagueResultSkeletonHint";
 
 type Props = {
   events: OfficialEventType[];
@@ -48,7 +51,10 @@ export default function CityleagueEventLinkList({
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <CityleagueEventLinkMemory
+      events={packCityleagueEvents(events)}
+      className="flex flex-col gap-5"
+    >
       {[...groups.entries()].map(([dateParam, eventsOfDate]) => (
         <section key={dateParam} className="flex flex-col gap-1.5">
           <div className="flex items-baseline gap-2 px-0.5">
@@ -95,6 +101,6 @@ export default function CityleagueEventLinkList({
           </ul>
         </section>
       ))}
-    </div>
+    </CityleagueEventLinkMemory>
   );
 }

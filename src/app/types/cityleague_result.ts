@@ -18,6 +18,11 @@ export type CityleagueResultType = {
   date: Date;
   event_detail_result_url: string;
   results: Result[];
+  /*
+   * results から落とした入賞(9位以下)の人数と、そのうちデッキコードのある人数。
+   * 一覧の1ページ目だけに付く(utils/cityleagueListServer)。無ければ results が全員ぶん
+   */
+  unlisted?: { count: number; deck_code_count: number };
 };
 
 export type CityleagueResultGetResponseType = {

@@ -111,6 +111,8 @@ describe("getCityleagueListInitialData", () => {
 
     expect(data?.results).toHaveLength(1);
     expect(data?.results[0].results.map((entry) => entry.rank)).toEqual([1, 2, 3, 3, 5, 5, 5, 5]);
+    // 落とした人数だけは、個別ページの骨格のために残す
+    expect(data?.results[0].unlisted).toEqual({ count: 8, deck_code_count: 0 });
     // 大会そのものの項目はそのまま
     expect(data?.results[0].official_event_id).toBe(1);
   });

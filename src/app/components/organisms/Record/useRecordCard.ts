@@ -19,6 +19,7 @@ import { fetchDeckCodeForCard, subscribeDeckCodeSprites } from "@app/utils/deckC
 import { resolveVersionSprites } from "@app/utils/deckSprite";
 import { summarizeMatches } from "@app/utils/match";
 import { REOPEN_MODAL_RECORD_ID } from "@app/utils/recordModalReopen";
+import { notifyRecordChanged, subscribeRecordChanges } from "@app/utils/recordSyncClient";
 import { writeSessionStorage } from "@app/utils/sessionStorageStore";
 import { useReturnTargetItem } from "@app/hooks/useReturnTargetItem";
 
@@ -106,11 +107,38 @@ export function useRecordCard({
   // 一覧の取り直しで記録そのものが差し替わったら追随する
   // (記録モーダルからの更新は setRecord で入り、一覧側は変わらないので上書きされない)
   const dataRef = useRef(recordData.data);
+  // ほかのカードへ知らせ済み(または外から受け取った)記録。これと違う記録を持ったら、このカードで
+  // 変えた・消したということなので知らせる
+  const syncedRef = useRef<RecordGetByIdResponseType | null>(recordData.data);
   useEffect(() => {
     if (dataRef.current === recordData.data) return;
     dataRef.current = recordData.data;
+    // 一覧の取り直しで入った記録は知らせない(前に始めた取得の結果で、ほかのカードがこのあいだに
+    // 変えた内容を巻き戻さないため)
+    syncedRef.current = recordData.data;
     setRecord(recordData.data);
   }, [recordData.data]);
+
+  /*
+   * 同じ記録を出しているほかのカード(記録一覧の別のタブなど)と記録をそろえる。
+   * このカードの記録モーダルで変えた・消したら知らせ、ほかのカードが変えたら受け取る
+   * (utils/recordSyncClient)。
+   */
+  const syncId = recordData.data.id;
+  useEffect(() => {
+    if (syncedRef.current === record) return;
+    syncedRef.current = record;
+    notifyRecordChanged(syncId, record);
+  }, [record, syncId]);
+  useEffect(
+    () =>
+      subscribeRecordChanges((changedId, changed) => {
+        if (changedId !== syncId) return;
+        syncedRef.current = changed;
+        setRecord(changed);
+      }),
+    [syncId],
+  );
 
   const deck = useSeededResource(record?.deck_id, fetchDeckById, recordData.details?.deck);
 

@@ -72,6 +72,7 @@ import { DeckPokemonSpriteType } from "@app/types/pokemon_sprite";
 import { scrollIntoViewAfterKeyboard } from "@app/utils/keyboard";
 import { closingPassthroughClassNames } from "@app/utils/modal";
 import { refreshKizuna } from "@app/utils/kizunaClient";
+import { refreshPrefetchedPages } from "@app/utils/routerCacheClient";
 import { formatJSTDateTimeWithWeekday, isZeroDate } from "@app/utils/date";
 import { useTagResolver } from "@app/hooks/useTagResolver";
 import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
@@ -318,6 +319,8 @@ export default function DisplayDeckCodesModal({
       revalidateDeckCodes(deck?.id);
       // バージョンの数(調整の跡)できずなLv.が動く
       refreshKizuna();
+      // 先読みしたホームの相棒デッキ(スプライト・きずなLv.)・バッジには消す前の描画が残っているので捨てる
+      refreshPrefetchedPages();
 
       // サーバはバージョンの削除と同時に、そのバージョンの投稿(みんなの公開デッキ)も
       // 取り下げる(DeckCode.Delete の UnpublishByDeckCodeId)。公開中の数を出している

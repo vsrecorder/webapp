@@ -23,6 +23,7 @@ import { useInView } from "@app/hooks/useInView";
 import { toJSTDateString } from "@app/utils/date";
 import { createLazyModal } from "@app/utils/lazyModal";
 import { isSimilarDecksAvailableOn } from "@app/utils/similarDecks";
+import { refreshPrefetchedPages } from "@app/utils/routerCacheClient";
 import {
   deckCodePostPath,
   deckCodePostShareUrl,
@@ -119,6 +120,9 @@ function DeckCodePostCard({
         ? await unlikeDeckCodePost(post.id)
         : await likeDeckCodePost(post.id);
       onChange?.(updated);
+      // ほかの画面に残っている描画(一覧・投稿者のページ・個別ページ。ブラウザの「戻る」で
+      // そのまま出る)は押す前のままなので捨てる
+      refreshPrefetchedPages();
     } catch {
       onChange?.(post);
       addToast({ title: "いいねできませんでした", description: "時間をおいてもう一度お試しください", color: "danger" });

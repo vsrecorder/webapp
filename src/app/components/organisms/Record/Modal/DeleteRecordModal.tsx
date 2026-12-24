@@ -12,6 +12,7 @@ import { RecordGetByIdResponseType } from "@app/types/record";
 import { forgetRecordLists } from "@app/utils/recordListShape";
 import { triggerNotificationsRefresh } from "@app/utils/notificationEvents";
 import { refreshRecordingNow } from "@app/utils/recordingNowClient";
+import { refreshStats } from "@app/utils/statsClient";
 import { refreshKizuna } from "@app/utils/kizunaClient";
 import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
 
@@ -84,6 +85,8 @@ export default function DeleteRecordModal({
       refreshRecordingNow();
       // 使用デッキのきずなLv.が動く(記録と、その対戦の分が抜ける)
       refreshKizuna();
+      // 下に出ている戦績(ホームの各グラフ・カレンダー・デッキの戦績)から、消した記録の分を抜く
+      refreshStats();
 
       onClose();
       setIsSelected(false);

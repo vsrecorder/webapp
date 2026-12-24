@@ -21,6 +21,7 @@ import {
 } from "@app/utils/season";
 import { todayJSTDateString } from "@app/utils/date";
 import { EXCLUDE_DEFAULT_MATCHES_QUERY } from "@app/utils/excludeDefaultMatches";
+import { useStatsRevision } from "@app/utils/statsClient";
 import OpponentDeckDistributionChart from "@app/components/organisms/DeckUsage/OpponentDeckDistributionChart";
 import { CHART_BOX_NORMAL } from "@app/components/organisms/DeckUsage/pieChartLayout";
 import FetchError from "@app/components/molecules/FetchError";
@@ -81,6 +82,8 @@ export default function DeckOpponentAnalysisPanel({
   const [isError, setIsError] = useState(false);
   // 「再読み込み」で取り直すためのキー。増やすと取得のeffectが走り直す
   const [reloadKey, setReloadKey] = useState(0);
+  // 集計に入る記録が変わったら取り直す(この画面の上に開いた記録情報モーダルでの変更。utils/statsClient)
+  const statsRevision = useStatsRevision();
 
   const seasonOptions = seasonOptionsFromChampionshipSeries(championshipSeries);
 
@@ -223,7 +226,7 @@ export default function DeckOpponentAnalysisPanel({
     return () => {
       cancelled = true;
     };
-  }, [userId, deckId, statQuery, reloadKey]);
+  }, [userId, deckId, statQuery, reloadKey, statsRevision]);
 
   // 「環境」と「レギュレーションマーク」はスタンダードのカードプールを前提にした
   // 区切りのため、

@@ -4,7 +4,7 @@ import useSWR from "swr";
 import { LuBot, LuLightbulb } from "react-icons/lu";
 
 import { ApiTokenGetResponseType } from "@app/types/api_token";
-import { usableApiTokenCount } from "@app/utils/apiToken";
+import { API_TOKENS_SWR_KEY, usableApiTokenCount } from "@app/utils/apiToken";
 
 // 案内を出し分けるためだけに読むので、思っていた形でなければ「分からない」として何も出さない
 // (入力のフォームを、この案内のせいで壊さない)
@@ -35,7 +35,7 @@ async function fetchApiTokens(url: string): Promise<ApiTokenGetResponseType | nu
  *   - 機能が止まっている・一覧が取れない(未ログインを含む) … 出さない
  */
 export default function MatchMemoHint() {
-  const { data } = useSWR("/api/api_tokens", fetchApiTokens, {
+  const { data } = useSWR(API_TOKENS_SWR_KEY, fetchApiTokens, {
     revalidateOnFocus: false,
     dedupingInterval: 10 * 60 * 1000,
     shouldRetryOnError: false,

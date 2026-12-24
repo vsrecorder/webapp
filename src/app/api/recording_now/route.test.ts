@@ -20,6 +20,7 @@ const data = {
     id: "01M2J6M2XH8JVG6VZT4RF889TE",
     official_event_id: 123,
     tonamel_event_id: "",
+    deck_id: "deck-1",
   },
   eventTitle: "ジムバトル",
   eventIconUrl: "https://example.test/icons/gym.png",
@@ -53,11 +54,27 @@ describe("GET /api/recording_now", () => {
 
   it("使用デッキが未登録なら deck は null", async () => {
     auth.mockResolvedValue({ user: { id: "u1" } });
+    getRecordingNow.mockResolvedValue({
+      ...data,
+      record: { ...data.record, deck_id: "" },
+      deck: null,
+    });
+
+    const body = await (await GET()).json();
+
+    expect(body.recording.deck).toBeNull();
+    expect(body.recording.hasDeck).toBe(false);
+  });
+
+  // 未登録と混ぜると、記録詳細の骨格から「デッキ情報」の区画が抜けて実体とずれる
+  it("使用デッキの取得に失敗しただけなら、登録ありと伝える", async () => {
+    auth.mockResolvedValue({ user: { id: "u1" } });
     getRecordingNow.mockResolvedValue({ ...data, deck: null });
 
     const body = await (await GET()).json();
 
     expect(body.recording.deck).toBeNull();
+    expect(body.recording.hasDeck).toBe(true);
   });
 
   it("未ログインなら記録中なし", async () => {

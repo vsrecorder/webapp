@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   recordHasDeckHint,
   recordMatchCountHint,
+  rememberRecordIfUnknown,
   rememberRecordDeck,
   rememberRecordMatchCount,
 } from "@app/utils/recordSkeletonHint";
@@ -41,5 +42,21 @@ describe("recordSkeletonHint", () => {
     expect(recordMatchCountHint("record-4")).toBe(1);
     rememberRecordMatchCount("record-4", 0);
     expect(recordMatchCountHint("record-4")).toBe(0);
+  });
+
+  it("rememberRecordIfUnknown は、覚えていないことだけを覚える", () => {
+    rememberRecordIfUnknown("record-5", { hasDeck: false, matchCount: 2 });
+    expect(recordHasDeckHint("record-5")).toBe(false);
+    expect(recordMatchCountHint("record-5")).toBe(2);
+
+    rememberRecordIfUnknown("record-5", { hasDeck: true, matchCount: 5 });
+    expect(recordHasDeckHint("record-5")).toBe(false);
+    expect(recordMatchCountHint("record-5")).toBe(2);
+
+    // 分からないこと(undefined)は覚えない。0件は「分かっている」
+    rememberRecordIfUnknown("record-6", { hasDeck: undefined, matchCount: undefined });
+    rememberRecordIfUnknown("record-6", { hasDeck: false, matchCount: 0 });
+    expect(recordHasDeckHint("record-6")).toBe(false);
+    expect(recordMatchCountHint("record-6")).toBe(0);
   });
 });

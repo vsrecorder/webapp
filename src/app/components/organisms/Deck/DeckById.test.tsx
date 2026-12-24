@@ -10,6 +10,8 @@ import { DeckDetailInitialDataType } from "@app/types/deck";
 import { lastWeekValue } from "@app/utils/week";
 
 const sendGAEvent = vi.hoisted(() => vi.fn());
+const routerReplace = vi.hoisted(() => vi.fn());
+const refreshPrefetchedPages = vi.hoisted(() => vi.fn());
 
 vi.mock("@next/third-parties/google", () => ({ sendGAEvent }));
 
@@ -18,7 +20,7 @@ vi.mock("next-auth/react", () => ({
 }));
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: routerReplace, back: vi.fn() }),
   usePathname: () => "/decks/d1",
   useSearchParams: () => new URLSearchParams(),
 }));
@@ -46,8 +48,12 @@ vi.mock("@app/components/organisms/Deck/Modal/DeleteDeckModal", () => ({
   default: () => null,
 }));
 vi.mock("@app/components/organisms/Deck/Modal/ArchiveDeckModal", () => ({
-  default: () => null,
+  default: ({ onRemove }: { onRemove: (id: string) => void }) => (
+    <button onClick={() => onRemove("d1")}>アーカイブを済ませる</button>
+  ),
 }));
+// 捨てる処理はサーバーアクションを呼ぶので、呼んだことと順番だけを見る
+vi.mock("@app/utils/routerCacheClient", () => ({ refreshPrefetchedPages }));
 vi.mock("@app/components/organisms/Deck/Modal/UnarchiveDeckModal", () => ({
   default: () => null,
 }));
@@ -510,5 +516,26 @@ describe("DeckById の見せられないデッキ", () => {
 
     await screen.findByText("テストのデッキ");
     expect(screen.queryByText("このデッキは表示できません")).toBeNull();
+  });
+});
+
+describe("DeckById の削除・アーカイブのあと", () => {
+  // 先に捨てると、いま開いているページがサーバで描き直され、削除したデッキの 404 が見えてしまう
+  it("一覧へ移り始めてから、先読みしたホームを捨てる", async () => {
+    routerReplace.mockClear();
+    refreshPrefetchedPages.mockClear();
+    stubFetch();
+    renderDeck();
+    await screen.findByText("テストのデッキ");
+
+    await act(async () => {
+      screen.getByRole("button", { name: "アーカイブを済ませる" }).click();
+    });
+
+    await waitFor(() => expect(refreshPrefetchedPages).toHaveBeenCalledTimes(1));
+    expect(routerReplace).toHaveBeenCalledWith("/decks");
+    expect(routerReplace.mock.invocationCallOrder[0]).toBeLessThan(
+      refreshPrefetchedPages.mock.invocationCallOrder[0],
+    );
   });
 });

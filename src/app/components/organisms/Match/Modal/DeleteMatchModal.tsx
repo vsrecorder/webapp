@@ -10,6 +10,7 @@ import { addToast, closeToast } from "@heroui/react";
 import { Modal } from "@app/components/atoms/AppModal";
 import { MatchGetResponseType } from "@app/types/match";
 import { refreshKizuna } from "@app/utils/kizunaClient";
+import { refreshRecordingNow } from "@app/utils/recordingNowClient";
 import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
 
 type Props = {
@@ -70,6 +71,8 @@ export default function DeleteMatchModal({
 
       // 使用デッキのきずなLv.が動く(対戦の数・勝敗・メモ)
       refreshKizuna();
+      // 画面下の「続きを記録」バーとホームの記録中カードの勝敗を合わせる
+      refreshRecordingNow();
 
       onClose();
       setIsSelected(false);

@@ -258,7 +258,7 @@ describe("RecordingNowBar", () => {
     expect(recordMatchCountHint("bar-hint-3")).toBeUndefined();
   });
 
-  // 対戦を消したときバーは取り直さないので、詳細ページで覚えた件数のほうが新しい
+  // 対戦を足した・消した直後は、バーの取り直しが終わるまで詳細ページで覚えた件数のほうが新しい
   it("このタブで覚えている件数があれば、バーの件数で上書きしない", async () => {
     rememberRecordMatchCount("bar-hint-4", 3);
     mockFetch({ recording: { ...recording, recordId: "bar-hint-4" } });

@@ -30,6 +30,7 @@ import KizunaDeckSprites from "@app/components/molecules/KizunaDeckSprites";
 import ChoiceButtonGroup from "@app/components/molecules/ChoiceButtonGroup";
 import MatchMemoChips from "@app/components/molecules/MatchMemoChips";
 import { preloadRecordNextGymPrompt } from "@app/components/organisms/NextGym/RecordNextGymPrompt";
+import { forgetRecordLists } from "@app/utils/recordListShape";
 import { rememberRecordShape, rememberRecordMatchCount } from "@app/utils/recordSkeletonHint";
 import { MATCH_MEMO_MIN_ROWS, MATCH_MEMO_PLACEHOLDER } from "@app/utils/matchMemoTemplate";
 import OfficialEventGuideNote from "@app/components/molecules/OfficialEventGuideNote";
@@ -442,6 +443,7 @@ export default function TemplateQuickRecordCreate({
         record = await recordRes.json();
         // 自由形式イベントはこの記録に紐づいたので、覚えておくのは記録だけでよい
         savedPartsRef.current = { record: { key: recordKey, record } };
+        forgetRecordLists();
       }
 
       // 2. 記録に紐づく対戦を1件作成する(BO1)。

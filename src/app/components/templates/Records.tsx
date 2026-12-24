@@ -16,18 +16,22 @@ import {
 } from "@app/components/organisms/Record/Filter/recordListFilterBarLayout";
 
 import { RecordGetResponseType } from "@app/types/record";
-import { RECORDS_TABS, RecordsTab } from "@app/utils/recordListPrefs";
+import { RECORDS_TABS, RECORDS_TAB_TITLES, RecordsTab } from "@app/utils/recordListPrefs";
 import { writeRecordsSelectedTab } from "@app/utils/recordsSelectedTab";
 import { TOP_CHROME } from "@app/utils/headerBar";
 import { EMPTY_RECORD_LIST_FILTER, RecordListFilter, recordListFilterKey } from "@app/utils/recordListFilter";
 import { useRecordListFilterInUrl } from "@app/hooks/useRecordListFilterInUrl";
 
-const TAB_TITLES: Record<RecordsTab, string> = {
-  all: "すべて",
-  official: "公式イベント",
-  tonamel: "Tonamel",
-  unofficial: "自由形式",
-};
+/*
+ * 選択中のタブの白い背景(HeroUI の cursor)は、ブラウザで位置を測り終えるまで出ない。骨格の
+ * タブには背景があるので、そのままだと切り替わる瞬間に一度消えて見える。測り終える
+ * (data-initialized が付く)までは、選択中のタブ自身に同じ背景を付けておく。
+ */
+const TAB_PILL_UNTIL_MEASURED = [
+  "[:has(>[data-slot=cursor]:not([data-initialized=true]))>&[data-selected=true]]:bg-background",
+  "dark:[:has(>[data-slot=cursor]:not([data-initialized=true]))>&[data-selected=true]]:bg-default",
+  "[:has(>[data-slot=cursor]:not([data-initialized=true]))>&[data-selected=true]]:shadow-small",
+].join(" ");
 
 // 条件を変えたあと、一覧の先頭へ戻す
 function scrollToTop() {
@@ -172,13 +176,13 @@ export default function TemplateRecords({
           className={`fixed z-50 ${TOP_CHROME} ${RECORDS_TAB_BAR_POSITION} pl-1 pr-1`}
           classNames={{
             cursor: "",
-            tab: "h-8",
+            tab: `h-8 ${TAB_PILL_UNTIL_MEASURED}`,
             tabList: "",
             tabContent: "font-bold",
           }}
         >
           {RECORDS_TABS.map((tab) => (
-            <Tab key={tab} title={TAB_TITLES[tab]} />
+            <Tab key={tab} title={RECORDS_TAB_TITLES[tab]} />
           ))}
         </Tabs>
       </div>
@@ -208,6 +212,7 @@ export default function TemplateRecords({
               }
               filter={filter}
               onClearFilter={clearFilter}
+              remembersShape
               onEmptyChange={tab === "all" ? handleAllEmptyChange : undefined}
             />
           )}

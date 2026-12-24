@@ -1,5 +1,9 @@
+import { Fragment } from "react";
+
 import { Card, CardBody } from "@heroui/react";
 import { Skeleton } from "@heroui/react";
+
+import { RecordCardShape } from "@app/utils/recordListPrefs";
 
 /*
  * 使用デッキ行(スプライト2体 + デッキ名)のスケルトン。
@@ -157,20 +161,38 @@ function MonthHeaderSkeleton({
  * 出る件数が最初から決まっている一覧向け。骨格が実物より多いと差し替わった瞬間に
  * 下がせり上がるので、件数が分かっているなら合わせておく。
  * 月の仕切りは実データの月数で決まって読めないため、先頭の1本だけ置く。
+ *
+ * cards を渡すと、枚数・月の仕切りの位置・種別までそのとおりに並べる。記録一覧で、前に
+ * 開いたときの形が分かっているとき向け(utils/recordListPrefs の RecordListShape)。
  */
 export function RecordCardSkeletons({
   desktopColumns = 2,
   count,
+  cards,
   eventType = "all",
 }: {
   desktopColumns?: 2 | 3;
   count?: number;
+  cards?: RecordCardShape[] | null;
   // 一覧のタブ。カードの骨格の形が変わる(RecordCardSkeleton のコメント参照)
   eventType?: string;
 }) {
   const colSpanClass =
     desktopColumns === 3 ? "lg:col-span-2 xl:col-span-3" : "lg:col-span-2";
   const extraDesktopCards = desktopColumns === 3 ? 5 : 4;
+
+  if (cards) {
+    return (
+      <>
+        {cards.map(({ type, startsMonth }, i) => (
+          <Fragment key={i}>
+            {startsMonth && <MonthHeaderSkeleton colSpanClass={colSpanClass} />}
+            <RecordCardSkeleton eventType={type} />
+          </Fragment>
+        ))}
+      </>
+    );
+  }
 
   if (count !== undefined) {
     return (

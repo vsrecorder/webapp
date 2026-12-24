@@ -166,6 +166,8 @@ describe("RecordCreate の自由形式の保存", () => {
   });
 
   it("記録ができたあとの後処理で例外が出ても、失敗とせず記録の画面へ進む", async () => {
+    // 前に開いた記録一覧は0件。忘れないと、一覧に0件の形の骨格が出てしまう
+    document.cookie = "recordListShape=e.e.e.e; path=/";
     vi.spyOn(console, "error").mockImplementation(() => {});
     refreshKizuna.mockImplementation(() => {
       throw new Error("後処理の失敗");
@@ -179,5 +181,6 @@ describe("RecordCreate の自由形式の保存", () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith(`/records/${RECORD_ID}`));
     expect(posts("/api/records")).toHaveLength(1);
     expect(screen.queryByText("記録作成失敗")).toBeNull();
+    expect(document.cookie).toContain("recordListShape=-.-.-.-");
   });
 });

@@ -37,6 +37,7 @@ import {
   reactSelectTheme,
 } from "@app/components/molecules/Select/reactSelectStyles";
 import { useTonamelEventCheck } from "@app/hooks/useTonamelEventCheck";
+import { forgetRecordLists } from "@app/utils/recordListShape";
 import { rememberRecordIfUnknown, rememberRecordShape } from "@app/utils/recordSkeletonHint";
 import { MatchNextTryType } from "@app/types/match_next_try";
 import { fetchNextTries, nextTriesQuery, showsNextTries } from "@app/utils/nextTries";
@@ -921,6 +922,7 @@ export default function TemplateRecordCreate({
 
     // ここから先は記録ができている
     pendingUnofficialEventRef.current = null;
+    forgetRecordLists();
 
     if (toastId) {
       closeToast(toastId);

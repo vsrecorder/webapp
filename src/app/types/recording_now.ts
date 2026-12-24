@@ -23,6 +23,8 @@ export type RecordingNowBarType = {
   draws: number;
   // 集計が取れたか。false のときは勝敗を出さない(0勝0敗と誤解させないため)
   hasSummary: boolean;
+  // 使用デッキが登録されているか。deck は取得に失敗したときも null になるので分けて持つ
+  hasDeck: boolean;
   // 使用デッキ(名前とスプライト)。未登録・取得失敗なら null(バーはデッキを出さない)
   deck: Pick<RecordCardDeckType, "name" | "pokemon_sprites"> | null;
 };

@@ -30,7 +30,7 @@ import {
   dropRecordingNowFromStoredLayout,
   refreshRecordingNow,
 } from "@app/utils/recordingNowClient";
-import { recordMatchCountHint, rememberRecordMatchCount } from "@app/utils/recordSkeletonHint";
+import { rememberRecordIfUnknown } from "@app/utils/recordSkeletonHint";
 import { writeSessionStorage } from "@app/utils/sessionStorageStore";
 import { useSessionStorageItem } from "@app/hooks/useSessionStorageItem";
 import { isFetchedOnAnotherDay, useRecordingNow } from "@app/hooks/useRecordingNow";
@@ -213,28 +213,30 @@ export default function RecordingNowBar() {
   );
 
   /*
-   * 遷移先の骨格を、対戦の件数に合わせる(集計が取れていなければ件数は渡さない)。
+   * 遷移先の骨格を、使用デッキの有無と対戦の件数に合わせる(集計が取れていなければ件数は渡さない)。
    *
-   * このタブで一度開いた記録は、そのときの件数を優先する。対戦を足した・消した直後は、
-   * バーの取り直しが終わるまで(失敗すればその後も)バーの件数のほうが古い。
+   * このタブで一度開いた記録は、そのとき覚えたことを優先する。対戦や使用デッキを変えた直後は、
+   * バーの取り直しが終わるまで(失敗すればその後も)バーのほうが古い。
    */
-  function rememberMatchCount() {
-    if (recording === null || !recording.hasSummary) return;
-    if (recordMatchCountHint(recording.recordId) !== undefined) return;
+  function rememberForSkeleton() {
+    if (recording === null) return;
 
-    rememberRecordMatchCount(recording.recordId, recording.total);
+    rememberRecordIfUnknown(recording.recordId, {
+      hasDeck: recording.hasDeck,
+      matchCount: recording.hasSummary ? recording.total : undefined,
+    });
   }
 
   function handleOpenRecord() {
     sendGAEvent("event", "recording_bar_open_record_click");
-    rememberMatchCount();
+    rememberForSkeleton();
   }
 
   function handleAddMatch() {
     if (recording === null) return;
 
     sendGAEvent("event", "recording_bar_add_match_click");
-    rememberMatchCount();
+    rememberForSkeleton();
     // 着いた先で対戦追加モーダルを開いてもらう(ホームのカードと同じ仕組み)
     writeSessionStorage(OPEN_CREATE_MATCH_RECORD_ID, recording.recordId);
     router.push(`/records/${recording.recordId}`);

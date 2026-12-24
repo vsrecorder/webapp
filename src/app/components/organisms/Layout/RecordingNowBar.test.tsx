@@ -10,7 +10,12 @@ import {
   RECORDING_BAR_HIDDEN_MS,
   recordingBarHiddenValue,
 } from "@app/utils/recordingNow";
-import { recordMatchCountHint, rememberRecordMatchCount } from "@app/utils/recordSkeletonHint";
+import {
+  recordHasDeckHint,
+  recordMatchCountHint,
+  rememberRecordDeck,
+  rememberRecordMatchCount,
+} from "@app/utils/recordSkeletonHint";
 
 const RECORD_ID = "01M2J6M2XH8JVG6VZT4RF889TE";
 
@@ -66,6 +71,7 @@ const recording: RecordingNowBarType = {
   losses: 1,
   draws: 0,
   hasSummary: true,
+  hasDeck: true,
   deck: { name: "リザードンex", pokemon_sprites: [{ id: "0006", position: 1 }] },
 };
 
@@ -256,6 +262,39 @@ describe("RecordingNowBar", () => {
     fireEvent.click(await screen.findByText("対戦追加"));
 
     expect(recordMatchCountHint("bar-hint-3")).toBeUndefined();
+  });
+
+  it("使用デッキが未登録なら、骨格のためにそれも覚える", async () => {
+    mockFetch({
+      recording: { ...recording, recordId: "bar-hint-5", hasDeck: false, deck: null },
+    });
+    renderBar();
+
+    fireEvent.click(await screen.findByText("対戦追加"));
+
+    expect(recordHasDeckHint("bar-hint-5")).toBe(false);
+  });
+
+  it("使用デッキの取得に失敗しただけなら、未登録とは覚えない", async () => {
+    mockFetch({ recording: { ...recording, recordId: "bar-hint-6", deck: null } });
+    renderBar();
+
+    fireEvent.click(await screen.findByText("対戦追加"));
+
+    expect(recordHasDeckHint("bar-hint-6")).toBe(true);
+  });
+
+  // 使用デッキを登録した直後は、バーの取り直しが終わるまで詳細ページで覚えたほうが新しい
+  it("このタブで登録ありと覚えていれば、バーの「未登録」で上書きしない", async () => {
+    rememberRecordDeck("bar-hint-7", "deck-1");
+    mockFetch({
+      recording: { ...recording, recordId: "bar-hint-7", hasDeck: false, deck: null },
+    });
+    renderBar();
+
+    fireEvent.click(await screen.findByText("対戦追加"));
+
+    expect(recordHasDeckHint("bar-hint-7")).toBe(true);
   });
 
   // 対戦を足した・消した直後は、バーの取り直しが終わるまで詳細ページで覚えた件数のほうが新しい

@@ -22,6 +22,24 @@ export function rememberRecordMatchCount(recordId: string, count: number): void 
   matchCountByRecordId.set(recordId, count);
 }
 
+/*
+ * まだ覚えていないことだけを覚える。覚えていることのほうが新しいかもしれない画面で使う
+ * (「続きを記録」バー。対戦や使用デッキを変えた直後は、取り直しが終わるまで古い)。
+ * 分からないことは undefined で渡す(覚えない)。
+ */
+export function rememberRecordIfUnknown(
+  recordId: string,
+  { hasDeck, matchCount }: { hasDeck?: boolean; matchCount?: number },
+): void {
+  if (typeof window === "undefined" || !recordId) return;
+  if (hasDeck !== undefined && !hasDeckByRecordId.has(recordId)) {
+    hasDeckByRecordId.set(recordId, hasDeck);
+  }
+  if (matchCount !== undefined && !matchCountByRecordId.has(recordId)) {
+    matchCountByRecordId.set(recordId, matchCount);
+  }
+}
+
 // 覚えていない記録は、登録ありとして扱う
 export function recordHasDeckHint(recordId: string | null | undefined): boolean {
   return (recordId && hasDeckByRecordId.get(recordId)) !== false;

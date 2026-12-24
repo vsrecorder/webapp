@@ -201,6 +201,7 @@ export function buildShareAllDescription(
  * （画像に無いページの文が載ると、画像と食い違う）。触れるページは kinds で渡す
  * (pickShareAllKinds で4つに絞ったもの)。年のレポートは画像には締めのほかの全部のページを載せるが、
  * 文まで全部に触れると X の文字数に収まらないので、同じ4つに絞って渡す。
+ * 思い出の大会は、画像に載せても文では触れない(1枚ずつのシェアの文には書く)。
  */
 export function buildRecapAllPostText(
   ctx: RecapPostContext,
@@ -231,9 +232,6 @@ export function buildRecapAllPostText(
   }
   if (has("trophies") && ctx.trophies) {
     lines.push(trophiesLine(ctx.trophies));
-  }
-  if (has("memories") && ctx.memorableEvents && ctx.memorableEvents.length > 0) {
-    lines.push(`思い出の大会は『${ctx.memorableEvents[0].title}』`);
   }
   if (has("events") && ctx.eventStamps && ctx.eventStamps.length > 0) {
     lines.push(`出場した大会は${totalEventStamps(ctx.eventStamps)}回`);

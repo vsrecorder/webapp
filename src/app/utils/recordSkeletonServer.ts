@@ -1,0 +1,55 @@
+import { MatchSummariesGetResponseType } from "@app/types/match";
+import { RecordGetByIdResponseType } from "@app/types/record";
+import { RecordSkeletonHint } from "@app/utils/recordSkeletonHint";
+import { fetchUpstream, upstreamUrl } from "@app/utils/upstream";
+import { signUpstreamToken } from "@app/utils/upstreamToken";
+
+/*
+ * 記録詳細(/records/[id])を URL から直接開いた・再読み込みしたときの、骨格の手がかり。
+ *
+ * アプリの中から開くときは手前の画面で分かっている(recordSkeletonHint)が、ページごと
+ * 開き直したときは何も覚えていない。骨格を送る前にサーバで取り、最初から実体の形で出す。
+ *
+ * 取り終えるまでページの最初の表示が待つので、上限を短くする。取れなければ手がかり無しで
+ * 進める(骨格は既定の形になる。記録はこのあとブラウザが取るので、失敗はそちらで出る)。
+ */
+export const RECORD_SKELETON_TIMEOUT_MS = 500;
+
+async function getOrNull<T>(url: string, headers: HeadersInit): Promise<T | null> {
+  try {
+    return await fetchUpstream<T>(url, {
+      method: "GET",
+      headers,
+      signal: AbortSignal.timeout(RECORD_SKELETON_TIMEOUT_MS),
+    });
+  } catch {
+    // 他人の記録・消した記録・時間切れなど。見た目を寄せるためだけの取得なのでログにも残さない
+    return null;
+  }
+}
+
+export async function getRecordSkeletonHint(
+  userId: string,
+  recordId: string,
+): Promise<RecordSkeletonHint> {
+  const headers: HeadersInit = {
+    Accept: "application/json",
+    Authorization: "Bearer " + signUpstreamToken(userId),
+  };
+
+  const [record, summaries] = await Promise.all([
+    getOrNull<RecordGetByIdResponseType>(upstreamUrl`/api/v1beta/records/${recordId}`, headers),
+    getOrNull<MatchSummariesGetResponseType>(
+      upstreamUrl`/api/v1beta/matches/summary?${new URLSearchParams({ record_ids: recordId })}`,
+      headers,
+    ),
+  ]);
+
+  // 他人の記録は中身を出さない(RecordById が「非公開」と出す)ので、手がかりも渡さない
+  if (!record || record.user_id !== userId) return {};
+
+  return {
+    hasDeck: !!record.deck_id,
+    matchCount: summaries?.summaries?.find((s) => s.record_id === recordId)?.total,
+  };
+}

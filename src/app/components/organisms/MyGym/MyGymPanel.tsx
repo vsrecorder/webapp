@@ -15,6 +15,7 @@ import {
   isEventGroupExpanded,
   MY_GYM_EVENT_RANGE_DAYS,
 } from "@app/components/organisms/MyGym/myGymHelpers";
+import { myGymEventsSwrKey } from "@app/utils/myGymClient";
 import { MyGymEventRange, getMyGymEventRange } from "@app/utils/myGymEventRange";
 import {
   cleanOfficialEventTitle,
@@ -235,11 +236,12 @@ export default function MyGymPanel({ initialEvents, initialRange }: Props) {
   };
 
   const { data, isLoading, mutate } = useSWR<UserGymOfficialEventGetResponseType>(
-    `/api/users/my_gyms/official_events?start_date=${startDate}&end_date=${endDate}`,
+    myGymEventsSwrKey(startDate, endDate),
     fetcher,
     {
       // サーバで取れていればそれを出し、マウント時には取り直さない(他のパネルと同じ扱い)。
       // 店舗の登録・解除(MyGymEditModal)は mutate() で取り直すので、その経路は変わらない
+      // パネルの外で登録・解除したときは、書き込んだ側が refreshMyGymsOnHome を呼ぶ
       fallbackData: initialEvents,
       revalidateOnMount: initialEvents == null,
     },

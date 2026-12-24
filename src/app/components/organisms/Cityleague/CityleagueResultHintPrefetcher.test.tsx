@@ -32,8 +32,11 @@ function setup(links: string) {
 const press = (target: Element, button = 0) =>
   target.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button }));
 
+const click = (target: Element, init: MouseEventInit = {}) =>
+  target.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0, ...init }));
+
 describe("CityleagueResultHintPrefetcher", () => {
-  it("個別ページへのリンクに触れた時点で、その大会の手がかりを取りに行く", () => {
+  it("個別ページへのリンクに触れた時点で、見込みとして、その大会の手がかりを取りに行く", () => {
     const { container } = setup(
       '<a href="/cityleague_results/953192"><span id="inner">この大会の結果を見る</span></a>',
     );
@@ -41,18 +44,32 @@ describe("CityleagueResultHintPrefetcher", () => {
     // リンクの中の要素に触れても拾う
     press(container.querySelector("#inner")!);
 
+    expect(prefetchCityleagueResultHint).toHaveBeenCalledExactlyOnceWith(953192, {
+      speculative: true,
+    });
+  });
+
+  it("クリックでは必ず取りに行く(キーボードの Enter・押し下げを伴わない操作もここで拾う)", () => {
+    const { container } = setup(
+      '<a href="/cityleague_results/953192"><span id="inner">結果</span></a>',
+    );
+
+    click(container.querySelector("#inner")!);
+
     expect(prefetchCityleagueResultHint).toHaveBeenCalledExactlyOnceWith(953192);
   });
 
-  it("キーボードで開くときは、Enter で取りに行く", () => {
+  it("別のタブ・ウィンドウで開くクリック(修飾キー・主ボタン以外)では取らない", () => {
     const { container } = setup('<a href="/cityleague_results/953192">結果</a>');
     const link = container.querySelector("a")!;
 
-    link.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Tab" }));
-    expect(prefetchCityleagueResultHint).not.toHaveBeenCalled();
+    click(link, { metaKey: true });
+    click(link, { ctrlKey: true });
+    click(link, { shiftKey: true });
+    click(link, { altKey: true });
+    click(link, { button: 1 });
 
-    link.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }));
-    expect(prefetchCityleagueResultHint).toHaveBeenCalledExactlyOnceWith(953192);
+    expect(prefetchCityleagueResultHint).not.toHaveBeenCalled();
   });
 
   it("個別ページでないリンク・別のサイト・新しいタブで開くリンク・主ボタン以外では取らない", () => {
@@ -70,6 +87,7 @@ describe("CityleagueResultHintPrefetcher", () => {
     press(container.querySelector("#other")!);
     press(container.querySelector("#blank")!);
     press(container.querySelector("#button")!);
+    for (const id of ["#date", "#other", "#blank", "#button"]) click(container.querySelector(id)!);
     // 中クリック(新しいタブで開く)・右クリック
     press(container.querySelector("#event")!, 1);
     press(container.querySelector("#event")!, 2);
@@ -82,6 +100,7 @@ describe("CityleagueResultHintPrefetcher", () => {
     const { container } = setup('<a href="/cityleague_results/953192">このページ</a>');
 
     press(container.querySelector("a")!);
+    click(container.querySelector("a")!);
 
     expect(prefetchCityleagueResultHint).not.toHaveBeenCalled();
     window.history.replaceState(null, "", "/");
@@ -94,6 +113,7 @@ describe("CityleagueResultHintPrefetcher", () => {
     unmount();
 
     press(link);
+    click(link);
 
     expect(prefetchCityleagueResultHint).not.toHaveBeenCalled();
     link.remove();

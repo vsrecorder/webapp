@@ -11,6 +11,7 @@ import { getRecentDeckArchetypes } from "@app/utils/cityleagueAwaitingServer";
 import {
   arrivedDeckNames,
   getCityleagueResultHint,
+  settleDeckSummaries,
   watchDeckSummaries,
 } from "@app/utils/cityleagueResultServer";
 import { getDeckArchetypesByEvent } from "@app/utils/deckArchetypeServer";
@@ -171,5 +172,44 @@ describe("watchDeckSummaries", () => {
     expect(arrivedDeckNames(first)).toEqual({ a: "ミライドンex" });
     // 別の大会とは混ざらない
     expect(watchDeckSummaries(11, result(11, "2023s1", []))).not.toBe(first);
+  });
+});
+
+describe("settleDeckSummaries(骨格を出す前に、カード内訳が揃うのを待つ)", () => {
+  it("揃えばその時点で進み、呼び名がすべて決まっている", async () => {
+    vi.mocked(getDeckSummary).mockImplementation(
+      (code) => new Promise((resolve) => setTimeout(() => resolve(summary(code, `主${code}`)), 20)),
+    );
+    const board = watchDeckSummaries(20, result(20, "2023s1", ["a", "b"]));
+    // 待つ前は、まだ何も届いていない(ここで骨格を出すと、呼び名が欠ける)
+    expect(arrivedDeckNames(board)).toEqual({});
+
+    const startedAt = Date.now();
+    expect(await settleDeckSummaries(board, AbortSignal.timeout(2000))).toBe(true);
+
+    expect(arrivedDeckNames(board)).toEqual({ a: "主a", b: "主b" });
+    expect(Date.now() - startedAt).toBeLessThan(1000);
+  });
+
+  it("上限までに揃わなければ、届いたぶんで進む", async () => {
+    vi.mocked(getDeckSummary).mockImplementation(async (code) =>
+      code === "a" ? summary("a", "ミライドンex") : never,
+    );
+    const board = watchDeckSummaries(21, result(21, "2023s1", ["a", "b"]));
+
+    expect(await settleDeckSummaries(board, AbortSignal.timeout(20))).toBe(false);
+
+    expect(arrivedDeckNames(board)).toEqual({ a: "ミライドンex" });
+  });
+
+  it("取れなかった内訳があっても、答えが出そろえば揃ったことにする(呼び名が無いと決まる)", async () => {
+    vi.mocked(getDeckSummary).mockImplementation(async (code) => {
+      if (code === "b") throw new Error("deckcard-api が落ちている");
+      return summary(code, "ミライドンex");
+    });
+    const board = watchDeckSummaries(22, result(22, "2023s1", ["a", "b", ""]));
+
+    expect(await settleDeckSummaries(board, AbortSignal.timeout(2000))).toBe(true);
+    expect(arrivedDeckNames(board)).toEqual({ a: "ミライドンex", b: "" });
   });
 });

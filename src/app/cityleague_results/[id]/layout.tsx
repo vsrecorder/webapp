@@ -1,6 +1,6 @@
 import { CityleagueResultHintProvider } from "@app/components/organisms/Cityleague/Skeleton/CityleagueSkeletonHintProvider";
 import {
-  DIRECT_OPEN_DECK_SUMMARY_WAIT_MS,
+  DECK_SUMMARY_WAIT_MS,
   getCityleagueResultHint,
 } from "@app/utils/cityleagueResultServer";
 import { hintForDirectOpen } from "@app/utils/cityleagueSkeletonHintServer";
@@ -15,7 +15,7 @@ export default async function CityleagueResultLayout({ children, params }: Props
   const { id } = await params;
   const officialEventId = Number(id);
   const hint = await hintForDirectOpen(() =>
-    getCityleagueResultHint(officialEventId, DIRECT_OPEN_DECK_SUMMARY_WAIT_MS),
+    getCityleagueResultHint(officialEventId, DECK_SUMMARY_WAIT_MS),
   );
 
   return (

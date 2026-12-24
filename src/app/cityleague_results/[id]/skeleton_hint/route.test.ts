@@ -4,7 +4,7 @@ import { NextRequest } from "next/server";
 
 const getCityleagueResultHint = vi.fn();
 vi.mock("@app/utils/cityleagueResultServer", () => ({
-  LINK_DECK_SUMMARY_WAIT_MS: 100,
+  DECK_SUMMARY_WAIT_MS: 400,
   getCityleagueResultHint: (...args: unknown[]) => getCityleagueResultHint(...args),
 }));
 
@@ -20,13 +20,13 @@ afterEach(() => {
 });
 
 describe("GET /cityleague_results/[id]/skeleton_hint", () => {
-  it("個別ページの骨格の手がかりを返す。カード内訳は、すぐ届くぶんだけ待つ", async () => {
+  it("個別ページの骨格の手がかりを返す。カード内訳が揃うのを、上限まで待つ", async () => {
     const hint = { results: [{ rank: 1, player_name: "優勝", deck_code: "a" }], deckNames: {} };
     getCityleagueResultHint.mockResolvedValue(hint);
 
     const res = await get("953192");
 
-    expect(getCityleagueResultHint).toHaveBeenCalledWith(953192, 100);
+    expect(getCityleagueResultHint).toHaveBeenCalledWith(953192, 400);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ hint });
     // 大会ごとに中身が変わりうるので、どこにも置かせない。検索にも載せない

@@ -149,6 +149,21 @@ export function findPackedCityleagueEvent(
   return undefined;
 }
 
+/*
+ * 呼び名の揃った手がかりを覚えた大会。もう取り直さないし、骨格が出るのを待たせない。
+ *
+ * サーバは、カード内訳を上限(0.4 秒)までしか待たない。間に合わなかったデッキは deckNames に
+ * 載らずに届く(呼び名が無いと決まったものは、空文字で載る)。そういう欠けた手がかりを「もう覚えた」
+ * ことにすると、同じ大会を次に押したときも、欠けたままの骨格が待たずに出てしまう。
+ */
+const settledHintEventIds = new Set<number>();
+
+function isSettledHint({ results, deckNames }: CityleagueResultSkeletonHint): boolean {
+  if (!results || !deckNames) return false;
+
+  return results.every(({ deck_code }) => !deck_code || deck_code in deckNames);
+}
+
 // サーバが作った手がかり。入賞の全員が入っているので、一覧で覚えたもの(9位以下は人数だけ)より優先する
 export function rememberCityleagueResultHint(
   officialEventId: number,
@@ -156,8 +171,13 @@ export function rememberCityleagueResultHint(
 ): void {
   if (typeof window === "undefined") return;
 
+  const settled = isSettledHint(hint);
+  // 揃ったものを、あとから届いた欠けたもので上書きしない
+  if (!settled && settledHintEventIds.has(officialEventId)) return;
+
   hintByEventId.set(officialEventId, { ...hintByEventId.get(officialEventId), ...hint });
   serverHintEventIds.add(officialEventId);
+  if (settled) settledHintEventIds.add(officialEventId);
 }
 
 // /cityleague_results/[id]/skeleton_hint の応答。手がかりを作れない大会(結果が無いなど)は null
@@ -177,34 +197,129 @@ const hintRequestedAt = new Map<number, number>();
 const HINT_REUSE_MS = 60_000;
 
 /*
- * リンク先の個別ページの手がかりを、サーバへ取りに行く(CityleagueResultHintPrefetcher が、
- * リンクに指が触れた時点で呼ぶ)。
+ * 取りに行っている最中の手がかり。骨格(loading.tsx)は、これが届くまで出るのを待つ
+ * (useCityleagueResultHint → pendingCityleagueResultHint)。待っているあいだは押す前の画面のまま。
  *
- * 骨格(loading.tsx)は押した瞬間に出て、出るときに覚えていることを読む。指が触れてから離れるまで
- * (0.1 秒前後)に届けば、骨格は入賞の全員と呼び名の入った、実体と同じ形になる。間に合わなければ、
- * 今までどおりリンク元が覚えたことで出る(遅れて届いたぶんは、次に開くときに使う)。
- * 取れなくても何も起きない。
+ * 待つ時間は2段:
+ *   1. 手がかりが届くまで。上限は HINT_WAIT_LIMIT_MS(取りに行ってから)。通信が切れている・極端に
+ *      遅いときに、押したのに何も起きない時間を延ばさないため。過ぎたら、今までどおりリンク元が
+ *      覚えたことで骨格を出す(そのときは実体に差し替わるときにずれうる)
+ *   2. 届いたあと、PAGE_GRACE_MS だけ、ページ本体が届くのを待つ。本体が先に届けば、骨格を出さずに
+ *      実体が出る。待たせた末に手がかりが届くのは、本体が届く少し前(押してから離すまでの時間ぶん)
+ *      なので、そこで骨格を出すと、すぐあとに本体が届いても、React が骨格を 0.3 秒は保ってから
+ *      差し替える(出したばかりの fallback をすぐ消さない作り)。往復 0.3 秒の回線で、本体は 0.30 秒で
+ *      届いているのに実体が出るのは 0.54 秒になっていた。保つ時間と同じだけ待てば、本体がその間に
+ *      届く限り、実体は届いた時点で出る
+ *
+ * 押した時点でもう届いている(速い回線。押してから離すまでに届く)なら、どちらも待たずに骨格が出る。
  */
-export function prefetchCityleagueResultHint(officialEventId: number): void {
+export const HINT_WAIT_LIMIT_MS = 1000;
+export const PAGE_GRACE_MS = 300;
+
+type PendingHint = {
+  // 手がかりが届いた("arrived")か、上限が過ぎた("timeout")か
+  arrival: Promise<"arrived" | "timeout">;
+  // 骨格が待ち始めたときに作る。待ち始めたら、片づくまで同じものを返す(use に渡すので作り直さない)
+  waited?: Promise<void>;
+};
+const pendingHintByEventId = new Map<number, PendingHint>();
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/*
+ * 見込みで(リンクに指が触れただけで)取りに行ける回数。この時間のあいだに、この件数まで。
+ *
+ * 指でのスクロールも、始まりはリンクに触れる。リンクの並ぶページを続けて送ると、そのたびに別の大会の
+ * ぶんを取りに行ってしまうので、続けては絞る(ページ表示と同じ流量の枠で数えられる経路でもある)。
+ * 絞られても、クリックでは必ず取りに行く。
+ */
+const SPECULATIVE_WINDOW_MS = 8000;
+const SPECULATIVE_MAX_IN_WINDOW = 4;
+let speculativeRequestedAt: number[] = [];
+
+function takeSpeculativeSlot(now: number): boolean {
+  speculativeRequestedAt = speculativeRequestedAt.filter((at) => now - at < SPECULATIVE_WINDOW_MS);
+  if (speculativeRequestedAt.length >= SPECULATIVE_MAX_IN_WINDOW) return false;
+
+  speculativeRequestedAt.push(now);
+  return true;
+}
+
+/*
+ * リンク先の個別ページの手がかりを、サーバへ取りに行く(呼ぶのは CityleagueResultHintPrefetcher)。
+ *
+ * 骨格(loading.tsx)は押した瞬間に出ようとするが、リンク元の知らないこと(一覧に載っていない
+ * 9位以下・分類の無いデッキの呼び名。リンクの一覧なら入賞そのもの)があると、実体と形が合わない。
+ * そこで、骨格は手がかりが届くまで出るのを待つ(pendingCityleagueResultHint)。取れなくても、
+ * 待ちが解けるだけ。
+ *
+ * speculative は、まだ押すと決まっていない時点(リンクに指が触れた)での呼び出し。押してから離すまで
+ * (0.1 秒前後)を先に使えるので、そのぶん骨格が早く出る。
+ */
+export function prefetchCityleagueResultHint(
+  officialEventId: number,
+  { speculative = false }: { speculative?: boolean } = {},
+): void {
   if (typeof window === "undefined") return;
 
+  const now = Date.now();
   const requestedAt = hintRequestedAt.get(officialEventId);
-  if (requestedAt !== undefined && Date.now() - requestedAt < HINT_REUSE_MS) return;
-  hintRequestedAt.set(officialEventId, Date.now());
+  if (requestedAt !== undefined && now - requestedAt < HINT_REUSE_MS) return;
+  if (speculative && !takeSpeculativeSlot(now)) return;
+  hintRequestedAt.set(officialEventId, now);
 
-  fetch(`/cityleague_results/${officialEventId}/skeleton_hint`, {
+  const arrived = fetch(`/cityleague_results/${officialEventId}/skeleton_hint`, {
     headers: { Accept: "application/json" },
     priority: "high",
   })
     .then((response) => (response.ok ? response.json() : null))
     .then((body: CityleagueResultSkeletonHintResponse | null) => {
       if (body?.hint) rememberCityleagueResultHint(officialEventId, body.hint);
-      // 作れなかった・断られた(429 など)ときは、次に触れたときに取り直す
-      else hintRequestedAt.delete(officialEventId);
+      // 作れなかった・断られた(429 など)・呼び名が欠けて届いたときは、次に押したときに取り直す
+      if (!settledHintEventIds.has(officialEventId)) hintRequestedAt.delete(officialEventId);
     })
     .catch(() => {
       hintRequestedAt.delete(officialEventId);
     });
+
+  const pending: PendingHint = {
+    arrival: Promise.race([
+      arrived.then(() => "arrived" as const),
+      sleep(HINT_WAIT_LIMIT_MS).then(() => "timeout" as const),
+    ]),
+  };
+  pendingHintByEventId.set(officialEventId, pending);
+
+  // 骨格が待ち始めていなければ、ここで片づく(待ち始めていれば、待ちが解けたときに片づく)
+  void pending.arrival.then(() => {
+    if (!pending.waited && pendingHintByEventId.get(officialEventId) === pending) {
+      pendingHintByEventId.delete(officialEventId);
+    }
+  });
+}
+
+/*
+ * 骨格が出るのを待つべき相手(描画の中で呼ぶ)。待たなくてよければ undefined。
+ *
+ * 取りに行っている最中に呼ばれたら、そこから待ち始める。待ち始めたあとは、手がかりが届いて
+ * 「揃った」ことになっても、片づくまで同じものを返す(本体を待つ時間が残っている)。
+ */
+export function pendingCityleagueResultHint(officialEventId: number): Promise<void> | undefined {
+  const pending = pendingHintByEventId.get(officialEventId);
+  if (!pending) return undefined;
+  if (pending.waited) return pending.waited;
+  // 呼び名の揃った手がかりをもう覚えている大会(取り直しの最中)では、待たない
+  if (settledHintEventIds.has(officialEventId)) return undefined;
+
+  pending.waited = pending.arrival
+    .then((outcome) => (outcome === "arrived" ? sleep(PAGE_GRACE_MS) : undefined))
+    .then(() => {
+      if (pendingHintByEventId.get(officialEventId) === pending) {
+        pendingHintByEventId.delete(officialEventId);
+      }
+    });
+
+  return pending.waited;
 }
 
 export function cityleagueResultSkeletonHint(

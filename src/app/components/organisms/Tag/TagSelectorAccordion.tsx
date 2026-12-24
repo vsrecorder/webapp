@@ -8,6 +8,7 @@ import { LuTag } from "react-icons/lu";
 import TagSelector from "@app/components/organisms/Tag/TagSelector";
 
 import { TagPresetCategory, TagType } from "@app/types/tag";
+import { focusTriggerOnPress } from "@app/utils/accordionFocus";
 import { ACCORDION_MOTION_PROPS } from "@app/utils/accordionMotion";
 
 type Props = {
@@ -268,6 +269,7 @@ export default function TagSelectorAccordion({
           // 中身をマウントしたままにして、展開時の仕事を高さアニメーションだけにする。
           keepContentMounted
           motionProps={ACCORDION_MOTION_PROPS}
+          onPress={focusTriggerOnPress}
           aria-label={title}
           title={heading}
           startContent={<LuTag className="text-sm text-primary" />}

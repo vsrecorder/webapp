@@ -3,6 +3,7 @@
 import { Accordion, AccordionItem } from "@heroui/react";
 import { LuSlidersHorizontal } from "react-icons/lu";
 
+import { focusTriggerOnPress } from "@app/utils/accordionFocus";
 import { ACCORDION_MOTION_PROPS } from "@app/utils/accordionMotion";
 
 /*
@@ -62,6 +63,7 @@ export function QuickRecordDetailAccordion({ children }: { children?: React.Reac
         key="detail"
         aria-label="詳細を追加"
         motionProps={ACCORDION_MOTION_PROPS}
+        onPress={focusTriggerOnPress}
         startContent={<LuSlidersHorizontal className="w-5 h-5 text-primary" />}
         title={<span className="text-sm font-bold">詳細を追加</span>}
         subtitle={

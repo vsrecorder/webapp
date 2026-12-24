@@ -2,20 +2,22 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, useCallback } from "react";
 
-import NextLink from "next/link";
-
 import { Spinner } from "@heroui/spinner";
-import { Button, Link, useDisclosure } from "@heroui/react";
+import { Button, useDisclosure } from "@heroui/react";
 import { addToast } from "@heroui/react";
 
 import DeckCard from "@app/components/organisms/Deck/DeckCard";
-import KizunaMark from "@app/components/atoms/Kizuna/KizunaMark";
+import {
+  DeckListEmptyArchived,
+  DeckListEmptyInUse,
+} from "@app/components/organisms/Deck/DeckListEmpty";
 import { DeckCardSkeletons } from "@app/components/organisms/Deck/Skeleton/DeckCardSkeleton";
 import DeckViewToggleBar from "@app/components/organisms/Deck/DeckViewToggleBar";
 import FetchError from "@app/components/molecules/FetchError";
+import { useDeckListShape } from "@app/hooks/useDeckListShape";
 import { useDeckListView } from "@app/hooks/useDeckListView";
 
-import { LuCirclePlus, LuPlus, LuArchive, LuChevronRight } from "react-icons/lu";
+import { LuCirclePlus } from "react-icons/lu";
 
 import {
   DeckType,
@@ -28,6 +30,7 @@ import { KizunaType } from "@app/types/kizuna";
 import { useDeckUsageAllTime } from "@app/hooks/useDeckUsageStats";
 import { useKizunaDecksState } from "@app/hooks/useKizunaLevels";
 import { stepDeckPage } from "@app/utils/deckListPage";
+import { rememberDeckList } from "@app/utils/deckListShape";
 import { createLazyModal } from "@app/utils/lazyModal";
 
 // デッキ登録モーダルはスプライト選択・タグ選択を抱えて重いので、開くまで読まない
@@ -503,9 +506,25 @@ export default function Decks({
   // ハイドレーションまで一覧が空のままになる(PWA 起動やリロードで目立つ)
   const showSkeletons = !settled || isLoading;
 
+  // 前に開いたときのこのタブの形。最初の読み込みの骨格を合わせるのに使う
+  const { inuse: inuseShape, archived: archivedShape } = useDeckListShape();
+  const rememberedShape = isArchived ? archivedShape : inuseShape;
+  const showEmptySkeleton = !settled && !error && rememberedShape?.length === 0;
+
   // 読み込み状態を親へ通知する(ヘッダーの出し分けと、デッキが1つも無い判定に使う)。
   const isEmpty = settled && !isLoading && !hasMore && items.length === 0;
   const hasItems = items.length > 0;
+
+  // 次に開くときの骨格のために、いまの形を覚える。取得に失敗して空のときは覚えない
+  useEffect(() => {
+    if (!settled || (!hasItems && !isEmpty)) return;
+
+    rememberDeckList(
+      isArchived ? "archived" : "inuse",
+      items.map((item) => !!item.data.latest_deck_code?.code),
+    );
+  }, [settled, hasItems, isEmpty, isArchived, items]);
+
   useEffect(() => {
     onLoadStateChange?.({ isInitialLoaded: settled, isEmpty, hasItems });
   }, [settled, isEmpty, hasItems, onLoadStateChange]);
@@ -520,131 +539,27 @@ export default function Decks({
           位置を測るので、後ろに置くと空状態の高さぶん計算がずれてバーが浮く。 */}
       {header !== undefined && <DeckViewToggleBar>{header}</DeckViewToggleBar>}
 
-      {/* 空状態：利用中 */}
-      {isEmpty && !isArchived && (
-        /*
-         * デッキが1つも無いときの案内は1画面に収める。
-         * この状態ではフローティング(＋/トップへ戻る)も隠れ、下に続くカードも無いので、
-         * 縦に余ると画面下の空白へスクロールできるだけの画面になる(templates/Decks が
-         * 収まるときは overflow を止める)。以前は py-10・段落2つ・2行の手順で約730pxあり、
-         * iPhone 14 の Safari(可視高 664px)でも1.5画面ぶん溢れていた。
-         * 余白と文字を詰め、灯と見出しを横に並べ、手順は1行ずつにして約400pxに収める。
-         */
-        <div className="flex w-full flex-col items-center justify-center gap-3 px-2.5 py-2 short:gap-2 short:py-1">
-          {/* きずな訴求：デッキ登録を「対戦記録の管理」ではなく「デッキとのきずなを育てる第一歩」
-              として動機づける。きずなLv.は過去の記録から算出されるため、早く始めるほど深くなる——
-              という一点を、灯（KizunaMark）の視覚言語で伝え、詳細は /kizuna のLPへ送る。 */}
-          <div className="w-full max-w-sm overflow-hidden rounded-2xl border border-amber-300/50 bg-linear-to-br from-amber-50 to-rose-50 dark:border-amber-400/20 dark:from-amber-950/40 dark:to-rose-950/30">
-            <div className="flex flex-col items-center gap-2.5 px-3 py-3.5 text-center">
-              {/* 背の低い画面(short: 可視高600px以下)ではバッジと下の導入の一文を畳み、
-                  iPhone SE の Safari(可視高約553px)でも案内全体が1画面に収まるようにする */}
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-400/10 px-2.5 py-0.5 text-[0.6875rem] font-bold tracking-wider text-amber-700 dark:text-amber-300 short:hidden">
-                <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-amber-500" />
-                新機能「きずな」β版公開中
-              </span>
+      {/* 空状態 */}
+      {isEmpty &&
+        (isArchived ? (
+          <DeckListEmptyArchived />
+        ) : (
+          <>
+            <DeckListEmptyInUse onRegister={onOpen} />
+            <CreateDeckModal
+              deck_code=""
+              isOpen={isOpen}
+              onOpenChange={onOpenChange}
+              onCreated={() => {
+                onCreated?.();
+              }}
+            />
+          </>
+        ))}
 
-              {/* 灯と見出しは縦積みだと約110px取るので、横に並べて見出し2行ぶん(約44px)に収める */}
-              <div className="flex items-center gap-2.5">
-                <KizunaMark
-                  size={36}
-                  className="shrink-0 drop-shadow-[0_0_14px_rgba(251,191,36,0.55)]"
-                />
-                <p className="text-left text-base font-black leading-snug text-foreground">
-                  最初のデッキと
-                  <br />
-                  きずなを育てよう
-                </p>
-              </div>
-
-              {/* 「早く始めるほど深くなる」は別枠の帯にせず、同じ段落の中で強調して高さを抑える */}
-              <p className="text-xs leading-relaxed text-default-600 dark:text-default-400">
-                <span className="short:hidden">
-                  負けても握り続けた回数、組み直した夜、連れて行った大会。
-                </span>
-                <br />
-                勝率では測れないデッキとの歩みが「きずなLv.」になります。
-                <br />
-                <span className="font-bold text-amber-800 dark:text-amber-200">
-                  1日でも早く始めるほど、深くなります。
-                </span>
-              </p>
-
-              <NextLink
-                href="/kizuna"
-                className="inline-flex items-center gap-0.5 text-xs font-bold text-amber-700 transition-opacity hover:opacity-80 dark:text-amber-300"
-              >
-                きずなについて詳しく
-                <LuChevronRight className="text-sm" />
-              </NextLink>
-            </div>
-          </div>
-
-          {/* 登録手順。見出し＋説明の2段だと1項目で約70px取るので、番号＋1文の1段にする。
-              以前は「右下の「＋」ボタン」も案内していたが、デッキが1つも無い間はその
-              フローティングを出さない(templates/Decks)ため、下のボタンだけを指す。 */}
-          <div className="flex w-full max-w-sm flex-col gap-1.5">
-            <p className="text-center text-[0.6875rem] font-bold uppercase tracking-wider text-default-400">
-              デッキの登録方法
-            </p>
-            <div className="flex items-center gap-2.5 rounded-xl bg-default-100 px-3 py-2">
-              <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[0.6875rem] font-bold text-white">
-                1
-              </div>
-              <p className="text-xs leading-snug text-default-600">
-                <Link
-                  isExternal
-                  href="https://www.pokemon-card.com/deck/"
-                  className="text-xs text-primary"
-                  underline="always"
-                >
-                  トレーナーズウェブサイト
-                </Link>
-                でデッキを作り、デッキコードを取得する
-              </p>
-            </div>
-            <div className="flex items-center gap-2.5 rounded-xl bg-default-100 px-3 py-2">
-              <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[0.6875rem] font-bold text-white">
-                2
-              </div>
-              <p className="text-xs leading-snug text-default-600">
-                下の
-                <span className="font-bold text-foreground">「デッキを登録する」</span>
-                から、デッキ名とデッキコードを貼り付ける
-              </p>
-            </div>
-          </div>
-
-          <Button
-            color="primary"
-            size="md"
-            radius="full"
-            startContent={<LuPlus className="w-4 h-4" />}
-            onPress={onOpen}
-            className="font-bold shadow-md"
-          >
-            デッキを登録する
-          </Button>
-
-          <CreateDeckModal
-            deck_code=""
-            isOpen={isOpen}
-            onOpenChange={onOpenChange}
-            onCreated={() => {
-              onCreated?.();
-            }}
-          />
-        </div>
-      )}
-
-      {/* 空状態：アーカイブ済み */}
-      {isEmpty && isArchived && (
-        <div className="flex flex-col items-center justify-center py-10 px-4 gap-3">
-          <div className="p-4 rounded-full bg-default-100">
-            <LuArchive className="w-10 h-10 text-default-400" />
-          </div>
-          <p className="font-bold text-default-500">アーカイブ済みのデッキはありません</p>
-        </div>
-      )}
+      {/* 前に開いたとき0件だった一覧の骨格。カードの骨格を並べず、空状態と同じ大きさにする */}
+      {showEmptySkeleton &&
+        (isArchived ? <DeckListEmptyArchived skeleton /> : <DeckListEmptyInUse skeleton />)}
 
       {/* デッキの戦績(対戦数・勝率)だけが取れなかったとき。カード側は「取得できませんでした」と
           だけ出す(usageStatus)。取り直しのボタンをカードごとに並べず、一覧に1つだけ理由を出し、
@@ -664,7 +579,7 @@ export default function Decks({
       {/* 一覧が空(isEmpty)のときはグリッドごと描かない。中身は無くても親の space-y-3 が
           空状態カードとの間に 12px の余白を作り、背の低い端末で1画面に収まらなくなる。
           取得失敗(error)は hasMore が残るので isEmpty にならず、FetchError はこの中で出せる */}
-      {!isEmpty && (
+      {!isEmpty && !showEmptySkeleton && (
         <div
           className={`grid w-full ${
             view === "gallery"
@@ -696,7 +611,14 @@ export default function Decks({
 
           {/* ローディング表示 */}
           {/* ★ボタンは利用中のデッキにだけ出るため、骨格もタブに合わせる */}
-          {showSkeletons && <DeckCardSkeletons view={view} withFavorite={!isArchived} />}
+          {/* 初回は前に開いたときの枚数に合わせる。続きの読み込みは何件増えるか分からない */}
+          {showSkeletons && (
+            <DeckCardSkeletons
+              view={view}
+              withFavorite={!isArchived}
+              hasCodes={settled ? null : rememberedShape}
+            />
+          )}
           {settled && isLoading && (
             <div className="flex justify-center col-span-1 lg:col-span-2">
               <Spinner size="lg" className="pt-0" />

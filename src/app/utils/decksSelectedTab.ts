@@ -8,7 +8,7 @@ import {
 /*
  * デッキ一覧の「利用中／アーカイブ済み」タブの初期値。
  *
- * 一覧本体(templates/Decks)と、Suspense の骨格(DeckListSkeleton)と、サーバ描画(decks/(index)/page.tsx)が
+ * 一覧本体(templates/Decks)と、Suspense の骨格(DeckListPageSkeleton)と、サーバ描画(decks/(index)/page.tsx)が
  * 同じ規則でタブを決める必要がある。食い違うと、骨格→実体、サーバ描画→ハイドレーションの
  * 切り替わりで★ボタンぶん(20px)カードの高さが変わり、一覧が縮んで見える。
  *

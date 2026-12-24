@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { parseDeckListView, parseDecksTab, readCookieValue } from "@app/utils/deckListPrefs";
+import {
+  DECK_LIST_SHAPE_LIMIT,
+  formatDeckListShape,
+  parseDeckListShape,
+  parseDeckListView,
+  parseDecksTab,
+  readCookieValue,
+} from "@app/utils/deckListPrefs";
 
 describe("readCookieValue", () => {
   it("名前で値を取り出す(前後の空白・複数の cookie・URL エンコード)", () => {
@@ -30,5 +37,33 @@ describe("parseDeckListView / parseDecksTab", () => {
     expect(parseDecksTab("archived")).toBe("archived");
     expect(parseDecksTab("inuse")).toBe("inuse");
     expect(parseDecksTab("")).toBeNull();
+  });
+});
+
+describe("parseDeckListShape / formatDeckListShape", () => {
+  const UNKNOWN = { inuse: null, archived: null, hasArchived: null };
+
+  it("書いた形をそのまま読み戻せる", () => {
+    const shapes = [
+      UNKNOWN,
+      { inuse: [true, false, true], archived: null, hasArchived: null },
+      { inuse: [], archived: [], hasArchived: false },
+      { inuse: [], archived: null, hasArchived: true },
+      { inuse: [true], archived: [false, true], hasArchived: true },
+    ];
+    for (const shape of shapes) {
+      expect(parseDeckListShape(formatDeckListShape(shape))).toEqual(shape);
+    }
+  });
+
+  it("上限を超えた枚数は切り捨てる", () => {
+    const value = formatDeckListShape({ ...UNKNOWN, inuse: Array(30).fill(true) });
+    expect(parseDeckListShape(value).inuse).toHaveLength(DECK_LIST_SHAPE_LIMIT);
+  });
+
+  it("無い・壊れた・書き換えられた値は「分からない」にする", () => {
+    for (const value of [undefined, null, "", "101", "+.e", "12.-", "1.e.0", "1".repeat(500) + ".-"]) {
+      expect(parseDeckListShape(value)).toEqual(UNKNOWN);
+    }
   });
 });

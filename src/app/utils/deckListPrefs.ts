@@ -54,3 +54,67 @@ export function readCookieValue(
 
   return null;
 }
+
+/*
+ * 前に開いたときの一覧の形。骨格(DeckListPageSkeleton)を実体に合わせるために覚えておく。
+ *
+ * 一覧へのリンクは下部ナビにあり、多くのページで骨格まで先読みされる。そのたびに上流へ
+ * 問い合わせないよう、サーバでは取らずに、表示した側が cookie に残した値を使う。
+ * 別の端末で増減した直後などは古いが、骨格の形が合わないだけで、中身は必ず取り直す。
+ */
+export const DECK_LIST_SHAPE_COOKIE = "deckListShape";
+export const DECK_LIST_SHAPE_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
+
+// 覚えておく枚数。どの表示でも最初の画面に収まらない枚数があれば足りる
+export const DECK_LIST_SHAPE_LIMIT = 10;
+
+export type DeckListShape = {
+  // 先頭から順に、デッキコードがあるか(無いとギャラリー表示の画像が出ない)。空配列は0件、
+  // null は分からない
+  inuse: boolean[] | null;
+  archived: boolean[] | null;
+  // アーカイブ済みのデッキが1件でもあるか。並びは分からなくても、有無だけ分かることがある
+  // (利用中が0件のときの確認)。利用中もアーカイブ済みも0件だと、状態切替のバーが出ない
+  hasArchived: boolean | null;
+};
+
+/*
+ * 「利用中.アーカイブ済み」の形で持つ。例: "101.-"
+ *   0/1 の並び … 1枚ずつ、デッキコードがあるか   e … 0件   - … 分からない
+ *   +         … (アーカイブ済みだけ)1件以上あるが、並びは分からない
+ */
+const SHAPE_PATTERN = new RegExp(
+  `^(-|e|[01]{1,${DECK_LIST_SHAPE_LIMIT}})\\.(-|e|\\+|[01]{1,${DECK_LIST_SHAPE_LIMIT}})$`,
+);
+
+function parseShapePart(part: string): boolean[] | null {
+  if (part === "-" || part === "+") return null;
+  return part === "e" ? [] : [...part].map((c) => c === "1");
+}
+
+export function parseDeckListShape(value: string | null | undefined): DeckListShape {
+  const matched = SHAPE_PATTERN.exec(value ?? "");
+  if (!matched) return { inuse: null, archived: null, hasArchived: null };
+
+  const archived = parseShapePart(matched[2]);
+  return {
+    inuse: parseShapePart(matched[1]),
+    archived,
+    hasArchived: matched[2] === "+" ? true : archived && archived.length > 0,
+  };
+}
+
+function formatShapePart(part: boolean[] | null, unknown: string): string {
+  if (part === null) return unknown;
+  if (part.length === 0) return "e";
+  return part
+    .slice(0, DECK_LIST_SHAPE_LIMIT)
+    .map((hasCode) => (hasCode ? "1" : "0"))
+    .join("");
+}
+
+export function formatDeckListShape(shape: DeckListShape): string {
+  const inuse = formatShapePart(shape.inuse, "-");
+  const archived = formatShapePart(shape.archived, shape.hasArchived ? "+" : "-");
+  return `${inuse}.${archived}`;
+}

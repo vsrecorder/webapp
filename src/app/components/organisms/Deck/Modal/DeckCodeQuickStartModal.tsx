@@ -25,6 +25,7 @@ import PokemonSpriteModal from "@app/components/organisms/Match/Modal/PokemonSpr
 
 import { DeckCreateRequestType, DeckCreateResponseType } from "@app/types/deck";
 import { PokemonSpriteType, DeckPokemonSpriteType } from "@app/types/pokemon_sprite";
+import { forgetInUseDeckList } from "@app/utils/deckListShape";
 import { triggerNotificationsRefresh } from "@app/utils/notificationEvents";
 import { MAX_DECK_NAME_LENGTH, countTextLength } from "@app/utils/textLength";
 import { normalizeDeckCode } from "@app/utils/deckCode";
@@ -197,6 +198,7 @@ export default function DeckCodeQuickStartModal({ isOpen, onOpenChange }: Props)
       // cta_quickstart_deck_created は施策A-2の効果測定用として別に残している。
       sendGAEvent("event", "deck_created", { entry_point: "quickstart" });
       triggerNotificationsRefresh();
+      forgetInUseDeckList();
 
       // 作成したデッキを選択済みにして、そのまま簡素化フォームへ直行する。
       const params = new URLSearchParams({

@@ -167,6 +167,8 @@ describe("CreateDeckModal", () => {
     });
 
     it("成功したら登録を知らせて閉じる", async () => {
+      // 前に開いたデッキ一覧は0件。忘れないと、一覧に0件の形の骨格が出てしまう
+      document.cookie = "deckListShape=e.e; path=/";
       const postCount = stubDeckPost(() => new Response("{}", { status: 201, headers: json }));
       const onOpenChange = vi.fn();
       const onCreated = vi.fn();
@@ -178,6 +180,7 @@ describe("CreateDeckModal", () => {
       await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
       await waitFor(() => expect(onOpenChange).toHaveBeenCalled());
       expect(postCount()).toBe(1);
+      expect(document.cookie).toContain("deckListShape=-.e");
     });
 
     // 保存は済んでいるので、開いたままにすると、もう一度押して同じデッキが二重に登録される

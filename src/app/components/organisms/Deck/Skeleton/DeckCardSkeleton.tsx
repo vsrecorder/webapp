@@ -78,7 +78,14 @@ export function DeckCardSkeleton({
   compact = false,
   enableCardList = false,
   withFavorite = false,
-}: { compact?: boolean; enableCardList?: boolean; withFavorite?: boolean } = {}) {
+  withImage = true,
+}: {
+  compact?: boolean;
+  enableCardList?: boolean;
+  withFavorite?: boolean;
+  // ギャラリー表示のヒーロー画像を置くか。デッキコードの無いデッキでは、実体に画像が出ない
+  withImage?: boolean;
+} = {}) {
   // ボード(記録詳細/モーダル)向けのスケルトン。実態のDeckCodeCardに合わせて、
   // デッキ画像(2:1)を主役に、その下にデッキコード行だけを並べる（チップ行は無い）。
   if (compact) {
@@ -138,7 +145,7 @@ export function DeckCardSkeleton({
       </CardHeader>
 
       {/* ヒーロー画像 */}
-      <Skeleton className="aspect-2/1 w-full" />
+      {withImage && <Skeleton className="aspect-2/1 w-full" />}
 
       {/* 「デッキコード・戦績を見る」開閉ボタン（実体は32px） */}
       <div className="px-3 pt-2 pb-3">
@@ -148,26 +155,24 @@ export function DeckCardSkeleton({
   );
 }
 
+// 枚数が分からないときの骨格。リストは1行が低く一覧性が高いので、多めに5件分を出す
+const DEFAULT_LIST_HAS_CODES = Array.from({ length: 5 }, () => true);
+const DEFAULT_GALLERY_HAS_CODES = [true, true];
+
 export function DeckCardSkeletons({
   view = "gallery",
   // ★ボタンが出るかどうか（見た目のみ。高さは有無によらず同じ）。
   withFavorite = false,
-}: { view?: DeckCardView; withFavorite?: boolean } = {}) {
+  // 前に開いたときの一覧。先頭から順に、デッキコードがあるか。分からなければ null
+  hasCodes = null,
+}: { view?: DeckCardView; withFavorite?: boolean; hasCodes?: boolean[] | null } = {}) {
   if (view === "list") {
-    // リストは1行が低く一覧性が高いので、多めに5件分の骨格を表示する。
-    return (
-      <>
-        {Array.from({ length: 5 }).map((_, i) => (
-          <DeckListRowSkeleton key={i} withFavorite={withFavorite} />
-        ))}
-      </>
-    );
+    return (hasCodes ?? DEFAULT_LIST_HAS_CODES).map((_, i) => (
+      <DeckListRowSkeleton key={i} withFavorite={withFavorite} />
+    ));
   }
 
-  return (
-    <>
-      <DeckCardSkeleton withFavorite={withFavorite} />
-      <DeckCardSkeleton withFavorite={withFavorite} />
-    </>
-  );
+  return (hasCodes ?? DEFAULT_GALLERY_HAS_CODES).map((hasCode, i) => (
+    <DeckCardSkeleton key={i} withFavorite={withFavorite} withImage={hasCode} />
+  ));
 }

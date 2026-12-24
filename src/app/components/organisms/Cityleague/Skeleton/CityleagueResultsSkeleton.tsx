@@ -7,13 +7,18 @@ import { CityleagueResultSkeletons } from "@app/components/organisms/Cityleague/
 // スケジュール取得 → 結果取得 と進む間この見た目になるため、外側の入れ子
 // （space-y-3 pb-3 と gap-3 の列）まで実体と揃えておく。揃えないと
 // loading から実体へ切り替わった瞬間に一覧全体が縦へずれる。
-export default function CityleagueResultsSkeleton() {
+type Props = {
+  // 選択中のリーグ区分(1=オープン / 2=ジュニア / 3=シニア)。カードのチップに出す
+  leagueType: number;
+};
+
+export default function CityleagueResultsSkeleton({ leagueType }: Props) {
   return (
     <div className="flex flex-col items-center space-y-3 pb-3">
       <CityleagueScheduleHeaderSkeleton />
 
       <div className="flex flex-col w-full gap-3">
-        <CityleagueResultSkeletons />
+        <CityleagueResultSkeletons leagueType={leagueType} />
       </div>
     </div>
   );

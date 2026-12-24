@@ -7,21 +7,18 @@ import { Tabs, Tab } from "@heroui/react";
 import ScrollUpFloating from "@app/components/atoms/Floating/ScrollUpFloating";
 
 import CityleagueResults from "@app/components/organisms/Cityleague/CityleagueResults";
+import { CITYLEAGUE_TAB_BAR_POSITION } from "@app/components/organisms/Cityleague/cityleagueListLayout";
 
 import {
+  CITYLEAGUE_TAB_TITLES,
   CityleagueTab,
   DEFAULT_CITYLEAGUE_TAB,
   cityleagueTabToLeagueType,
 } from "@app/utils/cityleagueListPrefs";
 import { CityleagueListInitialData } from "@app/utils/cityleagueListServer";
 import { writeCityleagueSelectedTab } from "@app/utils/cityleagueSelectedTab";
-import { HEADER_BAR_X, TOP_CHROME } from "@app/utils/headerBar";
-
-const TAB_TITLES: Record<CityleagueTab, string> = {
-  league_type_1: "オープンリーグ",
-  league_type_3: "シニアリーグ",
-  league_type_2: "ジュニアリーグ",
-};
+import { TOP_CHROME } from "@app/utils/headerBar";
+import { TAB_PILL_UNTIL_MEASURED } from "@app/utils/tabPill";
 
 type Props = {
   // 過去の結果を探す軸チップ。サーバコンポーネントのまま受け取るため、props で差し込む。
@@ -120,21 +117,10 @@ export default function TemplateCityleagueResults({
           size="md"
           selectedKey={selectedKey}
           onSelectionChange={handleSelectionChange}
-          /*
-            上端をヘッダーの下端に合わせ(top-14=56px)、タブ自体は pt-1 で元の 60px に置く。
-            以前は top-15(60px)から始まっていたため、ヘッダー下端との間に 4px の透明な帯が
-            残り、そこと tabList の角丸のすき間から本文が透けて流れていた
-            (実測でこの帯のピクセルが 12px スクロールごとに 7.68% 変化)。
-            背景をページと同じ地色で不透明に敷いて塞ぐ。
-            lg はヘッダーが h-28 でタブの top-28 と一致するため隙間が無く、pt は 0 に戻す。
-            横位置(サイドバーの右・残り幅いっぱい)は HEADER_BAR_X に一本化してある。
-            以前の left-0 right-0 は、ログイン時のデスクトップでサイドバー(z-40)の上に
-            タブ(z-50)が被さっていた。
-          */
-          className={`fixed z-50 ${TOP_CHROME} top-14 lg:top-28 ${HEADER_BAR_X} pt-1 lg:pt-0 pl-1 pr-1 app-dot-bg-plain`}
+          className={`fixed z-50 ${TOP_CHROME} ${CITYLEAGUE_TAB_BAR_POSITION} pl-1 pr-1`}
           classNames={{
             cursor: "",
-            tab: "h-8",
+            tab: `h-8 ${TAB_PILL_UNTIL_MEASURED}`,
             tabList: "",
             tabContent: "font-bold",
           }}
@@ -145,9 +131,9 @@ export default function TemplateCityleagueResults({
             (改修前の HEAD を dev で動かして同じ警告を確認済み)、map をやめても消えない。
           */
         >
-          <Tab key="league_type_1" title={TAB_TITLES.league_type_1} />
-          <Tab key="league_type_3" title={TAB_TITLES.league_type_3} />
-          <Tab key="league_type_2" title={TAB_TITLES.league_type_2} />
+          <Tab key="league_type_1" title={CITYLEAGUE_TAB_TITLES.league_type_1} />
+          <Tab key="league_type_3" title={CITYLEAGUE_TAB_TITLES.league_type_3} />
+          <Tab key="league_type_2" title={CITYLEAGUE_TAB_TITLES.league_type_2} />
         </Tabs>
       </div>
 

@@ -51,8 +51,9 @@ export default function FixedTabBarSkeleton({
   barClassName = "bg-default-100",
 }: Props) {
   return (
+    // 文字が入りきらない幅では、実体(横にスクロールする)と同じく枠の端で切る
     <div className={`fixed z-50 ${TOP_CHROME} pl-1 pr-1 ${positionClassName}`}>
-      <div className={`flex w-full gap-2 rounded-medium p-1 ${barClassName}`}>
+      <div className={`flex w-full gap-2 overflow-hidden rounded-medium p-1 ${barClassName}`}>
         {labels
           ? // クラスは HeroUI の tabs(solid / default / md)のテーマに合わせる。w-full は、文字の長さで
             // 幅が変わる縮み方まで実物とそろえるため

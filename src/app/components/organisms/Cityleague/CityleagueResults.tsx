@@ -10,6 +10,7 @@ import { Button } from "@heroui/react";
 import { LuCirclePlus, LuTrophy, LuCalendar } from "react-icons/lu";
 
 import CityleagueResult from "@app/components/organisms/Cityleague/CityleagueResult";
+import { CITYLEAGUE_SCHEDULE_HEADER_CLASS } from "@app/components/organisms/Cityleague/cityleagueListLayout";
 import { CityleagueResultSkeletons } from "@app/components/organisms/Cityleague/Skeleton/CityleagueResultSkeleton";
 import CityleagueScheduleHeaderSkeleton from "@app/components/organisms/Cityleague/Skeleton/CityleagueScheduleHeaderSkeleton";
 
@@ -839,12 +840,7 @@ export default function CityleagueResults({
       {!isScheduleInitialized ? (
         <CityleagueScheduleHeaderSkeleton />
       ) : schedule ? (
-        /* 「開催中」を 1 行目に独立させ、シーズン名を 2 行目、期間を 3 行目に置く。
-           行の高さ(16/20/16)と gap-0.5 を決め打ちにして
-           2(border) + 16(py-2) + 16 + 2 + 20 + 2 + 16 = 74px に固定する(実測で一致)。
-           mt-2 は、すぐ上の固定バー(CityleagueBrowseBar)にくっついて見えないための余白。
-           骨格(CityleagueScheduleHeaderSkeleton)と同じ寸法なので、変えるときは両方直すこと */
-        <div className="mt-2 w-full rounded-2xl bg-violet-500/15 border border-violet-500/30 px-4 py-2 flex flex-col items-center gap-0.5">
+        <div className={CITYLEAGUE_SCHEDULE_HEADER_CLASS}>
           <span className="flex h-4 shrink-0 items-center gap-1">
             {isOngoing && (
               <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse shrink-0" />
@@ -923,7 +919,7 @@ export default function CityleagueResults({
         )}
 
         {/* ローディング表示 */}
-        {!isInitialLoaded && <CityleagueResultSkeletons />}
+        {!isInitialLoaded && <CityleagueResultSkeletons leagueType={league_type} />}
         {isInitialLoaded && isLoading && <Spinner size="lg" className="pt-0" />}
 
         {isInitialLoaded && !isLoading && hasMore && (

@@ -79,4 +79,20 @@ describe("RecordDetailSkeleton", () => {
     expect(text.className).toContain("invisible");
     expect(text.closest("[aria-hidden=true]")).toBeTruthy();
   });
+
+  it("対戦の下に出る案内は、出ると分かっているときだけ、どちらか1枚を置く", () => {
+    const { container, rerender } = render(<RecordDetailSkeleton nextCard={null} />);
+    const gym = () => within(container).queryByTestId("next-gym-prompt-skeleton");
+    const step = () => within(container).queryByTestId("next-step-card-skeleton");
+    expect([gym(), step()]).toEqual([null, null]);
+
+    rerender(<RecordDetailSkeleton nextCard={{ kind: "gym" }} />);
+    expect(gym()).toBeTruthy();
+    expect(step()).toBeNull();
+
+    const view = { opponents: [], deck: null, nextTry: null, lastLostMatchId: "m1" };
+    rerender(<RecordDetailSkeleton nextCard={{ kind: "step", view }} />);
+    expect(gym()).toBeNull();
+    expect(step()).toBeTruthy();
+  });
 });

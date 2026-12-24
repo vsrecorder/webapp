@@ -1,15 +1,24 @@
 import { Card, CardBody } from "@heroui/react";
 
+import {
+  NextGymPromptPlacement,
+  nextGymPromptCardProps,
+} from "@app/components/organisms/NextGym/nextGymPromptCardProps";
+
 /*
- * 案A「次はどこで対戦する？」のホームでの骨格(SECOND_WEEK_PLAN.md)。
+ * 案A「次はどこで対戦する？」の骨格。ホームと記録詳細で使う(SECOND_WEEK_PLAN.md)。
  *
  * 実体(NextGymPromptCard)は表示の計測を送るので、骨格として描かずに同じ寸法の骨格を別に持つ
  * (おかえりカードと同じ事情)。実体は中身によらず行の数が同じ(お店の名前・予定は1行で切る)
  * なので、骨格も1種類でよい。各行の高さは実体と同じ指定にしてある。
  */
-export default function NextGymPromptCardSkeleton() {
+export default function NextGymPromptCardSkeleton({
+  placement,
+}: {
+  placement: NextGymPromptPlacement;
+}) {
   return (
-    <Card className="border-2 border-primary bg-primary/5">
+    <Card {...nextGymPromptCardProps(placement)} data-testid="next-gym-prompt-skeleton">
       <CardBody className="flex flex-col gap-2 p-4">
         {/* 見出しと × (h-6) */}
         <div className="flex h-6 items-center justify-between gap-2">

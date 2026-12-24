@@ -29,6 +29,7 @@ import HScrollRow from "@app/components/atoms/HScrollRow";
 import KizunaDeckSprites from "@app/components/molecules/KizunaDeckSprites";
 import ChoiceButtonGroup from "@app/components/molecules/ChoiceButtonGroup";
 import MatchMemoChips from "@app/components/molecules/MatchMemoChips";
+import { preloadRecordNextGymPrompt } from "@app/components/organisms/NextGym/RecordNextGymPrompt";
 import { rememberRecordShape, rememberRecordMatchCount } from "@app/utils/recordSkeletonHint";
 import { MATCH_MEMO_MIN_ROWS, MATCH_MEMO_PLACEHOLDER } from "@app/utils/matchMemoTemplate";
 import OfficialEventGuideNote from "@app/components/molecules/OfficialEventGuideNote";
@@ -491,6 +492,8 @@ export default function TemplateQuickRecordCreate({
       // 遷移先の骨格を、この記録の形と対戦の件数(このフォームは必ず1件)に合わせる
       rememberRecordShape(record);
       rememberRecordMatchCount(record.id, 1);
+      // 過去の日付で作った記録には「次はどこで対戦する？」が出ることがある
+      preloadRecordNextGymPrompt(record);
       savedPartsRef.current = {};
 
       if (toastId) closeToast(toastId);

@@ -5,6 +5,7 @@ import { SWRConfig } from "swr";
 
 // カードの中身は NextStepCard のテストで見る。ここは出す・出さないだけを見る
 vi.mock("@app/components/organisms/NextStep/NextStepCard", () => ({
+  NextStepCardSkeleton: () => <div>次に向けての骨格</div>,
   default: ({ onDismiss }: { onDismiss: () => void }) => (
     <div>
       次に向けてのカード
@@ -16,6 +17,12 @@ vi.mock("@app/components/organisms/NextStep/NextStepCard", () => ({
 import { MatchType } from "@app/types/match";
 import { RecordGetByIdResponseType } from "@app/types/record";
 import { NEXT_STEP_DISMISSED_KEY } from "@app/utils/nextStep";
+import { NextStepView } from "@app/utils/nextStepView";
+import {
+  RecordNextCard,
+  recordSkeletonHint,
+  rememberRecordNextCard,
+} from "@app/utils/recordSkeletonHint";
 
 import RecordNextStepCard from "./RecordNextStepCard";
 
@@ -72,12 +79,21 @@ function calledUrls(fetchMock: ReturnType<typeof stubFetch>): string[] {
   return fetchMock.mock.calls.map((call) => String(call[0]));
 }
 
-function renderCard(matches: MatchType[] | null) {
-  return render(
-    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-      <RecordNextStepCard record={record} matches={matches} onWriteNextTry={vi.fn()} />
-    </SWRConfig>,
+function renderCard(matches: MatchType[] | null, loadingMatches = false) {
+  const cache = new Map();
+  const element = (m: MatchType[] | null, loading: boolean) => (
+    <SWRConfig value={{ provider: () => cache, dedupingInterval: 0 }}>
+      <RecordNextStepCard
+        record={record}
+        matches={m}
+        loadingMatches={loading}
+        onWriteNextTry={vi.fn()}
+      />
+    </SWRConfig>
   );
+  const { rerender } = render(element(matches, loadingMatches));
+
+  return { loaded: (m: MatchType[] | null) => rerender(element(m, false)) };
 }
 
 // 出さないことを確かめる前に、取得が落ち着くのを待つ
@@ -90,6 +106,9 @@ describe("RecordNextStepCard", () => {
   beforeEach(() => {
     localStorage.clear();
     document.cookie = "nextGymPromptDismissed=; max-age=0; path=/";
+    document.cookie = "nextStepDismissed=; max-age=0; path=/";
+    // 前のテストで覚えた手がかりを「知らない」に戻す
+    rememberRecordNextCard(RECORD_ID, undefined as unknown as RecordNextCard);
   });
 
   afterEach(() => {
@@ -167,5 +186,67 @@ describe("RecordNextStepCard", () => {
     renderCard(losing());
 
     expect(await screen.findByText("次に向けてのカード")).toBeTruthy();
+  });
+
+  const step: RecordNextCard = {
+    kind: "step",
+    view: { opponents: [], deck: null, nextTry: null, lastLostMatchId: "m1" } as NextStepView,
+  };
+
+  it("骨格に置いてあったカードは、決まるまで骨格のまま続けてから実体に替える", async () => {
+    rememberRecordNextCard(RECORD_ID, step);
+    stubFetch();
+    const { loaded } = renderCard(null, true);
+    expect(screen.getByText("次に向けての骨格")).toBeTruthy();
+
+    // 対戦一覧が届いても、API の答えが出るまでは消さない
+    loaded(losing());
+    expect(screen.getByText("次に向けての骨格")).toBeTruthy();
+
+    expect(await screen.findByText("次に向けてのカード")).toBeTruthy();
+    expect(screen.queryByText("次に向けての骨格")).toBeNull();
+  });
+
+  it("骨格に置いてあっても、出さないと決まれば消す。対戦一覧が取れなかったときも残さない", async () => {
+    rememberRecordNextCard(RECORD_ID, step);
+    stubFetch({ nextStep: { show: false } });
+    renderCard(losing());
+    await waitFor(() => expect(screen.queryByText("次に向けての骨格")).toBeNull());
+    expect(recordSkeletonHint(RECORD_ID).nextCard).toBeNull();
+
+    cleanup();
+    rememberRecordNextCard(RECORD_ID, step);
+    const { loaded } = renderCard(null, true);
+    loaded(null);
+    expect(screen.queryByText("次に向けての骨格")).toBeNull();
+  });
+
+  it("手がかりが無ければ、決まるまで何も置かない", async () => {
+    stubFetch();
+    renderCard(null, true);
+    expect(screen.queryByText("次に向けての骨格")).toBeNull();
+  });
+
+  it("どちらのカードが出たかを、次に開くときの骨格のために覚える", async () => {
+    stubFetch();
+    renderCard(losing());
+    await screen.findByText("次に向けてのカード");
+    await waitFor(() =>
+      expect(recordSkeletonHint(RECORD_ID).nextCard).toMatchObject({
+        kind: "step",
+        view: { opponents: [{ name: "サーナイトex" }] },
+      }),
+    );
+
+    // 閉じたら、もう出ないと覚え直す。サーバにも伝わるよう cookie に写す
+    fireEvent.click(screen.getByRole("button", { name: "閉じる" }));
+    await waitFor(() => expect(recordSkeletonHint(RECORD_ID).nextCard).toBeNull());
+    expect(decodeURIComponent(document.cookie)).toContain(`nextStepDismissed=["${RECORD_ID}"]`);
+
+    cleanup();
+    localStorage.clear();
+    stubFetch({ nextGym: { show: true, record_id: RECORD_ID, shop: null, next_event: null } });
+    renderCard(losing());
+    await waitFor(() => expect(recordSkeletonHint(RECORD_ID).nextCard).toEqual({ kind: "gym" }));
   });
 });

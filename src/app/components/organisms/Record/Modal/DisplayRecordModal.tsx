@@ -37,6 +37,7 @@ import UsedDeckById from "@app/components/organisms/Deck/UsedDeckById";
 import DeleteRecordModal from "@app/components/organisms/Record/Modal/DeleteRecordModal";
 import ShareRecordModal from "@app/components/organisms/Record/Modal/ShareRecordModal";
 
+import { MatchGetResponseType } from "@app/types/match";
 import { RecordGetByIdResponseType } from "@app/types/record";
 import { OfficialEventGetByIdResponseType } from "@app/types/official_event";
 import { TonamelEventGetByIdResponseType } from "@app/types/tonamel_event";
@@ -48,6 +49,7 @@ import { deckAnchorId } from "@app/utils/deckModalReopen";
 import { saveReturnAnchorTop, writeReturnTarget } from "@app/utils/returnTarget";
 import { useModalDragToClose } from "@app/hooks/useModalDragToClose";
 import { useRecordMatches } from "@app/hooks/useRecordMatches";
+import { useRecordNextStep } from "@app/hooks/useRecordNextStep";
 import { useRecordNextTries } from "@app/hooks/useRecordNextTries";
 import { useModalEntered } from "@app/hooks/useModalEntered";
 import { closingPassthroughClassNames } from "@app/utils/modal";
@@ -103,15 +105,24 @@ async function fetchDeckForShare(id: string): Promise<DeckGetByIdResponseType> {
 // コンポーネント
 
 /*
- * 前回の「次に試すこと」を、記録詳細ページへ移る前に取っておく。モーダルには出さない。
+ * 前回の「次に試すこと」と、対戦の下に出る案内(「次はどこで対戦する？」「次に向けて」)を、
+ * 記録詳細ページへ移る前に取っておく。モーダルには出さない。
  * 詳細ページのカードを、骨格の時点から出すためのもの(骨格の手がかりとして覚える)。
  */
-function NextTriesPrefetch({ record }: { record: RecordGetByIdResponseType }) {
+function DetailPrefetch({
+  record,
+  matches,
+}: {
+  record: RecordGetByIdResponseType;
+  // 対戦一覧。取得前・取得失敗は null
+  matches: MatchGetResponseType[] | null;
+}) {
   useRecordNextTries({
     recordId: record.id,
     deckId: record.deck_id,
     eventDate: record.event_date,
   });
+  useRecordNextStep(record, matches);
 
   return null;
 }
@@ -445,7 +456,7 @@ export default function DisplayRecordModal({
                 </div>
               </ModalHeader>
 
-              <NextTriesPrefetch record={record} />
+              <DetailPrefetch record={record} matches={matchesFailed ? null : matches} />
 
               <ModalBody className="px-1 pb-6 gap-4 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] scrollbar-none">
                 {/* ヒーロー：イベント情報＋戦績(勝率リング・勝敗)＋使用デッキ＋対戦結果＋集計対象外バナー */}

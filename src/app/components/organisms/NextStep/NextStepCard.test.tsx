@@ -19,8 +19,9 @@ import { LabArchetypeType, NextStepDeckType } from "@app/types/next_step";
 import { WeeklyDeckUsageStatType } from "@app/types/weekly_deck_usage_stat";
 import { sendDailyActivity } from "@app/utils/dailyActivity";
 import { NextStepSummary } from "@app/utils/nextStep";
+import { nextStepView } from "@app/utils/nextStepView";
 
-import NextStepCard from "./NextStepCard";
+import NextStepCard, { NextStepCardSkeleton } from "./NextStepCard";
 
 const summary: NextStepSummary = {
   eligible: true,
@@ -71,19 +72,13 @@ const envStat = {
   decks: [usageRow("0887", 20, 0.2), usageRow("0282", 12, 0.123)],
 } as WeeklyDeckUsageStatType;
 
-type Overrides = Partial<React.ComponentProps<typeof NextStepCard>>;
+const material = { summary, deck, archetypes, envStat };
+
+type Overrides = Partial<Parameters<typeof nextStepView>[0]>;
 
 function renderCard(overrides: Overrides = {}) {
-  const props = {
-    summary,
-    deck,
-    archetypes,
-    envStat,
-    onWriteNextTry: vi.fn(),
-    onDismiss: vi.fn(),
-    ...overrides,
-  };
-  render(<NextStepCard {...props} />);
+  const props = { onWriteNextTry: vi.fn(), onDismiss: vi.fn() };
+  render(<NextStepCard view={nextStepView({ ...material, ...overrides })} {...props} />);
   return props;
 }
 
@@ -206,5 +201,21 @@ describe("NextStepCard", () => {
       "next_step_card_dismiss",
       expect.any(Object),
     );
+  });
+
+  // 高さが中身で決まるので、骨格にも同じ文・同じボタンを見えない形で敷く
+  it("骨格は、実体と同じ中身を見えない形で敷く。計測は送らず、押せるものを置かない", () => {
+    const view = nextStepView({ ...material, summary: { ...summary, nextTry: "先にボスを使う" } });
+    const { container } = render(<NextStepCardSkeleton view={view} />);
+
+    expect(screen.getByText("次に向けて")).toBeTruthy();
+    for (const text of ["サーナイトex", "環境で2番目に多い", "リザードンex", "先にボスを使う"]) {
+      expect(screen.getByText(text).className).toContain("invisible");
+    }
+    expect(container.querySelector("[aria-hidden=true]")?.textContent).toContain("入賞デッキ");
+
+    expect(container.querySelectorAll("a, button:not([disabled])")).toHaveLength(0);
+    expect(sendGAEvent).not.toHaveBeenCalled();
+    expect(sendDailyActivity).not.toHaveBeenCalled();
   });
 });

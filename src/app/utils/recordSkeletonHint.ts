@@ -3,6 +3,9 @@ import { MatchNextTryType } from "@app/types/match_next_try";
 import { RecordGetByIdResponseType } from "@app/types/record";
 import { REGULATION_ID_STANDARD } from "@app/types/regulation";
 import { TagType } from "@app/types/tag";
+import { readClientCookie } from "@app/utils/clientCookie";
+import { NEXT_GYM_PROMPT_DISMISSED_COOKIE, isNextGymPromptDismissed } from "@app/utils/nextGym";
+import { NextStepView } from "@app/utils/nextStepView";
 
 /*
  * 記録の骨格を実体に合わせるための手がかり(使用デッキの有無・対戦の件数・タグなど)を、
@@ -31,11 +34,19 @@ export type RecordShape = {
   tags: TagType[];
 };
 
+/*
+ * 対戦結果の下に出る案内。どちらか1枚まで。出ないと分かっているときは null
+ *   gym  … 「次はどこで対戦する？」。中身によらず高さが同じなので、出ることだけ分かればよい
+ *   step … 「次に向けて」。高さが中身で決まる
+ */
+export type RecordNextCard = { kind: "gym" } | { kind: "step"; view: NextStepView } | null;
+
 export type RecordSkeletonHint = Partial<RecordShape> & {
   // 対戦の件数
   matchCount?: number;
   // 前回の「次に試すこと」。空なら、カードが出ないと分かっている
   nextTries?: MatchNextTryType[];
+  nextCard?: RecordNextCard;
 };
 
 export function recordShape(
@@ -83,6 +94,22 @@ export function rememberRecordNextTries(recordId: string, nextTries: MatchNextTr
   remember(recordId, { nextTries });
 }
 
+export function rememberRecordNextCard(recordId: string, nextCard: RecordNextCard): void {
+  remember(recordId, { nextCard });
+}
+
+/*
+ * Myジムを登録したら「次はどこで対戦する？」はどの記録にも出なくなる。代わりに
+ * 「次に向けて」が出るかは分からないので、「無い」ではなく「知らない」に戻す。
+ */
+export function forgetRecordNextGymCards(): void {
+  for (const [recordId, hint] of hintByRecordId) {
+    if (hint.nextCard?.kind === "gym") {
+      hintByRecordId.set(recordId, { ...hint, nextCard: undefined });
+    }
+  }
+}
+
 /*
  * まだ覚えていないことだけを覚える。覚えていることのほうが新しいかもしれない画面で使う
  * (「続きを記録」バー。対戦や使用デッキを変えた直後は、取り直しが終わるまで古い)。
@@ -95,5 +122,16 @@ export function rememberRecordIfUnknown(recordId: string, hint: RecordSkeletonHi
 
 // このタブで覚えていること。覚えていない項目は入らない(骨格は既定の形で描く)
 export function recordSkeletonHint(recordId: string | null | undefined): RecordSkeletonHint {
-  return (recordId && hintByRecordId.get(recordId)) || {};
+  const hint = (recordId && hintByRecordId.get(recordId)) || {};
+
+  // 覚えたあとに × で閉じた案内は、もう出ない(代わりに何が出るかは分からない)
+  if (
+    recordId &&
+    hint.nextCard?.kind === "gym" &&
+    isNextGymPromptDismissed(readClientCookie(NEXT_GYM_PROMPT_DISMISSED_COOKIE), recordId)
+  ) {
+    return { ...hint, nextCard: undefined };
+  }
+
+  return hint;
 }

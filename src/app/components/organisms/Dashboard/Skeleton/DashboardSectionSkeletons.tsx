@@ -19,7 +19,7 @@ import EnvironmentWindowCardSkeleton from "@app/components/organisms/Dashboard/S
 import FirstRecordCtaCardSkeleton from "@app/components/organisms/Dashboard/Skeleton/FirstRecordCtaCardSkeleton";
 import RecordingNowCardSkeleton from "@app/components/organisms/Dashboard/Skeleton/RecordingNowCardSkeleton";
 import WinbackCardSkeleton from "@app/components/organisms/Dashboard/Skeleton/WinbackCardSkeleton";
-import NextGymPromptCardSkeleton from "@app/components/organisms/Dashboard/Skeleton/NextGymPromptCardSkeleton";
+import NextGymPromptCardSkeleton from "@app/components/organisms/NextGym/NextGymPromptCardSkeleton";
 import NextBattleCardSkeleton from "@app/components/organisms/Dashboard/Skeleton/NextBattleCardSkeleton";
 
 import {
@@ -129,7 +129,7 @@ export default function DashboardBlockSkeleton({
       return <RecordingNowCardSkeleton withNextTry />;
 
     case "next_gym_prompt":
-      return <NextGymPromptCardSkeleton />;
+      return <NextGymPromptCardSkeleton placement="home" />;
 
     case "next_battle":
       return <NextBattleCardSkeleton />;

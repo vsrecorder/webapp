@@ -3,6 +3,7 @@ import { parseMatchNextTries } from "@app/types/match_next_try";
 import { RecordGetByIdResponseType } from "@app/types/record";
 import { todayJSTDateString } from "@app/utils/date";
 import { nextTriesQuery, showsNextTries } from "@app/utils/nextTries";
+import { getRecordNextCard } from "@app/utils/recordNextCardServer";
 import { RecordSkeletonHint, recordShape } from "@app/utils/recordSkeletonHint";
 import { fetchUpstream, upstreamUrl } from "@app/utils/upstream";
 import { signUpstreamToken } from "@app/utils/upstreamToken";
@@ -31,9 +32,25 @@ async function getOrNull<T>(
   }
 }
 
+/*
+ * 上限までに終わらなければ undefined(分からない)。中で呼ぶ処理には、時間切れの合図を
+ * 受け取らず、上流に繋ぎ直して待つものもある(getHomeRecordsHead など)ので、外から打ち切る。
+ */
+async function withinLimit<T>(promise: Promise<T>, signal: AbortSignal): Promise<T | undefined> {
+  return Promise.race([
+    promise.catch(() => undefined),
+    new Promise<undefined>((resolve) => {
+      if (signal.aborted) resolve(undefined);
+      else signal.addEventListener("abort", () => resolve(undefined), { once: true });
+    }),
+  ]);
+}
+
 export async function getRecordSkeletonHint(
   userId: string,
   recordId: string,
+  // cookie の値を名前で引く(閉じた案内を骨格に置かないため)
+  cookie: (name: string) => string | undefined,
 ): Promise<RecordSkeletonHint> {
   const headers: HeadersInit = {
     Accept: "application/json",
@@ -61,22 +78,33 @@ export async function getRecordSkeletonHint(
 
   // 前回の「次に試すこと」は使用デッキが分からないと取れないので、記録のあとに取る。
   // カードを出す記録(使用デッキがあり、開催日が今日以降)だけなので、ほかの記録は待たない
-  const nextTries = showsNextTries(
+  const showsTries = showsNextTries(
     { deckId: record.deck_id, eventDate: record.event_date },
     todayJSTDateString(),
-  )
-    ? (parseMatchNextTries(
-        await getOrNull<unknown>(
+  );
+  const summary = summaries?.summaries?.find((s) => s.record_id === recordId);
+
+  const [nextTries, nextCard] = await Promise.all([
+    showsTries
+      ? getOrNull<unknown>(
           upstreamUrl`/api/v1beta/matches/next_tries?${nextTriesQuery(record.deck_id, recordId)}`,
           headers,
           signal,
-        ),
-      ) ?? undefined)
-    : [];
+        ).then((json) => parseMatchNextTries(json) ?? undefined)
+      : [],
+    // 対戦の下に出る案内。対戦の件数・勝敗が分からなければ決められない
+    summary
+      ? withinLimit(
+          getRecordNextCard({ userId, headers, record, summary, cookie, signal }),
+          signal,
+        )
+      : undefined,
+  ]);
 
   return {
     ...recordShape(record),
     nextTries,
-    matchCount: summaries?.summaries?.find((s) => s.record_id === recordId)?.total,
+    nextCard,
+    matchCount: summary?.total,
   };
 }

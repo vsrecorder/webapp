@@ -60,6 +60,8 @@ export type DecksInitialDataType = {
   kizuna: KizunaType | null;
   // 全期間の戦績
   usage: DeckUsageStatType | null;
+  // 利用中が0件のときだけ調べる、アーカイブ済みのデッキの有無。調べていない・取れなければ null
+  hasArchived: boolean | null;
 };
 
 // デッキ詳細(/decks/[id])の初期表示のためにサーバで取っておくデータ。

@@ -54,6 +54,19 @@ export const getDecksInitialData = cache(
     ),
   ]);
 
+  /*
+   * 利用中が0件なら、アーカイブ済みの有無まで確かめる。「デッキが1つも無い人」には状態切替の
+   * バーを出さないので、分からないまま描くと、ブラウザで調べ終えたときにバーの分だけ下が動く。
+   */
+  const noDecksInUse = !archived && Array.isArray(decks?.decks) && decks.decks.length === 0;
+  const archivedDecks = noDecksInUse
+    ? await getFirst<DeckGetResponseType>(
+        "archived decks",
+        upstreamUrl`/api/v1beta/decks?limit=1&archived=true&cursor=`,
+        headers,
+      )
+    : null;
+
   return {
     // 描画ごとに振る。戻る操作で使い回されたかをクライアントが見分けるために使う
     renderId: crypto.randomUUID(),
@@ -61,6 +74,7 @@ export const getDecksInitialData = cache(
     decks: decks && Array.isArray(decks.decks) ? toDeckPage(decks) : null,
     kizuna,
     usage,
+    hasArchived: Array.isArray(archivedDecks?.decks) ? archivedDecks.decks.length > 0 : null,
   };
   },
 );

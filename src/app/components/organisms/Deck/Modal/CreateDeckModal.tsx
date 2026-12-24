@@ -24,6 +24,7 @@ import { PokemonSpriteType, DeckPokemonSpriteType } from "@app/types/pokemon_spr
 import { DeckCreateRequestType } from "@app/types/deck";
 import PokemonSprite from "@app/components/atoms/PokemonSprite";
 import TagSelectorAccordion from "@app/components/organisms/Tag/TagSelectorAccordion";
+import { forgetInUseDeckList } from "@app/utils/deckListShape";
 import { triggerNotificationsRefresh } from "@app/utils/notificationEvents";
 import { scrollIntoViewAfterKeyboard } from "@app/utils/keyboard";
 import { MAX_DECK_NAME_LENGTH, countTextLength } from "@app/utils/textLength";
@@ -303,6 +304,7 @@ export default function CreateDeckModal({
       });
 
       triggerNotificationsRefresh();
+      forgetInUseDeckList();
 
       onCreated();
       onClose();

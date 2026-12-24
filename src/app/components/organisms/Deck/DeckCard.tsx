@@ -626,8 +626,9 @@ export default function DeckCard({
                      アイコンの下端から決まって行が 18.5px に膨らむ(戦績ありは 17px)。
                      アイコンを baseline 揃えから外し(self-center)、文字の baseline で揃える */
                   <span className="flex min-w-0 items-baseline gap-1 text-default-400">
-                    <LuSwords className="self-center text-[0.6875rem] shrink-0" />
-                    対戦なし
+                    {/* 幅 320px の端末では、アイコンを省かないと「対戦なし」が2行に折れてカードが伸びる */}
+                    <LuSwords className="self-center text-[0.6875rem] shrink-0 max-[359px]:hidden" />
+                    <span className="truncate">対戦なし</span>
                   </span>
                 )}
                 {kizunaLevel != null && <KizunaLevelInline level={kizunaLevel} />}

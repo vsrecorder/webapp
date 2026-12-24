@@ -27,6 +27,7 @@ import DeckStatusToggle from "@app/components/molecules/DeckStatusToggle";
 import DeckViewToggle from "@app/components/molecules/DeckViewToggle";
 
 import { DecksInitialDataType } from "@app/types/deck";
+import { rememberHasArchivedDecks } from "@app/utils/deckListShape";
 import { useIsFreshServerRender } from "@app/utils/serverRenderFreshness";
 import {
   DecksTab,
@@ -35,6 +36,14 @@ import {
 } from "@app/utils/decksSelectedTab";
 
 const INITIAL_LOAD_STATE: DeckListLoadState = { isInitialLoaded: false, isEmpty: false, hasItems: false };
+
+// サーバで取った1ページ目から、最初の描画の時点の読み込み状態を決める(Decks の判定と同じ規則)
+function initialLoadState(initial: DecksInitialDataType | undefined): DeckListLoadState {
+  if (!initial?.decks || !initial.kizuna) return INITIAL_LOAD_STATE;
+
+  const hasItems = initial.decks.decks.length > 0;
+  return { isInitialLoaded: true, isEmpty: !hasItems && !initial.decks.has_next, hasItems };
+}
 
 type TabKey = "inuse" | "archived";
 
@@ -75,22 +84,24 @@ export default function TemplateDecks({ userId, initial, initialTab }: Props) {
   /*
    * 選択中のタブ。利用者が切り替える(userTab)までは、ブラウザで決め直した初期タブ:
    * 遷移再開フラグ(reopenDeckModalArchived)が立っていればそちらを優先し、なければ cookie に
-   * 保存済みのタブ(通常はサーバ描画と同じ)。骨格(DeckListSkeleton)と同じ規則で決める
+   * 保存済みのタブ(通常はサーバ描画と同じ)。骨格(DeckListPageSkeleton)と同じ規則で決める
    * (食い違うと骨格→実体でカードの高さが変わる)。サーバ描画とハイドレーションでは serverTab。
    */
   const [userTab, setUserTab] = useState<TabKey | null>(null);
   const clientInitialTab = useClientValue(readDecksInitialTab, serverTab);
   const selectedKey: TabKey = userTab ?? clientInitialTab;
   // 表示中の一覧(Decks)の読み込み状態。ヘッダー(状態切替・表示切替)の出し分けに使う。
-  const [loadState, setLoadState] = useState<DeckListLoadState>(INITIAL_LOAD_STATE);
+  // サーバで取れていれば最初から分かる。通知を待つと、0件の人にも一瞬バーの骨格が出て下が動く
+  const [loadState, setLoadState] = useState<DeckListLoadState>(() => initialLoadState(initial));
   // 利用中タブが空か（null=未判定）。デッキが1つも無い新規ユーザーの検出に使う。
-  const [inUseEmpty, setInUseEmpty] = useState<boolean | null>(null);
-  // 利用中が空になった回数。空になるたびにアーカイブ済みの有無を確認し直すための番号で、
-  // 確認結果(archivedCheck)はこの番号と一致するものだけを有効とみなす。
-  const [emptyToken, setEmptyToken] = useState(0);
-  // アーカイブ済みにデッキがあるかの確認結果。利用中が空のときだけ確認する。
-  const [archivedCheck, setArchivedCheck] = useState<{ token: number; has: boolean } | null>(null);
-  const hasArchivedDecks = archivedCheck?.token === emptyToken ? archivedCheck.has : null;
+  const [inUseEmpty, setInUseEmpty] = useState<boolean | null>(() =>
+    serverTab === "inuse" && loadState.isInitialLoaded ? loadState.isEmpty : null,
+  );
+  // アーカイブ済みにデッキがあるか（null=未確認）。利用中が空のときだけ確認する。
+  // サーバが確かめていればその値から始める(戻る操作で使い回された値は古いかもしれないので使わない)
+  const [hasArchivedDecks, setHasArchivedDecks] = useState<boolean | null>(
+    isInitialFresh ? (initial?.hasArchived ?? null) : null,
+  );
   /*
    * 戻り遷移でデッキモーダルを再開する対象デッキが、アーカイブ済みタブ側か
    * （null=再開対象なし）。対象タブの Decks にだけ自動追加読み込みを担わせる。
@@ -153,7 +164,8 @@ export default function TemplateDecks({ userId, initial, initialTab }: Props) {
       setLoadState(state);
       if (selectedKey !== "inuse") return;
       setInUseEmpty(state.isEmpty);
-      if (state.isEmpty) setEmptyToken((token) => token + 1);
+      // 次に空になったときに確認し直す(アーカイブで有無が変わっているため)
+      if (!state.isEmpty) setHasArchivedDecks(null);
     },
     [selectedKey],
   );
@@ -170,12 +182,10 @@ export default function TemplateDecks({ userId, initial, initialTab }: Props) {
 
   // 利用中が空になったときだけ、アーカイブ済みデッキの有無を一度確認する。
   // これで「デッキが1つも無い（新規ユーザー）」と「利用中は空だがアーカイブ済みはある」を区別する。
-  // 空になるたび(emptyToken が進むたび)に確認する。利用中に1件でもあれば確認しない
-  // (古い確認結果は番号が合わなくなるので自然に無効になる)。
+  // 利用中に1件でもあれば確認しない(確認結果も handleLoadStateChange で捨てる)。
   useEffect(() => {
-    if (inUseEmpty !== true) return;
+    if (inUseEmpty !== true || hasArchivedDecks !== null) return;
 
-    const token = emptyToken;
     let cancelled = false;
     (async () => {
       try {
@@ -185,22 +195,27 @@ export default function TemplateDecks({ userId, initial, initialTab }: Props) {
         });
         if (!res.ok) {
           // 判定できないときはタブを残す側に倒し、アーカイブ済みへ辿れなくなるのを防ぐ。
-          if (!cancelled) setArchivedCheck({ token, has: true });
+          if (!cancelled) setHasArchivedDecks(true);
           return;
         }
         const data = await res.json();
-        if (!cancelled) {
-          setArchivedCheck({ token, has: Array.isArray(data?.decks) && data.decks.length > 0 });
-        }
+        if (!cancelled) setHasArchivedDecks(Array.isArray(data?.decks) && data.decks.length > 0);
       } catch {
-        if (!cancelled) setArchivedCheck({ token, has: true });
+        if (!cancelled) setHasArchivedDecks(true);
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [inUseEmpty, emptyToken]);
+  }, [inUseEmpty, hasArchivedDecks]);
+
+  // 次に開くときの骨格のために、アーカイブ済みの有無を覚える
+  useEffect(() => {
+    if (inUseEmpty === true && hasArchivedDecks !== null) {
+      rememberHasArchivedDecks(hasArchivedDecks);
+    }
+  }, [inUseEmpty, hasArchivedDecks]);
 
   // デッキが1つも無い（新規ユーザー）ときはタブを隠す。判定中は隠す側に倒し、
   // アーカイブ済みにデッキがあると分かった場合のみタブを残す（common caseのちらつき回避）。

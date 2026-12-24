@@ -70,6 +70,7 @@ import { useDeckEnvWinRate } from "@app/hooks/useDeckEnvWinRate";
 import { useClientValue } from "@app/hooks/useClientValue";
 import { useSeededResource } from "@app/hooks/useSeededResource";
 import { useSyncOnChange } from "@app/hooks/useSyncOnChange";
+import { refreshPrefetchedPages } from "@app/utils/routerCacheClient";
 import { useIsFreshServerRender } from "@app/utils/serverRenderFreshness";
 
 import { DeckDetailInitialDataType, DeckGetByIdResponseType } from "@app/types/deck";
@@ -269,6 +270,9 @@ export default function DeckById({
       () => {
         clearReopenFlagsOnBack(DECK_MODAL_REOPEN_KEYS);
         router.replace("/decks");
+        // 利用中のデッキが変わると、ホームの相棒デッキも変わる。一覧へ移り始めてから呼ぶ
+        // (先に呼ぶと、削除したデッキのこのページが描き直されて 404 が見える)
+        refreshPrefetchedPages();
       },
       { fallbackHref: "/decks" },
     );

@@ -17,6 +17,10 @@ vi.mock("@heroui/react", async (importOriginal) => ({
 }));
 const toastTitles = () => addToast.mock.calls.map(([props]) => props.title);
 
+// 捨てる処理はサーバーアクションを呼ぶので、呼んだことだけを見る
+const { refreshPrefetchedPages } = vi.hoisted(() => ({ refreshPrefetchedPages: vi.fn() }));
+vi.mock("@app/utils/routerCacheClient", () => ({ refreshPrefetchedPages }));
+
 // アイコン一覧(/api/pokemon-sprites)・デッキコード確認とも、ここでは空で返しておく。
 // 一覧が届く前でも id から画像を組めることの確認も兼ねる。
 beforeEach(() => {
@@ -31,6 +35,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   addToast.mockClear();
+  refreshPrefetchedPages.mockClear();
 });
 
 // PokemonSprite は id(先頭ゼロ除去)を alt に出す。アイコン無しは "unknown"
@@ -143,6 +148,7 @@ describe("CreateDeckModal", () => {
 
       expect(nameInput().value).toBe("入力したデッキ名");
       expect(onCreated).not.toHaveBeenCalled();
+      expect(refreshPrefetchedPages).not.toHaveBeenCalled();
       expect(onOpenChange).not.toHaveBeenCalled();
 
       fireEvent.click(registerButton());
@@ -181,6 +187,8 @@ describe("CreateDeckModal", () => {
       await waitFor(() => expect(onOpenChange).toHaveBeenCalled());
       expect(postCount()).toBe(1);
       expect(document.cookie).toContain("deckListShape=-.e");
+      // 捨てないと、ホームに戻ったときに登録する前の相棒デッキ(初めての登録なら何も無し)が出る
+      expect(refreshPrefetchedPages).toHaveBeenCalledTimes(1);
     });
 
     // 保存は済んでいるので、開いたままにすると、もう一度押して同じデッキが二重に登録される

@@ -111,7 +111,11 @@ export default function DisplayRecordById({ recordData }: Props) {
         {/* 案A「次はどこで対戦する？」(SECOND_WEEK_PLAN.md)。対戦結果の一覧(ヒーローの中)の
           すぐ下に置く。出す場面と相手の判定は中で行い、出さないときは何も描かない */}
         {record && (
-          <RecordNextGymPrompt record={record} matches={matchesFailed ? null : matches} />
+          <RecordNextGymPrompt
+            record={record}
+            matches={matchesFailed ? null : matches}
+            loadingMatches={loadingMatches}
+          />
         )}
 
         {/* 「次に向けて」(SECOND_WEEK_PLAN.md §6.5 案8)。勝ち越せなかった記録で、負けた相手の
@@ -120,6 +124,7 @@ export default function DisplayRecordById({ recordData }: Props) {
           <RecordNextStepCard
             record={record}
             matches={matchesFailed ? null : matches}
+            loadingMatches={loadingMatches}
             onWriteNextTry={(matchId) =>
               matchesHandleRef.current?.openEdit(matchId, { memoLinePrefix: NEXT_LINE_PREFIX })
             }

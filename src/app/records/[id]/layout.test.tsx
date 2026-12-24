@@ -3,6 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const headerValues = new Map<string, string>();
 vi.mock("next/headers", () => ({
   headers: async () => ({ get: (name: string) => headerValues.get(name) ?? null }),
+  cookies: async () => ({
+    get: (name: string) => (name === "nextStepDismissed" ? { value: '["r9"]' } : undefined),
+  }),
 }));
 
 const auth = vi.fn();
@@ -30,7 +33,11 @@ describe("/records/[id] の layout", () => {
 
     const element = await render();
 
-    expect(getRecordSkeletonHint).toHaveBeenCalledWith("u1", "r1");
+    expect(getRecordSkeletonHint).toHaveBeenCalledWith("u1", "r1", expect.any(Function));
+    // 閉じた案内を骨格に置かないよう、cookie を引けるようにして渡す
+    const cookie = getRecordSkeletonHint.mock.calls[0][2] as (name: string) => string | undefined;
+    expect(cookie("nextStepDismissed")).toBe('["r9"]');
+    expect(cookie("recordingDismissed")).toBeUndefined();
     expect(element.props.hint).toEqual({ hasDeck: false, matchCount: 5 });
   });
 

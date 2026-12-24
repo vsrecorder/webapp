@@ -8,6 +8,10 @@ import { LuCheck, LuChevronRight, LuMapPin, LuPlus, LuSearch, LuX } from "react-
 import { sendGAEvent } from "@next/third-parties/google";
 
 import MyGymEditModal from "@app/components/organisms/MyGym/MyGymEditModal";
+import {
+  NextGymPromptPlacement,
+  nextGymPromptCardProps,
+} from "@app/components/organisms/NextGym/nextGymPromptCardProps";
 import { cleanOfficialEventTitle } from "@app/components/organisms/Record/officialEventHelpers";
 
 import { OfficialEventType } from "@app/types/official_event";
@@ -23,6 +27,7 @@ import { NEXT_GYM_PROMPT_BLOCK_IDS } from "@app/utils/dashboardLayout";
 import { dropBlocksFromStoredLayout } from "@app/utils/dashboardLayoutClient";
 import { formatJSTTime } from "@app/utils/date";
 import { errorMessageOf } from "@app/utils/httpError";
+import { forgetRecordNextGymCards } from "@app/utils/recordSkeletonHint";
 import {
   NEXT_GYM_PROMPT_DISMISSED_COOKIE,
   NEXT_GYM_PROMPT_DISMISSED_COOKIE_MAX_AGE,
@@ -31,8 +36,6 @@ import {
 
 // Myジムの上限の既定値。上流が返す値を正とし、一覧を取り直すまでの繋ぎにだけ使う
 const DEFAULT_MY_GYM_LIMIT = 5;
-
-export type NextGymPromptPlacement = "record" | "home";
 
 type Props = {
   // どこに出しているか(計測と、登録後の動きの出し分けに使う)
@@ -65,7 +68,7 @@ function nextEventLabel(event: OfficialEventType): string {
  *   ホーム         … templates/Dashboard(プロフィールの直下。記録中カードの場所)
  *
  * 入力のじゃまをしないようモーダルにはしない。行の数は中身によらず同じにしてあり
- * (お店の名前・予定は1行で切る)、ホームの骨格(NextGymPromptCardSkeleton)も1種類で済む。
+ * (お店の名前・予定は1行で切る)、骨格(NextGymPromptCardSkeleton)も1種類で済む。
  */
 export default function NextGymPromptCard({ placement, recordId, shop, nextEvent }: Props) {
   const router = useRouter();
@@ -114,6 +117,8 @@ export default function NextGymPromptCard({ placement, recordId, shop, nextEvent
     sendGAEvent("event", "next_gym_prompt_registered", { ...gaParams, via });
     void sendDailyActivity([ACTIVITY_NEXT_GYM_REGISTER]);
     setRegisteredShop(registered);
+    // 次に記録を開くときの骨格に、もう出ない案内を置かない
+    forgetRecordNextGymCards();
 
     if (placement === "home") {
       // ホームでは「次の対戦」カードへ差し替える。少し間を置いて「登録しました」を見せてから
@@ -221,12 +226,7 @@ export default function NextGymPromptCard({ placement, recordId, shop, nextEvent
 
   return (
     <>
-      <Card
-        className={
-          placement === "home" ? "border-2 border-primary bg-primary/5" : "w-full border-2 border-primary/40"
-        }
-        shadow={placement === "home" ? undefined : "sm"}
-      >
+      <Card {...nextGymPromptCardProps(placement)}>
         <CardBody className="flex flex-col gap-2 p-4">
           <div className="flex h-6 items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 text-xs font-bold text-primary">

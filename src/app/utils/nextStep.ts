@@ -34,11 +34,25 @@ export const NEXT_STEP_ENV_RANK_LIMIT = 10;
  * × で閉じた記録を覚えておく localStorage のキー。値は記録IDの配列(JSON)。
  *
  * 案A(次はどこで対戦する？)は「次の記録まで出さない」なので直近の1件だけを cookie に持つが、
- * こちらは「その記録では二度と出さない」。閉じた記録を何件か覚えておく必要があり、
- * サーバ描画で読む場面も無いので localStorage にする。
+ * こちらは「その記録では二度と出さない」。閉じた記録を何件も覚えておくので localStorage にする。
  */
 export const NEXT_STEP_DISMISSED_KEY = "vsrec:next-step-dismissed";
 const NEXT_STEP_DISMISSED_LIMIT = 50;
+
+/*
+ * 閉じた記録のうち、新しい数件だけを写しておく cookie。正は localStorage で、こちらは
+ * 記録詳細を URL から直接開いたとき、サーバが骨格にカードを置かないようにするためだけに使う
+ * (utils/recordNextCardServer)。毎回送られるので件数を絞る。
+ */
+export const NEXT_STEP_DISMISSED_COOKIE = "nextStepDismissed";
+export const NEXT_STEP_DISMISSED_COOKIE_MAX_AGE = 60 * 60 * 24 * 60;
+const NEXT_STEP_DISMISSED_COOKIE_LIMIT = 5;
+
+export function nextStepDismissedCookieValue(stored: string): string {
+  return JSON.stringify(
+    parseNextStepDismissed(stored).slice(-NEXT_STEP_DISMISSED_COOKIE_LIMIT),
+  );
+}
 
 // 保存されている値から、閉じた記録IDの一覧を読む。形の違う値は「無い」として扱う
 export function parseNextStepDismissed(raw: string | null | undefined): string[] {

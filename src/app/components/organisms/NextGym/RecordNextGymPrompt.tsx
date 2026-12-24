@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import useSWR from "swr";
+import useSWR, { preload } from "swr";
 
 import NextGymPromptCard from "@app/components/organisms/NextGym/NextGymPromptCard";
+import NextGymPromptCardSkeleton from "@app/components/organisms/NextGym/NextGymPromptCardSkeleton";
+import { useRecordSkeletonHint } from "@app/components/organisms/Record/Skeleton/RecordSkeletonHintProvider";
 
 import { MatchType } from "@app/types/match";
 import { NextGymPromptResponseType } from "@app/types/next_gym";
@@ -17,6 +19,10 @@ import {
   isNextGymPromptTiming,
 } from "@app/utils/nextGym";
 import { RECORDING_DISMISSED_COOKIE, isRecordingDismissed } from "@app/utils/recordingNow";
+import { rememberRecordNextCard } from "@app/utils/recordSkeletonHint";
+
+const promptUrl = (recordId: string) =>
+  `/api/users/next_gym_prompt?record_id=${encodeURIComponent(recordId)}`;
 
 async function fetcher(url: string): Promise<NextGymPromptResponseType> {
   const res = await fetch(url, {
@@ -46,6 +52,8 @@ type Props = {
   record: RecordGetByIdResponseType;
   // 対戦一覧。取得前・取得失敗は null(出さない)
   matches: MatchType[] | null;
+  // 対戦一覧を取っている最中か(matches が null なのが、取得前か失敗かを分ける)
+  loadingMatches?: boolean;
 };
 
 export type RecordNextGymPromptState = {
@@ -92,10 +100,7 @@ export function useRecordNextGymPrompt(
       finished,
     });
 
-  const key =
-    timing && !dismissed
-      ? `/api/users/next_gym_prompt?record_id=${encodeURIComponent(record.id)}`
-      : null;
+  const key = timing && !dismissed ? promptUrl(record.id) : null;
 
   const { data, error } = useSWR<NextGymPromptResponseType>(key, fetcher, {
     // 一度出したら、タブに戻るたびに取り直して消えたり変わったりしないようにする
@@ -110,9 +115,42 @@ export function useRecordNextGymPrompt(
   };
 }
 
-// 記録の詳細画面に、案A「次はどこで対戦する？」を出す。出さないときは何も描かない
-export default function RecordNextGymPrompt({ record, matches }: Props) {
-  const { prompt: data } = useRecordNextGymPrompt(record, matches);
+/*
+ * 対戦を1件入れて作ったばかりの記録(クイック記録)の案内を、詳細画面へ移る前に取り始める。
+ * 骨格の時点からカードを置けるよう、出ると分かったら手がかりとして覚える。
+ */
+export function preloadRecordNextGymPrompt(
+  record: Pick<RecordGetByIdResponseType, "id" | "event_date">,
+): void {
+  const timing = isNextGymPromptTiming({
+    eventDate: record.event_date,
+    today: todayJSTDateString(),
+    matchCount: 1,
+    lastMatchAt: new Date().toISOString(),
+    finished: false,
+  });
+  if (!timing) return;
+
+  Promise.resolve(preload(promptUrl(record.id), fetcher))
+    .then((data) => rememberRecordNextCard(record.id, data.show ? { kind: "gym" } : null))
+    .catch(() => {
+      // 取れなければ詳細画面が取り直す
+    });
+}
+
+/*
+ * 記録の詳細画面に、案A「次はどこで対戦する？」を出す。出さないときは何も描かない。
+ *
+ * 出るか決まるまでは、骨格(RecordDetailSkeleton)に置いてあったカードをそのまま続ける。
+ * 何も描かないと、カードがいったん消えてまた出て、下が2回動く。
+ */
+export default function RecordNextGymPrompt({ record, matches, loadingMatches = false }: Props) {
+  const { settled, prompt: data } = useRecordNextGymPrompt(record, matches);
+  const { nextCard } = useRecordSkeletonHint(record.id);
+
+  if ((loadingMatches || !settled) && nextCard?.kind === "gym") {
+    return <NextGymPromptCardSkeleton placement="record" />;
+  }
 
   if (!data || !data.show) return null;
 

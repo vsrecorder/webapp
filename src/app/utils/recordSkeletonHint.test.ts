@@ -2,10 +2,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  forgetRecordNextGymCards,
   recordShape,
   recordSkeletonHint,
   rememberRecordIfUnknown,
   rememberRecordMatchCount,
+  rememberRecordNextCard,
   rememberRecordShape,
 } from "@app/utils/recordSkeletonHint";
 import { TagType } from "@app/types/tag";
@@ -96,5 +98,34 @@ describe("recordSkeletonHint", () => {
     expect(recordSkeletonHint("record-6")).toEqual({});
     rememberRecordIfUnknown("record-6", { hasDeck: false, matchCount: 0 });
     expect(recordSkeletonHint("record-6")).toEqual({ hasDeck: false, matchCount: 0 });
+  });
+});
+
+describe("対戦の下に出る案内の手がかり", () => {
+  afterEach(() => {
+    document.cookie = "nextGymPromptDismissed=; max-age=0; path=/";
+  });
+
+  it("「次はどこで対戦する？」は、覚えたあとに × で閉じたら置かない", () => {
+    rememberRecordNextCard("g1", { kind: "gym" });
+    expect(recordSkeletonHint("g1").nextCard).toEqual({ kind: "gym" });
+
+    document.cookie = "nextGymPromptDismissed=g1; path=/";
+    expect(recordSkeletonHint("g1").nextCard).toBeUndefined();
+  });
+
+  it("Myジムを登録したら、どの記録でも「知らない」に戻す。ほかの手がかりは残す", () => {
+    const step = {
+      kind: "step" as const,
+      view: { opponents: [], deck: null, nextTry: null, lastLostMatchId: "m1" },
+    };
+    rememberRecordNextCard("g2", { kind: "gym" });
+    rememberRecordMatchCount("g2", 3);
+    rememberRecordNextCard("s1", step);
+
+    forgetRecordNextGymCards();
+
+    expect(recordSkeletonHint("g2")).toEqual({ nextCard: undefined, matchCount: 3 });
+    expect(recordSkeletonHint("s1").nextCard).toEqual(step);
   });
 });

@@ -1,4 +1,4 @@
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 
 import { auth } from "@app/auth";
 
@@ -22,7 +22,11 @@ export default async function RecordLayout({ children, params }: Props) {
   const isDocument = (await headers()).get("sec-fetch-dest") === "document";
   const { id } = await params;
   const session = isDocument ? await auth() : null;
-  const hint = session ? await getRecordSkeletonHint(session.user.id, id) : undefined;
+  const cookieStore = session ? await cookies() : null;
+  const hint =
+    session && cookieStore
+      ? await getRecordSkeletonHint(session.user.id, id, (name) => cookieStore.get(name)?.value)
+      : undefined;
 
   return (
     <RecordSkeletonHintProvider recordId={id} hint={hint}>

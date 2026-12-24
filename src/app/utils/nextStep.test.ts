@@ -6,6 +6,7 @@ import {
   envRankLabel,
   extractNextTry,
   findLabArchetype,
+  nextStepDismissedCookieValue,
   parseNextStepDismissed,
   summarizeNextStep,
   usageRateLabel,
@@ -275,6 +276,9 @@ describe("閉じた記録の保存", () => {
 
   it("形の違う値は「無い」として扱う", () => {
     expect(parseNextStepDismissed(null)).toEqual([]);
+    // cookie へは新しい数件だけを写す
+    const stored = JSON.stringify(["a", "b", "c", "d", "e", "f"]);
+    expect(nextStepDismissedCookieValue(stored)).toBe('["b","c","d","e","f"]');
     expect(parseNextStepDismissed("not json")).toEqual([]);
     expect(parseNextStepDismissed('{"a":1}')).toEqual([]);
     expect(parseNextStepDismissed('["r1", 2]')).toEqual(["r1"]);

@@ -9,6 +9,7 @@ import { addToast, closeToast } from "@heroui/react";
 
 import { Modal } from "@app/components/atoms/AppModal";
 import { RecordGetByIdResponseType } from "@app/types/record";
+import { forgetRecordLists } from "@app/utils/recordListShape";
 import { triggerNotificationsRefresh } from "@app/utils/notificationEvents";
 import { refreshRecordingNow } from "@app/utils/recordingNowClient";
 import { refreshKizuna } from "@app/utils/kizunaClient";
@@ -56,6 +57,8 @@ export default function DeleteRecordModal({
       if (!res.ok) {
         throw new Error(await httpErrorMessage(res));
       }
+
+      forgetRecordLists();
 
       if (toastId) {
         closeToast(toastId);

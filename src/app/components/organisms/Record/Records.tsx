@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useCallback, Fragment } from "react";
 
 import { Spinner } from "@heroui/spinner";
-import { Button, Link } from "@heroui/react";
+import { Button } from "@heroui/react";
 
 import ScreenLockLoading from "@app/components/atoms/ScreenLockLoading";
 import FetchError from "@app/components/molecules/FetchError";
@@ -11,16 +11,20 @@ import { useScreenLockLoading } from "@app/hooks/useScreenLockLoading";
 import OfficialEventRecord from "@app/components/organisms/Record/OfficialEventRecord";
 import TonamelEventRecord from "@app/components/organisms/Record/TonamelEventRecord";
 import UnofficialEventRecord from "@app/components/organisms/Record/UnofficialEventRecord";
+import RecordListEmpty from "@app/components/organisms/Record/RecordListEmpty";
 import { RecordCardSkeletons } from "@app/components/organisms/Record/Skeleton/RecordCardSkeleton";
 
-import { LuCirclePlus, LuFilePen, LuClipboardList, LuSearchX } from "react-icons/lu";
+import { LuCirclePlus, LuSearchX } from "react-icons/lu";
 
 import { RecordType, RecordGetResponseType } from "@app/types/record";
 import { formatJSTYearMonth, nonZeroDate } from "@app/utils/date";
 import { resolveRecordEventType, stepRecordPage } from "@app/utils/recordListPage";
 import { RecordListFilter, recordListFilterKey } from "@app/utils/recordListFilter";
+import { RecordsTab } from "@app/utils/recordListPrefs";
+import { rememberRecordList } from "@app/utils/recordListShape";
 import { REOPEN_MODAL_EVENT_TYPE, REOPEN_MODAL_RECORD_ID } from "@app/utils/recordModalReopen";
 import { writeSessionStorage } from "@app/utils/sessionStorageStore";
+import { useRecordListShape } from "@app/hooks/useRecordListShape";
 import { useReturnTargetItem } from "@app/hooks/useReturnTargetItem";
 import { scrollBackToAnchor } from "@app/utils/returnTarget";
 
@@ -113,6 +117,9 @@ type Props = {
   filter?: RecordListFilter;
   // 絞り込んで1件も無いときに出す「条件をクリア」の処理
   onClearFilter?: () => void;
+  // 一覧の形(枚数・月の区切り・種別)を覚え、次に開くときの骨格に使うか。記録一覧ページだけ。
+  // ほかの画面(デッキの記録一覧など)の形を覚えると、記録一覧の骨格が合わなくなる
+  remembersShape?: boolean;
 };
 
 export default function Records({
@@ -132,6 +139,7 @@ export default function Records({
   holdSkeleton = false,
   filter,
   onClearFilter,
+  remembersShape = false,
 }: Props) {
   const filterQuery = filter ? recordListFilterKey(filter) : "";
   const isFiltered = filterQuery !== "";
@@ -411,6 +419,25 @@ export default function Records({
   // 月見出しの判定に使うキー(件数ぶんの日付整形を描画ごとに繰り返さない)
   const monthKeys = useMemo(() => items.map((record) => getMonthKey(record.data)), [items]);
 
+  // 前に開いたときのこのタブの形。最初の読み込みの骨格を合わせるのに使う
+  const listShape = useRecordListShape();
+  const rememberedCards =
+    remembersShape && !isFiltered ? listShape[event_type as RecordsTab] : null;
+  const showEmptySkeleton = !isInitialLoaded && !error && rememberedCards?.length === 0;
+
+  // 次に開くときの骨格のために、いまの形を覚える。取得に失敗しているときは覚えない
+  useEffect(() => {
+    if (!remembersShape || isFiltered || hasRecords === null) return;
+
+    rememberRecordList(
+      event_type as RecordsTab,
+      items.map((record, index) => ({
+        type: resolveRecordEventType(record.data) ?? "official",
+        startsMonth: monthKeys[index] !== monthKeys[index - 1],
+      })),
+    );
+  }, [remembersShape, isFiltered, hasRecords, event_type, items, monthKeys]);
+
   return (
     <div ref={listRef} className="flex flex-col items-center space-y-3 pb-3">
       {/* 対象 record を探している間から、対象カードへの自動スクロール・モーダルが
@@ -440,83 +467,9 @@ export default function Records({
         </div>
       )}
 
-      {/* 空状態 */}
-      {!holdSkeleton && isEmpty && !isFiltered && (
-        <div className="flex flex-col items-center justify-center py-10 px-4 gap-6">
-          <div className="flex flex-col items-center gap-3 text-center">
-            <div className="p-4 rounded-full bg-primary/10">
-              <LuClipboardList className="w-12 h-12 text-primary" />
-            </div>
-            <div className="flex flex-col gap-1">
-              <p className="font-bold text-lg">記録を作成しましょう</p>
-              <p className="text-sm text-default-500">
-                {event_type === "all"
-                  ? "公式・Tonamel・自由形式の対戦記録を管理できます"
-                  : event_type === "official"
-                    ? "公式イベントの対戦記録を管理できます"
-                    : event_type === "tonamel"
-                      ? "Tonamelイベントの対戦記録を管理できます"
-                      : "自由形式でイベントの対戦記録を管理できます"}
-              </p>
-            </div>
-          </div>
-
-          <div className="w-full max-w-sm flex flex-col gap-3">
-            <p className="text-xs font-bold text-center text-default-400 uppercase tracking-wider">
-              記録の作成方法
-            </p>
-            <div className="flex flex-col gap-2">
-              <div className="flex items-start gap-3 p-3 rounded-xl bg-default-100">
-                <div className="shrink-0 w-6 h-6 rounded-full bg-primary text-white text-xs font-bold flex items-center justify-center">
-                  1
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <p className="text-sm font-bold">デッキを登録する</p>
-                  <p className="text-xs text-default-500">
-                    まだデッキを登録していない場合は先に
-                    <Link
-                      href="/decks"
-                      className="text-xs text-primary"
-                      underline="always"
-                    >
-                      デッキページ
-                    </Link>
-                    で登録してください
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3 p-3 rounded-xl bg-default-100">
-                <div className="shrink-0 w-6 h-6 rounded-full bg-primary text-white text-xs font-bold flex items-center justify-center">
-                  2
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <p className="text-sm font-bold">記録を作成する</p>
-                  <p className="text-xs text-default-500">
-                    {event_type === "all"
-                      ? "下のボタンから記録を作成してください"
-                      : event_type === "official"
-                        ? "下のボタンから開催日・イベント・デッキを選択して記録を作成してください"
-                        : event_type === "tonamel"
-                          ? "下のボタンから開催日・TonamelイベントID・デッキを選択して記録を作成してください"
-                          : "下のボタンから開催日・イベント名・デッキを入力して記録を作成してください"}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <Button
-            as={Link}
-            href={`/records/create?event_type=${event_type === "all" ? "official" : event_type}`}
-            color="primary"
-            size="md"
-            radius="full"
-            startContent={<LuFilePen className="w-4 h-4" />}
-            className="font-bold shadow-md"
-          >
-            記録を作成する
-          </Button>
-        </div>
+      {/* 空状態。前に開いたとき0件だったタブは、読み込み中もカードの骨格を並べず、同じ大きさの骨格を出す */}
+      {((!holdSkeleton && isEmpty && !isFiltered) || showEmptySkeleton) && (
+        <RecordListEmpty eventType={event_type as RecordsTab} skeleton={showEmptySkeleton} />
       )}
 
       <div className={`grid grid-cols-1 w-full gap-3 ${gridColsClass}`}>
@@ -578,8 +531,12 @@ export default function Records({
           );
         })}
         {/* ローディング表示(実体化を遅らせている間もスケルトンを出す) */}
-        {(!isInitialLoaded || holdSkeleton) && (
-          <RecordCardSkeletons desktopColumns={desktopColumns} eventType={event_type} />
+        {(!isInitialLoaded || holdSkeleton) && !showEmptySkeleton && (
+          <RecordCardSkeletons
+            desktopColumns={desktopColumns}
+            eventType={event_type}
+            cards={rememberedCards}
+          />
         )}
         {!holdSkeleton && isInitialLoaded && isLoading && (
           <div className={`flex justify-center col-span-1 ${colSpanClass}`}>

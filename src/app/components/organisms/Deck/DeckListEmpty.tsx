@@ -2,9 +2,10 @@
 
 import NextLink from "next/link";
 
-import { Button, Link, Skeleton } from "@heroui/react";
+import { Button, Link } from "@heroui/react";
 import { LuArchive, LuChevronRight, LuPlus } from "react-icons/lu";
 
+import BlockSkeleton from "@app/components/atoms/BlockSkeleton";
 import KizunaMark from "@app/components/atoms/Kizuna/KizunaMark";
 import TextSkeleton from "@app/components/atoms/TextSkeleton";
 
@@ -14,26 +15,6 @@ import TextSkeleton from "@app/components/atoms/TextSkeleton";
  * 骨格では、案内の中身を見えない形で敷いて同じ大きさの箱にする。文をそのまま見せないのは、
  * 前に開いたあとにデッキを登録していると、0件だと誤って伝えることになるため。
  */
-
-// 骨格のときだけ、中身を同じ大きさの箱に置き換える。中にあるリンクやボタンは inert で触れなくする
-function Block({
-  skeleton,
-  className,
-  children,
-}: {
-  skeleton: boolean;
-  // 箱の角丸。幅を決める必要があるときもここに足す
-  className: string;
-  children: React.ReactNode;
-}) {
-  if (!skeleton) return <div className={className}>{children}</div>;
-
-  return (
-    <Skeleton aria-hidden className={className}>
-      <div inert>{children}</div>
-    </Skeleton>
-  );
-}
 
 // 利用中が0件。onRegister は「デッキを登録する」を押したとき
 export function DeckListEmptyInUse({
@@ -56,7 +37,7 @@ export function DeckListEmptyInUse({
       {/* きずな訴求：デッキ登録を「対戦記録の管理」ではなく「デッキとのきずなを育てる第一歩」
           として動機づける。きずなLv.は過去の記録から算出されるため、早く始めるほど深くなる——
           という一点を、灯（KizunaMark）の視覚言語で伝え、詳細は /kizuna のLPへ送る。 */}
-      <Block skeleton={skeleton} className="w-full max-w-sm rounded-2xl">
+      <BlockSkeleton skeleton={skeleton} className="w-full max-w-sm rounded-2xl">
         <div className="w-full overflow-hidden rounded-2xl border border-amber-300/50 bg-linear-to-br from-amber-50 to-rose-50 dark:border-amber-400/20 dark:from-amber-950/40 dark:to-rose-950/30">
           <div className="flex flex-col items-center gap-2.5 px-3 py-3.5 text-center">
             {/* 背の低い画面(short: 可視高600px以下)ではバッジと下の導入の一文を畳み、
@@ -101,7 +82,7 @@ export function DeckListEmptyInUse({
             </NextLink>
           </div>
         </div>
-      </Block>
+      </BlockSkeleton>
 
       {/* 登録手順。見出し＋説明の2段だと1項目で約70px取るので、番号＋1文の1段にする。
           以前は「右下の「＋」ボタン」も案内していたが、デッキが1つも無い間はその
@@ -110,7 +91,7 @@ export function DeckListEmptyInUse({
         <p className="text-center text-[0.6875rem] font-bold uppercase tracking-wider text-default-400">
           {skeleton ? <TextSkeleton>デッキの登録方法</TextSkeleton> : "デッキの登録方法"}
         </p>
-        <Block skeleton={skeleton} className="rounded-xl">
+        <BlockSkeleton skeleton={skeleton} className="rounded-xl">
           <div className="flex items-center gap-2.5 rounded-xl bg-default-100 px-3 py-2">
             <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[0.6875rem] font-bold text-white">
               1
@@ -127,8 +108,8 @@ export function DeckListEmptyInUse({
               でデッキを作り、デッキコードを取得する
             </p>
           </div>
-        </Block>
-        <Block skeleton={skeleton} className="rounded-xl">
+        </BlockSkeleton>
+        <BlockSkeleton skeleton={skeleton} className="rounded-xl">
           <div className="flex items-center gap-2.5 rounded-xl bg-default-100 px-3 py-2">
             <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[0.6875rem] font-bold text-white">
               2
@@ -139,10 +120,10 @@ export function DeckListEmptyInUse({
               から、デッキ名とデッキコードを貼り付ける
             </p>
           </div>
-        </Block>
+        </BlockSkeleton>
       </div>
 
-      <Block skeleton={skeleton} className="rounded-full">
+      <BlockSkeleton skeleton={skeleton} className="rounded-full">
         <Button
           color="primary"
           size="md"
@@ -153,7 +134,7 @@ export function DeckListEmptyInUse({
         >
           デッキを登録する
         </Button>
-      </Block>
+      </BlockSkeleton>
     </div>
   );
 }
@@ -162,11 +143,11 @@ export function DeckListEmptyInUse({
 export function DeckListEmptyArchived({ skeleton = false }: { skeleton?: boolean }) {
   return (
     <div className="flex flex-col items-center justify-center py-10 px-4 gap-3">
-      <Block skeleton={skeleton} className="rounded-full">
+      <BlockSkeleton skeleton={skeleton} className="rounded-full">
         <div className="p-4 rounded-full bg-default-100">
           <LuArchive className="w-10 h-10 text-default-400" />
         </div>
-      </Block>
+      </BlockSkeleton>
       <p className="font-bold text-default-500">
         {skeleton ? (
           <TextSkeleton>アーカイブ済みのデッキはありません</TextSkeleton>

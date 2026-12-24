@@ -369,6 +369,8 @@ describe("EditEventInfoModal", () => {
     });
 
     it("成功したら反映して閉じる(イベントは1回だけ作る)", async () => {
+      // 種別・開催日が変わると、覚えた記録一覧の形(種別・月の区切り)が合わなくなる
+      document.cookie = "recordListShape=O.O.e.e; path=/";
       const { count } = stubFetch((call) => {
         if (call.url === EVENTS && call.method === "POST") return ok(created, 201);
         if (call.url === RECORD && call.method === "PUT") {
@@ -386,6 +388,7 @@ describe("EditEventInfoModal", () => {
       await waitFor(() => expect(onOpenChange).toHaveBeenCalled());
       expect(count("POST", EVENTS)).toBe(1);
       expect(count("PUT", RECORD)).toBe(1);
+      expect(document.cookie).toContain("recordListShape=-.-.-.-");
     });
 
     /*

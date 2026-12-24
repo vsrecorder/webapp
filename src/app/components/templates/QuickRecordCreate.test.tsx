@@ -155,6 +155,8 @@ function fillRequired() {
  */
 describe("QuickRecordCreate の保存のやり直し", () => {
   it("すべて通れば、3段を1回ずつ送って記録の画面へ進む", async () => {
+    // 前に開いた記録一覧は0件。忘れないと、一覧に0件の形の骨格が出てしまう
+    document.cookie = "recordListShape=e.e.e.e; path=/";
     const { posts } = stubFetch();
     renderForm();
     fillRequired();
@@ -167,6 +169,7 @@ describe("QuickRecordCreate の保存のやり直し", () => {
     expect(posts("/api/matches")).toHaveLength(1);
     expect(posts("/api/records")[0].body?.unofficial_event_id).toBe(EVENT_ID);
     expect(posts("/api/matches")[0].body?.record_id).toBe(RECORD_ID);
+    expect(document.cookie).toContain("recordListShape=-.-.-.-");
   });
 
   it("必須を入れると record_form_filled、保存を押すと record_form_submit を送る(フォームのどこで止まったかの計測)", async () => {

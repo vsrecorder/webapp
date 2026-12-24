@@ -32,6 +32,7 @@ import { Modal } from "@app/components/atoms/AppModal";
 import OfficialEventGuideNote from "@app/components/molecules/OfficialEventGuideNote";
 import OfficialEventSelect from "@app/components/organisms/Record/OfficialEventSelect";
 import TonamelEventInput from "@app/components/organisms/Record/TonamelEventInput";
+import { forgetRecordLists } from "@app/utils/recordListShape";
 import { isRecordableEventDate } from "@app/utils/eventDate";
 
 import {
@@ -401,6 +402,8 @@ export default function EditEventInfoModal({
 
       saved = true;
       pendingUnofficialEventRef.current = null;
+      // 開催日・種別が変わると、一覧の並び・月の区切りが変わる
+      forgetRecordLists();
 
       if (toastId) {
         closeToast(toastId);

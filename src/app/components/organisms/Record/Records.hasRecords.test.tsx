@@ -96,3 +96,44 @@ describe("Records の onHasRecordsChange", () => {
     expect(onHasRecordsChange).not.toHaveBeenCalled();
   });
 });
+
+describe("一覧の形を覚える(次に開くときの骨格用)", () => {
+  const stubEmpty = () =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ records: [], has_next: false, details: {} }))),
+    );
+  const remembered = () => /recordListShape=([^;]*)/.exec(document.cookie)?.[1];
+
+  afterEach(() => {
+    document.cookie = "recordListShape=; path=/; max-age=0";
+  });
+
+  it("記録一覧ページ(remembersShape)では覚える", async () => {
+    stubEmpty();
+    renderRecords({ deck_id: "", remembersShape: true });
+    await waitFor(() => expect(remembered()).toBe("e.e.e.e"));
+  });
+
+  // 覚えてしまうと、記録のある人の記録一覧で、0件の形の骨格が出る
+  it("ほかの画面の一覧・絞り込み中の一覧は覚えない", async () => {
+    stubEmpty();
+    const other = renderRecords();
+    await waitFor(() => expect(other.onHasRecordsChange).toHaveBeenCalledWith(false));
+    expect(remembered()).toBeUndefined();
+    cleanup();
+
+    const fetchMock = vi.fn(
+      async () => new Response(JSON.stringify({ records: [], has_next: false, details: {} })),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    renderRecords({
+      deck_id: "",
+      remembersShape: true,
+      filter: { ...EMPTY_RECORD_LIST_FILTER, reg: "1" },
+    });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await act(async () => {});
+    expect(remembered()).toBeUndefined();
+  });
+});

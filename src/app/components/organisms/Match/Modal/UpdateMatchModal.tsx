@@ -68,6 +68,7 @@ import {
 import { OpponentDeckCandidatesGetResponseType } from "@app/types/opponent_deck_candidate";
 import { closingPassthroughClassNames } from "@app/utils/modal";
 import { refreshKizuna } from "@app/utils/kizunaClient";
+import { refreshRecordingNow } from "@app/utils/recordingNowClient";
 import {
   MAX_OPPONENTS_DECK_INFO_LENGTH,
   exceedsTextLength,
@@ -623,6 +624,8 @@ export default function UpdateMatchModal({
 
       // 勝敗・メモの変更で使用デッキのきずなLv.が動く
       refreshKizuna();
+      // 画面下の「続きを記録」バーとホームの記録中カードの勝敗を合わせる
+      refreshRecordingNow();
 
       onClose();
     } catch (error) {

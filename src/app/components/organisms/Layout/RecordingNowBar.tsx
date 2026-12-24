@@ -215,8 +215,8 @@ export default function RecordingNowBar() {
   /*
    * 遷移先の骨格を、対戦の件数に合わせる(集計が取れていなければ件数は渡さない)。
    *
-   * このタブで一度開いた記録は、そのときの件数を優先する。対戦を消したときバーは取り直さない
-   * ので、バーの件数のほうが古いことがある。
+   * このタブで一度開いた記録は、そのときの件数を優先する。対戦を足した・消した直後は、
+   * バーの取り直しが終わるまで(失敗すればその後も)バーの件数のほうが古い。
    */
   function rememberMatchCount() {
     if (recording === null || !recording.hasSummary) return;

@@ -7,6 +7,7 @@ import CityleagueInfoChip from "@app/components/organisms/Cityleague/CityleagueI
 import CityleagueLogo from "@app/components/organisms/Cityleague/CityleagueLogo";
 import CityleagueResultCardSkeleton from "@app/components/organisms/Cityleague/Skeleton/CityleagueResultCardSkeleton";
 import { CITYLEAGUE_TAB_TITLES, leagueTypeToCityleagueTab } from "@app/utils/cityleagueListPrefs";
+import { cityleagueShopLabel } from "@app/utils/cityleagueShopName";
 
 /*
  * 一覧(CityleagueResults)の1件ぶん。実体(CityleagueResult)と同じ
@@ -30,9 +31,27 @@ type Props = {
    * 28px ずれていた。渡さなければ、いちばん多いオープンリーグの大きさの骨格にする
    */
   leagueType?: number;
+  // 開催日(「2026年12月20日(日)」)。どの大会も同じ日だと分かっている場所(開催日ページ)で渡す
+  dateText?: string;
+  /*
+   * 分かっている場所(大会数などを引き継いだ開催日ページ)で渡す、大会名・店舗名・都道府県・環境名。
+   * 長いものは折り返してカードが高くなるので、実物の文字で出す
+   */
+  title?: string;
+  shopName?: string;
+  prefecture?: string;
+  environment?: string;
 };
 
-export function CityleagueResultSkeleton({ withDeckArchetype = true, leagueType }: Props = {}) {
+export function CityleagueResultSkeleton({
+  withDeckArchetype = true,
+  leagueType,
+  dateText,
+  title,
+  shopName,
+  prefecture,
+  environment,
+}: Props = {}) {
   const leagueTitle =
     leagueType === undefined
       ? undefined
@@ -47,23 +66,37 @@ export function CityleagueResultSkeleton({ withDeckArchetype = true, leagueType 
             <div>
               {/* イベント名。実体は <small> のインラインテキストで、行は親の strut ぶん 24px。
                   幅はスケジュール名の実測 166.5px に合わせる */}
-              <div className="h-6 flex items-center">
-                <Skeleton className="h-4 w-42 rounded-md" />
-              </div>
+              {title ? (
+                <small className="font-bold text-default-400">{title}</small>
+              ) : (
+                <div className="h-6 flex items-center">
+                  <Skeleton className="h-4 w-42 rounded-md" />
+                </div>
+              )}
 
               {/* 開催日。実体は text-tiny の1行 = 16px。
                   幅は「2026年5月16日(水)」相当の 104px */}
-              <div className="h-4 flex items-center">
-                <Skeleton className="h-3 w-26 rounded-md" />
-              </div>
+              {dateText ? (
+                <div className="font-bold text-tiny text-default-500">{dateText}</div>
+              ) : (
+                <div className="h-4 flex items-center">
+                  <Skeleton className="h-3 w-26 rounded-md" />
+                </div>
+              )}
 
               {/* 店舗名。実体は pt-1 pb-1 + text-[0.8125rem] の行(13px×1.5 = 19.5px)で 27.5px。
                   幅は実データの中央値 143px。px はルート16px時 */}
-              <div className="pt-1 pb-1">
-                <div className="h-[1.21875rem] flex items-center">
-                  <Skeleton className="h-3.5 w-36 rounded-md" />
+              {shopName ? (
+                <div className="pt-1 pb-1 font-bold text-[0.8125rem]">
+                  {cityleagueShopLabel(shopName)}
                 </div>
-              </div>
+              ) : (
+                <div className="pt-1 pb-1">
+                  <div className="h-[1.21875rem] flex items-center">
+                    <Skeleton className="h-3.5 w-36 rounded-md" />
+                  </div>
+                </div>
+              )}
 
               {/* リーグ区分・都道府県・環境のチップ(実体と同じ並び・同じ部品)。都道府県と環境は
                   届くまで分からないので、代表的な長さの文字を見えない形で敷いて大きさを取る */}
@@ -75,12 +108,20 @@ export function CityleagueResultSkeleton({ withDeckArchetype = true, leagueType 
                     <CityleagueInfoChip>オープンリーグ</CityleagueInfoChip>
                   </ChipSkeleton>
                 )}
-                <ChipSkeleton>
-                  <CityleagueInfoChip>東京都</CityleagueInfoChip>
-                </ChipSkeleton>
-                <ChipSkeleton>
-                  <CityleagueInfoChip>『ハドウシーカー』</CityleagueInfoChip>
-                </ChipSkeleton>
+                {prefecture ? (
+                  <CityleagueInfoChip>{prefecture}</CityleagueInfoChip>
+                ) : (
+                  <ChipSkeleton>
+                    <CityleagueInfoChip>東京都</CityleagueInfoChip>
+                  </ChipSkeleton>
+                )}
+                {environment ? (
+                  <CityleagueInfoChip>『{environment}』</CityleagueInfoChip>
+                ) : (
+                  <ChipSkeleton>
+                    <CityleagueInfoChip>『ハドウシーカー』</CityleagueInfoChip>
+                  </ChipSkeleton>
+                )}
               </div>
             </div>
 
@@ -100,7 +141,8 @@ export function CityleagueResultSkeleton({ withDeckArchetype = true, leagueType 
         <CardBody className="px-0 py-1">
           {/* Swiper のスライド（px-2 pt-2 pb-10：ドット分の下余白を含む）1枚ぶん */}
           <div className="px-2 pt-2 pb-10">
-            <CityleagueResultCardSkeleton withDeckArchetype={withDeckArchetype} />
+            {/* 先頭のスライドは必ず優勝 */}
+            <CityleagueResultCardSkeleton withDeckArchetype={withDeckArchetype} rank={1} />
           </div>
         </CardBody>
         <CardFooter className="pt-1 pb-2">

@@ -4,6 +4,7 @@ import {
   dateParamToMonthKey,
   formatDateParam,
   parseDateParam,
+  parseMonthKey,
   toDateParam,
 } from "@app/utils/cityleagueDate";
 
@@ -40,5 +41,14 @@ describe("formatDateParam", () => {
 describe("dateParamToMonthKey", () => {
   it("開催月のキーにする", () => {
     expect(dateParamToMonthKey("2026-09-26")).toBe("2026-09");
+  });
+});
+
+describe("parseMonthKey", () => {
+  it("実在する月だけを返す", () => {
+    expect(parseMonthKey("2026-09")).toBe("2026-09");
+    expect(parseMonthKey("2026-13")).toBeNull();
+    expect(parseMonthKey("2026-00")).toBeNull();
+    expect(parseMonthKey("2026-9")).toBeNull();
   });
 });

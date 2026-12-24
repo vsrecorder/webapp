@@ -44,6 +44,11 @@ export async function getCityleagueResultByOfficialEventId(
 export type CityleagueEventRef = {
   id: number;
   date: string;
+  // リーグ区分(1=オープン / 2=ジュニア / 3=シニア)
+  leagueType: number;
+  // 会場。開催日ページの先頭に並ぶ大会(同じ日・同じリーグの先頭の2件)にだけ付く
+  shopName?: string;
+  prefecture?: string;
 };
 
 // 結果が登録されている全イベントを返す。sitemap と各ハブページの絞り込みに使う。
@@ -53,6 +58,8 @@ export type CityleagueEventRef = {
 // デッキ分類(バトラボ)がまだ揃わない直近の大会は含めない。結果一覧と個別ページはその大会を
 // まだ出さないので、ハブや関連リンクに残すと一覧に無い大会が並び、押すと 404 になる
 // (cityleagueAwaitingServer)。
+//
+// 新しい開催日から並び、同じ日・同じリーグの中は開催日ページのカードと同じ並び。
 //
 // 1 回の表示の中では一度だけ組み立てる(React の cache)。「最近開催」は起点の日付を決めるのと
 // 期間内の大会を絞るのとで 2 度呼び、ハブの各ページも generateMetadata と本体の両方から呼ぶ。
@@ -68,6 +75,9 @@ export const getAllCityleagueEventRefs = cache(async (): Promise<CityleagueEvent
   const refs = (ret?.events ?? []).map((event) => ({
     id: event.official_event_id,
     date: String(event.date),
+    leagueType: event.league_type,
+    shopName: event.shop_name,
+    prefecture: event.prefecture_name,
   }));
 
   return withoutAwaitingCityleagueEvents(refs, (ref) => ref);
@@ -286,14 +296,6 @@ export function monthKeyToTerm(
     fromDate: `${matched[1]}-${matched[2]}-01`,
     toDate: `${matched[1]}-${matched[2]}-${String(lastDay).padStart(2, "0")}`,
   };
-}
-
-// "2026-04" -> "2026年4月"
-export function formatMonthKey(monthKey: string): string {
-  const matched = /^(\d{4})-(\d{2})$/.exec(monthKey);
-  if (!matched) return monthKey;
-
-  return `${matched[1]}年${Number(matched[2])}月`;
 }
 
 /*

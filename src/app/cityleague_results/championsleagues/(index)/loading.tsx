@@ -14,6 +14,16 @@ import CityleagueIndexSkeleton from "@app/components/organisms/Cityleague/Skelet
 // 持っていても打ち消せない(子のツリーが組み上がるまで外側のこの境界が使われるため、
 // 索引の骨格が先に出てから詳細の骨格に差し替わる)。
 export default function Loading() {
-  // 見出しに補足行(説明文)を持つ(実測で見出しが 20px 高い)
-  return <CityleagueIndexSkeleton rowCount={23} showSubtitle showHeaderSubtitle />;
+  return (
+    <CityleagueIndexSkeleton
+      header={{
+        eyebrow: "CHAMPIONS LEAGUE",
+        title: "大型大会の結果",
+        subtitle: "チャンピオンズリーグ / ポケモンジャパンチャンピオンシップス",
+        countLabel: "結果が登録された大会",
+      }}
+      rowCount={23}
+      showSubtitle
+    />
+  );
 }

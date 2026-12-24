@@ -12,8 +12,14 @@ type Props = {
    * その形の骨格にする。指定が無ければ区切らず rowCount 行の一覧を1つ置く。
    */
   groupRowCounts?: number[];
-  // 見出し(CityleagueHubHeader)に補足行(subtitle)があるか。大型大会の索引は持つ
-  showHeaderSubtitle?: boolean;
+  // 見出し(CityleagueHubHeader)の決まった文。件数だけは読み込むまで分からない
+  header: {
+    eyebrow: string;
+    title: string;
+    // 大型大会の索引だけが持つ
+    subtitle?: string;
+    countLabel?: string;
+  };
 };
 
 // 行の中身。実体(CityleagueIndexList)の行は py-3 + タイトル(text-small の行 20px)
@@ -53,15 +59,15 @@ export default function CityleagueIndexSkeleton({
   rowCount = 8,
   showSubtitle = true,
   groupRowCounts,
-  showHeaderSubtitle = false,
+  header: { title, ...header },
 }: Props) {
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-3 pt-4 pb-8">
-      {/* 索引ページのタイトルは短く1行。戻るリンクは「シティリーグ結果」で実測 155px */}
       <CityleagueHubHeaderSkeleton
-        titleLineWidths={["w-48"]}
-        showSubtitle={showHeaderSubtitle}
-        backLinkWidthClass="w-40"
+        {...header}
+        backHref="/cityleague_results"
+        backLabel="シティリーグ結果"
+        titleLines={[title]}
       />
 
       {groupRowCounts ? (

@@ -20,7 +20,10 @@ import { useReturnTargetItem } from "@app/hooks/useReturnTargetItem";
 import { CityleagueResultType } from "@app/types/cityleague_result";
 import { DeckArchetypeMap } from "@app/types/deck_archetype";
 import { OfficialEventType } from "@app/types/official_event";
-import { countEventsByLeagueTitle } from "@app/utils/cityleagueLeagueCount";
+import {
+  cityleagueLeagueCountLabel,
+  countEventsByLeagueTitle,
+} from "@app/utils/cityleagueLeagueCount";
 import {
   CITYLEAGUE_DATE_RETURN_KEY,
   cityleagueDateResultAnchorId,
@@ -326,7 +329,7 @@ export default function CityleagueDateEventTabs({
         classNames={{ tabContent: "font-bold" }}
       >
         {leagueCounts.map((item) => (
-          <Tab key={item.leagueTitle} title={`${item.leagueTitle} ${item.count}件`} />
+          <Tab key={item.leagueTitle} title={cityleagueLeagueCountLabel(item)} />
         ))}
       </Tabs>
 

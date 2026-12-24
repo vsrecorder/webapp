@@ -24,6 +24,7 @@ import { LuUser } from "react-icons/lu";
 import { Modal } from "@app/components/atoms/AppModal";
 import CardListAccordion from "@app/components/organisms/Deck/CardListAccordion";
 import CopyableDeckCode from "@app/components/atoms/CopyableDeckCode";
+import CityleagueRankBadge from "@app/components/organisms/Cityleague/CityleagueRankBadge";
 import DeckArchetypeLabel from "@app/components/molecules/DeckArchetypeLabel";
 import ZoomableDeckImage from "@app/components/atoms/ZoomableDeckImage";
 
@@ -48,7 +49,6 @@ import { ResultCardEntry } from "@app/types/cityleague_result";
 import { DeckArchetypeType } from "@app/types/deck_archetype";
 import { DeckSummaryType } from "@app/types/deckcard";
 import {
-  cityleagueRankBadgeClass,
   cityleagueRankBorderClass,
   cityleagueRankLabel,
 } from "@app/utils/cityleagueRank";
@@ -301,9 +301,7 @@ export default function CityleagueResultCard({
 
   // 順位の見え方(ラベル・枠色・バッジ色)は称号のパネル(ダッシュボード)の「入賞したシティリーグ」
   // (PlayerCityleagueResults)と共通のため utils/cityleagueRank に集約している。
-  const getRankLabel = cityleagueRankLabel;
   const getBorderColor = cityleagueRankBorderClass;
-  const getRankBadgeClass = cityleagueRankBadgeClass;
 
   // 画像の alt。デッキコードだけでは何の画像か伝わらないため、順位・選手・デッキの種類を入れる。
   // 種類はページの他の箇所(冒頭の要約文・順位ごとのデッキ・一覧ハブの「優勝：」)と同じ
@@ -356,15 +354,7 @@ export default function CityleagueResultCard({
           {/* ヘッダー：順位タグの右隣にプレイヤー情報を並べる。
               個別ページ(showRankLabel=false)ではタグを出さず、プレイヤー情報のみ左詰めにする。 */}
           <CardHeader className="flex items-center gap-2 px-3 pt-3 pb-0">
-            {showRankLabel && getRankLabel(result.rank, true) && (
-              <div
-                className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-sm font-bold shadow-sm ${getRankBadgeClass(
-                  result.rank,
-                )}`}
-              >
-                {getRankLabel(result.rank, true)}
-              </div>
-            )}
+            {showRankLabel && <CityleagueRankBadge rank={result.rank} />}
 
             {/* プレイヤー情報：モーダルと色言語を揃え、アイコンは primary 系にする */}
             <div className="flex min-w-0 items-center gap-2">
@@ -458,15 +448,7 @@ export default function CityleagueResultCard({
                   デッキ登録はフッターの明示的なボタンへ移設した。 */}
               <ModalHeader className="p-3 pb-0">
                 {/* 順位表示は一覧カードと同じ塗り色バッジで統一する */}
-                {getRankLabel(result.rank, true) && (
-                  <div
-                    className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-sm font-bold shadow-sm ${getRankBadgeClass(
-                      result.rank,
-                    )}`}
-                  >
-                    {getRankLabel(result.rank, true)}
-                  </div>
-                )}
+                <CityleagueRankBadge rank={result.rank} />
               </ModalHeader>
               <ModalBody className="p-3 gap-3">
                 {/* プレイヤー情報：アイコン・名前・ID を 1 行に詰める。主役はデッキ情報なので、

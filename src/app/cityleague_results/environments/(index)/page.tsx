@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import ReturnPositionArea from "@app/components/molecules/ReturnPositionArea";
 import CityleagueHubHeader from "@app/components/organisms/Cityleague/CityleagueHubHeader";
+import CityleagueHubLinkMemory from "@app/components/organisms/Cityleague/CityleagueHubLinkMemory";
 import CityleagueIndexList from "@app/components/organisms/Cityleague/CityleagueIndexList";
 
 import { buildBreadcrumbJsonLd, JsonLd } from "@app/utils/breadcrumb";
@@ -11,6 +12,8 @@ import {
   getAllCityleagueEventRefs,
   getEnvironments,
 } from "@app/utils/cityleague";
+import { leadingCityleagueDays } from "@app/utils/cityleagueHubSkeletonHint";
+import { toCityleagueDateRefs } from "@app/utils/cityleagueSkeletonHintServer";
 import { OG_SIZE, renderCityleagueEnvironmentListOgImage } from "@app/utils/ogImage";
 import { ogImageUrlFor } from "@app/utils/ogStorage";
 
@@ -70,6 +73,22 @@ export default async function Page() {
       count: counts.get(environment.id) ?? 0,
     }));
 
+  const daysByTerm = leadingCityleagueDays(
+    toCityleagueDateRefs(eventRefs),
+    (dateParam) => findTermByDate(environments, dateParam)?.id,
+  );
+  const hubs = Object.fromEntries(
+    environments.map((environment) => [
+      `/cityleague_results/environments/${environment.id}`,
+      {
+        title: environment.title,
+        subtitle: formatTermRange(environment),
+        count: counts.get(environment.id),
+        days: daysByTerm.get(environment.id),
+      },
+    ]),
+  );
+
   const jsonLd = buildBreadcrumbJsonLd([
     { name: "バトレコ", path: "/" },
     { name: "シティリーグ結果", path: "/cityleague_results" },
@@ -91,7 +110,10 @@ export default async function Page() {
             count={items.reduce((total, item) => total + item.count, 0)}
           />
 
-          <CityleagueIndexList items={items} />
+          {/* 押した先の題や日ごとの大会数を、そのページの骨格へ引き継ぐ */}
+          <CityleagueHubLinkMemory hubs={hubs}>
+            <CityleagueIndexList items={items} />
+          </CityleagueHubLinkMemory>
         </div>
       </ReturnPositionArea>
     </>

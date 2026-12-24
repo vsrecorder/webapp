@@ -8,6 +8,7 @@ import { CityleagueWinnerType } from "@app/types/cityleague_result";
 import { OfficialEventType } from "@app/types/official_event";
 import { formatEventDate } from "@app/utils/cityleague";
 import { toDateParam } from "@app/utils/cityleagueDate";
+import { PackedCityleagueDates } from "@app/utils/cityleagueDateSkeletonHint";
 import { packCityleagueEvents } from "@app/utils/cityleagueResultSkeletonHint";
 
 type Props = {
@@ -17,6 +18,8 @@ type Props = {
   winners?: Record<number, CityleagueWinnerType>;
   // 日付見出しに開催日ページへのリンクを出すか。開催日ページ自身では自分へのリンクになるので出さない
   showDateLink?: boolean;
+  // 開催日ページの骨格へ引き継ぐ、開催日ごとの大会数など(getCityleagueDateHints)
+  dateHints?: PackedCityleagueDates;
 };
 
 function formatWinner(winner: CityleagueWinnerType): string {
@@ -31,6 +34,7 @@ export default function CityleagueEventLinkList({
   events,
   winners,
   showDateLink = true,
+  dateHints,
 }: Props) {
   if (events.length === 0) {
     return (
@@ -53,6 +57,7 @@ export default function CityleagueEventLinkList({
   return (
     <CityleagueEventLinkMemory
       events={packCityleagueEvents(events)}
+      dates={dateHints}
       className="flex flex-col gap-5"
     >
       {[...groups.entries()].map(([dateParam, eventsOfDate]) => (

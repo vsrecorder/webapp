@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import CityleagueEventLinkList from "@app/components/organisms/Cityleague/CityleagueEventLinkList";
 
 import { OfficialEventType } from "@app/types/official_event";
+import { cityleagueDateSkeletonHint, packCityleagueDates } from "@app/utils/cityleagueDateSkeletonHint";
 import { cityleagueResultSkeletonHint } from "@app/utils/cityleagueResultSkeletonHint";
 
 const EVENTS = [
@@ -98,5 +99,24 @@ describe("CityleagueEventLinkList", () => {
       },
     });
     expect(cityleagueResultSkeletonHint(1115269)).toEqual({});
+  });
+
+  // 開催日ページの骨格を、その日の形にするため
+  it("「この日の結果をまとめて見る」を押すと、その日のことだけを覚える", () => {
+    const dateHints = packCityleagueDates([
+      { dateParam: "2026-09-26", leagueType: 1, shopName: "先頭の店" },
+      { dateParam: "2026-09-25", leagueType: 1, shopName: "別の日の店" },
+    ]);
+    render(<CityleagueEventLinkList events={EVENTS} dateHints={dateHints} />);
+
+    const link = screen.getByRole("link", { name: /この日の結果をまとめて見る/ });
+    link.addEventListener("click", (e) => e.preventDefault());
+    fireEvent.click(link);
+
+    expect(cityleagueDateSkeletonHint("2026-09-26")).toEqual({
+      counts: [{ leagueTitle: "オープン", count: 1 }],
+      leads: [{ shopName: "先頭の店" }],
+    });
+    expect(cityleagueDateSkeletonHint("2026-09-25")).toBeUndefined();
   });
 });

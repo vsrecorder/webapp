@@ -1,4 +1,5 @@
 import { OfficialEventType } from "@app/types/official_event";
+import { cityleagueLeagueTitle } from "@app/utils/cityleagueRank";
 
 /*
  * 開催日ページでリーグ区分ごとの開催数を数える。
@@ -17,9 +18,19 @@ export type CityleagueLeagueCount = {
   count: number;
 };
 
+// 開催日ページのタブの文字。骨格(dates/[date]/loading.tsx)と実体で同じものを出す
+export function cityleagueLeagueCountLabel({ leagueTitle, count }: CityleagueLeagueCount): string {
+  return `${leagueTitle} ${count}件`;
+}
+
+// リーグ名("オープン") → 上流の league_type。知らない名前は undefined
+export function leagueTitleToLeagueType(leagueTitle: string): number | undefined {
+  return [1, 2, 3].find((leagueType) => cityleagueLeagueTitle(leagueType) === leagueTitle);
+}
+
 // events を league_title でグルーピングし、区分ごとの開催数を返す。
 export function countEventsByLeagueTitle(
-  events: OfficialEventType[],
+  events: Pick<OfficialEventType, "league_title">[],
 ): CityleagueLeagueCount[] {
   const counts = new Map<string, number>();
   for (const event of events) {

@@ -1,6 +1,7 @@
 import { Card, CardHeader, CardBody } from "@heroui/react";
 import { Skeleton } from "@heroui/react";
 
+import CityleagueRankBadge from "@app/components/organisms/Cityleague/CityleagueRankBadge";
 import { CITYLEAGUE_CARD_IMAGE_WIDTH_CLASS } from "@app/utils/cityleagueCardImage";
 import { cityleagueRankBorderClass } from "@app/utils/cityleagueRank";
 
@@ -22,7 +23,7 @@ type Props = {
    * 一覧(常に直近のシーズン)は出す前提、個別ページはそのイベントのシーズンで決める。
    */
   withDeckArchetype?: boolean;
-  // 順位。渡すと枠と地の色を実体と同じにする。分からない場所では渡さない
+  // 順位。渡すと枠と地の色を実体と同じにし、順位ラベルも実物を出す。分からない場所では渡さない
   rank?: number;
 };
 
@@ -46,8 +47,13 @@ export default function CityleagueResultCardSkeleton({
     >
       {/* ヘッダー：順位タグの右隣にプレイヤー情報（アイコン・名前・ID）を横並び */}
       <CardHeader className="flex items-center gap-2 px-3 pt-3 pb-0">
-        {/* 順位タグ。幅は先頭スライドに必ず来る「🥇 優勝」の実測 72.6px に合わせる */}
-        {showRankLabel && <Skeleton className="h-7 w-18 shrink-0 rounded-full" />}
+        {/* 順位タグ。分からないときの棒の幅は「🥇 優勝」の実測 72.6px に合わせる */}
+        {showRankLabel &&
+          (rank ? (
+            <CityleagueRankBadge rank={rank} />
+          ) : (
+            <Skeleton className="h-7 w-18 shrink-0 rounded-full" />
+          ))}
 
         {/* プレイヤー情報 */}
         <div className="flex min-w-0 items-center gap-2">

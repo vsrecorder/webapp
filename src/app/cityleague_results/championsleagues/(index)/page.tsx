@@ -1,11 +1,16 @@
 import type { Metadata } from "next";
 
 import ReturnPositionArea from "@app/components/molecules/ReturnPositionArea";
+import ChampionsleagueDescriptionHints from "@app/components/organisms/Championsleague/ChampionsleagueDescriptionHints";
 import CityleagueHubHeader from "@app/components/organisms/Cityleague/CityleagueHubHeader";
+import CityleagueHubLinkMemory from "@app/components/organisms/Cityleague/CityleagueHubLinkMemory";
 import CityleagueIndexList from "@app/components/organisms/Cityleague/CityleagueIndexList";
 
 import { buildBreadcrumbJsonLd, JsonLd } from "@app/utils/breadcrumb";
-import { getChampionsleagueScheduleSummaries } from "@app/utils/championsleague";
+import {
+  championsleagueHubHints,
+  getChampionsleagueScheduleSummaries,
+} from "@app/utils/championsleague";
 import { formatTermRange } from "@app/utils/cityleague";
 import { OG_SIZE, renderChampionsleagueListOgImage } from "@app/utils/ogImage";
 import { ogImageUrlFor } from "@app/utils/ogStorage";
@@ -79,7 +84,13 @@ export default async function Page() {
           />
 
           {items.length > 0 ? (
-            <CityleagueIndexList items={items} countUnit="区分" />
+            // 押した先の題や区分の数を、大会ページの骨格へ引き継ぐ
+            <CityleagueHubLinkMemory hubs={championsleagueHubHints(summaries)}>
+              <CityleagueIndexList items={items} countUnit="区分" />
+              <ChampionsleagueDescriptionHints
+                schedules={summaries.map(({ schedule }) => schedule)}
+              />
+            </CityleagueHubLinkMemory>
           ) : (
             <p className="py-10 text-center text-small text-default-400">
               結果が登録された大型大会はまだありません。

@@ -6,6 +6,7 @@ import CityleagueEventLinkList from "@app/components/organisms/Cityleague/Cityle
 import CityleagueLatestReturnArea from "@app/components/organisms/Cityleague/CityleagueLatestReturnArea";
 
 import { getLatestCityleagueEvents } from "@app/utils/cityleague";
+import { getCityleagueDateHints } from "@app/utils/cityleagueSkeletonHintServer";
 import { getCityleagueWinners } from "@app/utils/cityleagueWinner";
 
 // 一覧のタブ（CityleagueResults）は結果そのものをクライアント側で展開する作りで、
@@ -22,7 +23,10 @@ export default async function CityleagueLatestSection() {
   if (events.length === 0) return null;
 
   // 各行に添える優勝デッキの要約。付随情報なので、取れなくてもリンク集は出す。
-  const winners = await getCityleagueWinners(events).catch(() => ({}));
+  const [winners, dateHints] = await Promise.all([
+    getCityleagueWinners(events).catch(() => ({})),
+    getCityleagueDateHints(events),
+  ]);
 
   // 開催日ページ・個別ページへ進んで戻ったときに、元の位置で見せる
   return (
@@ -38,7 +42,11 @@ export default async function CityleagueLatestSection() {
           </p>
         </div>
 
-        <CityleagueEventLinkList events={events} winners={winners} />
+        <CityleagueEventLinkList
+          events={events}
+          winners={winners}
+          dateHints={dateHints}
+        />
 
         <Link
           href="/cityleague_results/months"

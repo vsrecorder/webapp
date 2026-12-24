@@ -2,8 +2,12 @@ import Link from "next/link";
 
 import { LuChevronRight, LuCrown, LuTrophy } from "react-icons/lu";
 
+import ChampionsleagueDescriptionHints from "@app/components/organisms/Championsleague/ChampionsleagueDescriptionHints";
+import CityleagueHubHintLoader from "@app/components/organisms/Cityleague/CityleagueHubHintLoader";
+
 import { ChampionsleagueScheduleType } from "@app/types/championsleague_schedule";
 import {
+  championsleagueHubHints,
   championsleagueLeagueTitle,
   formatLeagueDates,
   getChampionsleagueEventRefs,
@@ -29,18 +33,28 @@ export default async function ChampionsleagueLeagueRelatedSection({
   const events = await getChampionsleagueEventRefs().catch(() => []);
 
   // 区分ページは区分に1つなので、1日目/2日目が別イベントの区分も1行にまとめる。
-  const siblings = groupEventsByLeagueType(
-    events.filter(
-      (event) =>
-        event.championsleague_schedule_id === schedule.id &&
-        event.league_type !== leagueType,
-    ),
-  ).filter((group) => group.slug !== "");
+  const groups = groupEventsByLeagueType(
+    events.filter((event) => event.championsleague_schedule_id === schedule.id),
+  );
+  const siblings = groups.filter(
+    (group) => group.leagueType !== leagueType && group.slug !== "",
+  );
+  const leagueDays = groups.map((group) => group.events.length);
 
   const scheduleTitle = schedule.title.trim();
 
   return (
     <section className="flex flex-col gap-4 pt-6 pb-2">
+      {/* 大会ページの骨格の手がかり。大会ページへは、ここのほかに画面の上の戻るリンクからも進む */}
+      {groups.length > 0 && (
+        <CityleagueHubHintLoader
+          hubs={championsleagueHubHints([
+            { schedule, leagueCount: groups.length, leagueDays },
+          ])}
+        />
+      )}
+      <ChampionsleagueDescriptionHints schedules={[schedule]} />
+
       {siblings.length > 0 && (
         <div className="flex flex-col gap-2">
           <h2 className="px-0.5 font-bold text-small text-default-700">

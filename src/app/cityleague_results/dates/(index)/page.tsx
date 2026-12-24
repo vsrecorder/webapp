@@ -2,11 +2,22 @@ import type { Metadata } from "next";
 
 import ReturnPositionArea from "@app/components/molecules/ReturnPositionArea";
 import CityleagueHubHeader from "@app/components/organisms/Cityleague/CityleagueHubHeader";
+import CityleagueHubLinkMemory from "@app/components/organisms/Cityleague/CityleagueHubLinkMemory";
 import CityleagueIndexList from "@app/components/organisms/Cityleague/CityleagueIndexList";
 
 import { buildBreadcrumbJsonLd, JsonLd } from "@app/utils/breadcrumb";
-import { formatMonthKey, getAllCityleagueEventRefs } from "@app/utils/cityleague";
-import { dateParamToMonthKey, formatDateParam, toDateParam } from "@app/utils/cityleagueDate";
+import {
+  getAllCityleagueEventRefs,
+  getCityleagueSeasons,
+  getEnvironments,
+} from "@app/utils/cityleague";
+import {
+  dateParamToMonthKey,
+  formatDateParam,
+  formatMonthKey,
+} from "@app/utils/cityleagueDate";
+import { packCityleagueDates } from "@app/utils/cityleagueDateSkeletonHint";
+import { cityleagueDateLabel, toCityleagueDateRefs } from "@app/utils/cityleagueSkeletonHintServer";
 import { OG_SIZE, renderCityleagueDateListOgImage } from "@app/utils/ogImage";
 import { ogImageUrlFor } from "@app/utils/ogStorage";
 
@@ -41,12 +52,17 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function Page() {
-  const eventRefs = await getAllCityleagueEventRefs();
+  const [eventRefs, seasons, environments] = await Promise.all([
+    getAllCityleagueEventRefs(),
+    // 骨格の手がかりにだけ使うので、取れなくても索引は出す
+    getCityleagueSeasons().catch(() => []),
+    getEnvironments().catch(() => []),
+  ]);
 
   // 開催日ごとの大会数。toDateParam は時刻の足し算だけなので、全件(約7,800件)に掛けても軽い
+  const refs = toCityleagueDateRefs(eventRefs);
   const counts = new Map<string, number>();
-  for (const ref of eventRefs) {
-    const dateParam = toDateParam(ref.date);
+  for (const { dateParam } of refs) {
     counts.set(dateParam, (counts.get(dateParam) ?? 0) + 1);
   }
 
@@ -86,14 +102,22 @@ export default async function Page() {
             count={eventRefs.length}
           />
 
-          {[...months.entries()].map(([monthKey, items]) => (
-            <section key={monthKey} className="flex flex-col gap-1.5">
-              <h2 className="px-0.5 font-bold text-small text-default-700">
-                {formatMonthKey(monthKey)}
-              </h2>
-              <CityleagueIndexList items={items} />
-            </section>
-          ))}
+          {/* 押した日の大会数や先頭の会場を、開催日ページの骨格へ引き継ぐ */}
+          <CityleagueHubLinkMemory
+            dates={packCityleagueDates(refs, (dateParam) =>
+              cityleagueDateLabel(seasons, environments, dateParam),
+            )}
+            className="flex flex-col gap-5"
+          >
+            {[...months.entries()].map(([monthKey, items]) => (
+              <section key={monthKey} className="flex flex-col gap-1.5">
+                <h2 className="px-0.5 font-bold text-small text-default-700">
+                  {formatMonthKey(monthKey)}
+                </h2>
+                <CityleagueIndexList items={items} />
+              </section>
+            ))}
+          </CityleagueHubLinkMemory>
         </div>
       </ReturnPositionArea>
     </>

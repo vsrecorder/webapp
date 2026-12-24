@@ -70,4 +70,19 @@ describe("大会カードの骨格", () => {
     );
     expect(container.querySelector("a")).toBeNull();
   });
+
+  it("先頭の入賞カードは必ず優勝なので、順位の印と枠の色を実物で出す", () => {
+    const { container } = render(<CityleagueResultSkeleton />);
+
+    expect(container.textContent).toContain("🥇 優勝");
+    expect(container.querySelector(".border-amber-400")).not.toBeNull();
+  });
+
+  it("開催日は、渡された場所でだけ文字にする", () => {
+    const { container, rerender } = render(<CityleagueResultSkeleton />);
+    expect(container.textContent).not.toContain("年");
+
+    rerender(<CityleagueResultSkeleton dateText="2026年12月20日(日)" />);
+    expect(container.textContent).toContain("2026年12月20日(日)");
+  });
 });

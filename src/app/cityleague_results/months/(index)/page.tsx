@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 
 import ReturnPositionArea from "@app/components/molecules/ReturnPositionArea";
 import CityleagueHubHeader from "@app/components/organisms/Cityleague/CityleagueHubHeader";
+import CityleagueHubLinkMemory from "@app/components/organisms/Cityleague/CityleagueHubLinkMemory";
 import CityleagueIndexList from "@app/components/organisms/Cityleague/CityleagueIndexList";
 
 import { buildBreadcrumbJsonLd, JsonLd } from "@app/utils/breadcrumb";
-import {
-  formatMonthKey,
-  getAllCityleagueEventRefs,
-  toMonthKey,
-} from "@app/utils/cityleague";
+import { getAllCityleagueEventRefs, toMonthKey } from "@app/utils/cityleague";
+import { dateParamToMonthKey, formatMonthKey } from "@app/utils/cityleagueDate";
+import { leadingCityleagueDays } from "@app/utils/cityleagueHubSkeletonHint";
+import { toCityleagueDateRefs } from "@app/utils/cityleagueSkeletonHintServer";
 import { OG_SIZE, renderCityleagueMonthListOgImage } from "@app/utils/ogImage";
 import { ogImageUrlFor } from "@app/utils/ogStorage";
 
@@ -64,6 +64,14 @@ export default async function Page() {
       count,
     }));
 
+  const daysByMonth = leadingCityleagueDays(toCityleagueDateRefs(eventRefs), dateParamToMonthKey);
+  const hubs = Object.fromEntries(
+    [...counts.entries()].map(([monthKey, count]) => [
+      `/cityleague_results/months/${monthKey}`,
+      { count, days: daysByMonth.get(monthKey) },
+    ]),
+  );
+
   const jsonLd = buildBreadcrumbJsonLd([
     { name: "バトレコ", path: "/" },
     { name: "シティリーグ結果", path: "/cityleague_results" },
@@ -85,7 +93,10 @@ export default async function Page() {
             count={eventRefs.length}
           />
 
-          <CityleagueIndexList items={items} />
+          {/* 押した先の題や日ごとの大会数を、そのページの骨格へ引き継ぐ */}
+          <CityleagueHubLinkMemory hubs={hubs}>
+            <CityleagueIndexList items={items} />
+          </CityleagueHubLinkMemory>
         </div>
       </ReturnPositionArea>
     </>

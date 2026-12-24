@@ -3,19 +3,30 @@ import Link from "next/link";
 import { LuCalendar, LuCalendarDays, LuChevronRight, LuLayers, LuTrophy } from "react-icons/lu";
 
 import CityleagueEventLinkMemory from "@app/components/organisms/Cityleague/CityleagueEventLinkMemory";
+import CityleagueHubLinkMemory from "@app/components/organisms/Cityleague/CityleagueHubLinkMemory";
 
 import { OfficialEventType } from "@app/types/official_event";
 import {
+  CityleagueTerm,
   findTermByDate,
   formatEventDate,
-  formatMonthKey,
+  formatTermRange,
+  getAllCityleagueEventRefs,
   getCityleagueSeasons,
   getEnvironments,
   getRelatedCityleagueEvents,
   toMonthKey,
 } from "@app/utils/cityleague";
-import { formatDateParam, toDateParam } from "@app/utils/cityleagueDate";
+import {
+  dateParamToMonthKey,
+  formatDateParam,
+  formatMonthKey,
+  toDateParam,
+} from "@app/utils/cityleagueDate";
+import { packCityleagueDates } from "@app/utils/cityleagueDateSkeletonHint";
+import { CityleagueHubHint, summarizeCityleagueHub } from "@app/utils/cityleagueHubSkeletonHint";
 import { packCityleagueEvents } from "@app/utils/cityleagueResultSkeletonHint";
+import { toCityleagueDateRefs } from "@app/utils/cityleagueSkeletonHintServer";
 
 type Props = {
   event: OfficialEventType;
@@ -35,10 +46,11 @@ export default async function CityleagueRelatedSection({ event }: Props) {
 
   // 関連リンクは本文の付随物なので、取得に失敗してもページ本体は出す
   // （getJson は障害時に例外を投げる）。出せる軸だけ出す。
-  const [relatedEvents, seasons, environments] = await Promise.all([
+  const [relatedEvents, seasons, environments, eventRefs] = await Promise.all([
     getRelatedCityleagueEvents(event, LIMIT).catch(() => []),
     getCityleagueSeasons().catch(() => []),
     getEnvironments().catch(() => []),
+    getAllCityleagueEventRefs().catch(() => []),
   ]);
 
   const season = findTermByDate(seasons, event.date);
@@ -74,6 +86,34 @@ export default async function CityleagueRelatedSection({ event }: Props) {
       label: `環境『${environment.title}』`,
     });
   }
+
+  // 押した先のページの骨格へ、題や日ごとの大会数を引き継ぐ
+  const refs = toCityleagueDateRefs(eventRefs);
+  const termHint = (term: CityleagueTerm): CityleagueHubHint => {
+    const from = toDateParam(term.from_date);
+    const to = toDateParam(term.to_date);
+
+    return {
+      title: term.title,
+      subtitle: formatTermRange(term),
+      ...summarizeCityleagueHub(
+        refs.filter((ref) => from <= ref.dateParam && ref.dateParam <= to),
+      ),
+    };
+  };
+  const hubHints: Record<string, CityleagueHubHint> = {
+    [`/cityleague_results/months/${monthKey}`]: summarizeCityleagueHub(
+      refs.filter((ref) => dateParamToMonthKey(ref.dateParam) === monthKey),
+    ),
+    ...(season && { [`/cityleague_results/seasons/${season.id}`]: termHint(season) }),
+    ...(environment && {
+      [`/cityleague_results/environments/${environment.id}`]: termHint(environment),
+    }),
+  };
+  const dateHints = packCityleagueDates(
+    refs.filter((ref) => ref.dateParam === dateParam),
+    () => ({ title: event.title, environment: environment?.title }),
+  );
 
   return (
     <section className="flex flex-col gap-4 pt-6 pb-2">
@@ -117,18 +157,20 @@ export default async function CityleagueRelatedSection({ event }: Props) {
 
         {/* 縦に1つずつ並べる。横に流すと2つ目が右端まで伸び、右下のフローティングボタン
             (トップへ戻る)に重なって押せなくなる。左寄せ・中身の幅なので右側は空く */}
-        <nav className="flex flex-col items-start gap-2">
-          {hubs.map((hub) => (
-            <Link
-              key={hub.href}
-              href={hub.href}
-              className="flex items-center gap-1 rounded-full border border-default-200 bg-content1 px-2.5 py-1 font-bold text-tiny text-default-600 hover:bg-default-100"
-            >
-              <hub.icon className="h-3 w-3 shrink-0 text-primary" />
-              <span>{hub.label}</span>
-            </Link>
-          ))}
-        </nav>
+        <CityleagueHubLinkMemory dates={dateHints} hubs={hubHints}>
+          <nav className="flex flex-col items-start gap-2">
+            {hubs.map((hub) => (
+              <Link
+                key={hub.href}
+                href={hub.href}
+                className="flex items-center gap-1 rounded-full border border-default-200 bg-content1 px-2.5 py-1 font-bold text-tiny text-default-600 hover:bg-default-100"
+              >
+                <hub.icon className="h-3 w-3 shrink-0 text-primary" />
+                <span>{hub.label}</span>
+              </Link>
+            ))}
+          </nav>
+        </CityleagueHubLinkMemory>
       </div>
     </section>
   );

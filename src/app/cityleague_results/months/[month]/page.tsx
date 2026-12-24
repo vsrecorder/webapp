@@ -7,11 +7,9 @@ import CityleagueEventLinkList from "@app/components/organisms/Cityleague/Cityle
 import CityleagueHubHeader from "@app/components/organisms/Cityleague/CityleagueHubHeader";
 
 import { buildBreadcrumbJsonLd, JsonLd } from "@app/utils/breadcrumb";
-import {
-  formatMonthKey,
-  getCityleagueEventsInTerm,
-  monthKeyToTerm,
-} from "@app/utils/cityleague";
+import { getCityleagueEventsInTerm, monthKeyToTerm } from "@app/utils/cityleague";
+import { cityleagueMonthTitleLines, formatMonthKey } from "@app/utils/cityleagueDate";
+import { getCityleagueDateHints } from "@app/utils/cityleagueSkeletonHintServer";
 import { OG_SIZE, renderCityleagueMonthOgImage } from "@app/utils/ogImage";
 import { ogImageUrlFor } from "@app/utils/ogStorage";
 
@@ -23,12 +21,8 @@ type Props = {
 
 // 見出しは「の」の後ろで改行して見せる(CityleagueHubHeader の titleLines)。
 // 1行のタイトル(<title>・OGP)は各行をつないだもの
-function buildTitleLines(monthKey: string): string[] {
-  return [`${formatMonthKey(monthKey)}の`, "シティリーグ入賞デッキ一覧"];
-}
-
 function buildTitle(monthKey: string): string {
-  return buildTitleLines(monthKey).join("");
+  return cityleagueMonthTitleLines(monthKey).join("");
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -94,6 +88,8 @@ export default async function Page({ params }: Props) {
     notFound();
   }
 
+  const dateHints = await getCityleagueDateHints(events);
+
   const jsonLd = buildBreadcrumbJsonLd([
     { name: "バトレコ", path: "/" },
     { name: "シティリーグ結果", path: "/cityleague_results" },
@@ -113,7 +109,7 @@ export default async function Page({ params }: Props) {
             backLabel="開催月から探す"
             eyebrow="MONTH"
             title={buildTitle(month)}
-            titleLines={buildTitleLines(month)}
+            titleLines={cityleagueMonthTitleLines(month)}
             count={events.length}
             actions={
               <CityleagueHubShareButtons
@@ -124,7 +120,7 @@ export default async function Page({ params }: Props) {
             }
           />
 
-          <CityleagueEventLinkList events={events} />
+          <CityleagueEventLinkList events={events} dateHints={dateHints} />
         </div>
       </ReturnPositionArea>
     </>

@@ -13,11 +13,9 @@ import CityleagueHubHeader from "@app/components/organisms/Cityleague/Cityleague
 
 import { ChampionsleagueEventResultType } from "@app/types/championsleague_result";
 import { ChampionsleagueScheduleType } from "@app/types/championsleague_schedule";
-import { DeckArchetypeMap } from "@app/types/deck_archetype";
 import { DeckSummaryType } from "@app/types/deckcard";
 
 import {
-  ChampionsleagueLeagueGroup,
   championsleagueLeagueTitle,
   getChampionsleagueResultsByScheduleId,
   getChampionsleagueScheduleById,
@@ -27,6 +25,7 @@ import {
 import { formatTermRange } from "@app/utils/cityleague";
 import { serializeJsonLd } from "@app/utils/breadcrumb";
 import { getChampionsleagueDeckArchetypes } from "@app/utils/championsleagueArchetypeServer";
+import { championsleagueDescription } from "@app/utils/championsleagueDescriptionServer";
 import { getDeckSummaries } from "@app/utils/deckSummaryServer";
 import { OG_SIZE, renderChampionsleagueOgImage } from "@app/utils/ogImage";
 import { ogImageUrlFor } from "@app/utils/ogStorage";
@@ -39,42 +38,6 @@ type Props = {
 
 function buildTitle(schedule: ChampionsleagueScheduleType): string {
   return `${schedule.title.trim()} 結果・優勝デッキ`;
-}
-
-// 区分の一覧。並びはマスター → シニア → ジュニア → オープン、区分の中は開催日の古い順。
-type LeagueGroups = ChampionsleagueLeagueGroup<ChampionsleagueEventResultType>[];
-
-function buildDescription(
-  schedule: ChampionsleagueScheduleType,
-  leagueGroups: LeagueGroups,
-  deckSummaries: Record<string, DeckSummaryType>,
-  deckArchetypes: DeckArchetypeMap,
-): string {
-  const leagueTitles = leagueGroups
-    .map((group) => championsleagueLeagueTitle(group.leagueType))
-    .filter((title) => title !== "");
-
-  // 代表として最上位の区分(マスター)の優勝を1件だけ載せる。説明文は全区分ぶんを並べるには短い。
-  // 1日目/2日目に分かれた区分では最終日を採る(大会の優勝として通りが良いのは最終日)。
-  const headline = leagueGroups
-    .map((group) =>
-      [...group.events]
-        .reverse()
-        .find((eventResult) => eventResult.results.some((result) => result.rank === 1)),
-    )
-    .find((eventResult) => eventResult !== undefined);
-  const winner = headline?.results.find((result) => result.rank === 1);
-  const winnerText =
-    winner && headline
-      ? `${championsleagueLeagueTitle(headline.league_type)}リーグの優勝は` +
-        `${formatChampionsleagueWinner(winner, deckSummaries, deckArchetypes)}。`
-      : "";
-
-  return (
-    `${formatTermRange(schedule)}に開催された${schedule.title.trim()}の結果です。${winnerText}` +
-    `${leagueTitles.length > 0 ? `${leagueTitles.join("・")}の各リーグについて、` : ""}` +
-    `優勝からベスト16までの入賞者のデッキコードとカードリストをリーグ区分ごとに掲載しています。`
-  );
 }
 
 // 本文と generateMetadata で同じ取得をするため、まとめて引く小さなヘルパー。
@@ -127,7 +90,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   );
 
   const title = buildTitle(schedule);
-  const description = buildDescription(
+  const description = championsleagueDescription(
     schedule,
     groupEventsByLeagueType(eventResults),
     deckSummaries,
@@ -219,7 +182,7 @@ export default async function Page({ params }: Props) {
     };
   });
 
-  const description = buildDescription(schedule, leagueGroups, deckSummaries, deckArchetypes);
+  const description = championsleagueDescription(schedule, leagueGroups, deckSummaries, deckArchetypes);
 
   const domain = process.env.VSRECORDER_DOMAIN;
   const pageUrl = `https://${domain}/cityleague_results/championsleagues/${schedule.id}`;

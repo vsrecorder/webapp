@@ -4,6 +4,7 @@ import { LuLayoutGrid } from "react-icons/lu";
 
 import DeckCodeCard from "@app/components/organisms/Deck/DeckCodeCard";
 import CardListAccordion from "@app/components/organisms/Deck/CardListAccordion";
+import { UsedDeckEmptySkeleton } from "@app/components/organisms/Deck/Skeleton/DeckCodeCardSkeleton";
 
 import { useDeckCodes } from "@app/hooks/useDeckCodes";
 
@@ -52,7 +53,7 @@ export default function UsedDeckCard({
   enableCardList = false,
 }: Props) {
   // このデッキの全バージョン（デッキコード）。デッキコード欄の案内の出し分けに使う。
-  const { deckcodes } = useDeckCodes(deck?.id, deckcode?.id);
+  const { deckcodes, error: versionsError } = useDeckCodes(deck?.id, deckcode?.id);
   const versionCount = deckcodes?.length ?? null;
 
   if (!deck) {
@@ -72,6 +73,12 @@ export default function UsedDeckCard({
         </div>
       </div>
     );
+  }
+
+  // バージョン数が分かるまで、どちらの案内(作る・既存のものを選ぶ)を出すか決められない。
+  // 先に「作る」を出すと、届いてから「選ぶ」に変わってしまう。取れなかったときは「作る」を出す
+  if (!deckcode?.code && versionCount === null && !versionsError) {
+    return <UsedDeckEmptySkeleton />;
   }
 
   // archived_atがゼロ値(年が1)なら未アーカイブ

@@ -10,6 +10,7 @@ import UpdateUsedDeckModal from "@app/components/organisms/Deck/Modal/UpdateUsed
 import CreateDeckCodeModal from "@app/components/organisms/Deck/Modal/CreateDeckCodeModal";
 import UsedDeckCard from "@app/components/organisms/Deck/UsedDeckCard";
 import { DeckCardSkeleton } from "@app/components/organisms/Deck/Skeleton/DeckCardSkeleton";
+import { UsedDeckEmptySkeleton } from "@app/components/organisms/Deck/Skeleton/DeckCodeCardSkeleton";
 import FetchError from "@app/components/molecules/FetchError";
 
 import { triggerNotificationsRefresh } from "@app/utils/notificationEvents";
@@ -196,7 +197,11 @@ export default function UsedDeckById({
   };
 
   if (loading1 || loading2 || holdSkeleton) {
-    return <DeckCardSkeleton compact enableCardList={enableCardList} />;
+    return deckId && !deckCodeId ? (
+      <UsedDeckEmptySkeleton />
+    ) : (
+      <DeckCardSkeleton compact enableCardList={enableCardList} />
+    );
   }
 
   // デッキ本体が失敗 → デッキ分だけ再取得

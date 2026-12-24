@@ -31,3 +31,17 @@ export function DeckCodeEmptySkeleton({ isArchived }: { isArchived: boolean }) {
     </Skeleton>
   );
 }
+
+/*
+ * 使用したバージョンの登録されていない記録の「デッキ情報」の骨格。既存のバージョンを選ぶ案内か、
+ * 新しいバージョンを作る案内のどちらかが出る(同じ高さ。DeckCodeCard の titleClassName)。
+ */
+export function UsedDeckEmptySkeleton() {
+  return (
+    <Skeleton aria-hidden className="rounded-xl">
+      <div inert>
+        <DeckCodeCard deckcode={null} totalVersionCount={1} />
+      </div>
+    </Skeleton>
+  );
+}

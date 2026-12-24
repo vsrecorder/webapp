@@ -66,3 +66,39 @@ describe("deckSkeletonHint", () => {
     expect(deckSkeletonHint("d1", initial({ deck: null }))).toEqual({});
   });
 });
+
+describe("deckSkeletonHint: 最新のバージョンの欄", () => {
+  const codes = (...ids: string[]) => ids.map((id) => ({ id, code: `code-${id}` }));
+  const deck = (latest: Record<string, unknown>) => ({
+    id: "d1",
+    created_at: "",
+    archived_at: ZERO_DATE,
+    latest_deck_code: { code: "x", ...latest },
+  });
+
+  it("メモ・タグと、1つ前のバージョンの番号を渡す", () => {
+    const tags = [{ id: "t1", name: "調整中" }];
+    const hint = deckSkeletonHint(
+      "d1",
+      initial({ deck: deck({ id: "c3", memo: "2枚入れ替え", tags }), deckcodes: codes("c3", "c2", "c1") }),
+    );
+
+    expect(hint).toMatchObject({ versionMemo: "2枚入れ替え", versionTags: tags, previousVersionNo: 2 });
+  });
+
+  it("最初のバージョンしか無い・1つ前にデッキコードが無いなら null", () => {
+    const only = initial({ deck: deck({ id: "c1" }), deckcodes: codes("c1") });
+    expect(deckSkeletonHint("d1", only).previousVersionNo).toBeNull();
+
+    const blank = initial({
+      deck: deck({ id: "c2" }),
+      deckcodes: [{ id: "c2", code: "x" }, { id: "c1", code: "" }],
+    });
+    expect(deckSkeletonHint("d1", blank).previousVersionNo).toBeNull();
+  });
+
+  it("一覧が取れなければ undefined(分からない)にする", () => {
+    const hint = deckSkeletonHint("d1", initial({ deckcodes: null }));
+    expect(hint.previousVersionNo).toBeUndefined();
+  });
+});

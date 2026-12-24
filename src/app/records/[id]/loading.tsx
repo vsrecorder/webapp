@@ -3,7 +3,7 @@
 import { useParams } from "next/navigation";
 
 import RecordDetailSkeleton from "@app/components/organisms/Record/Skeleton/RecordDetailSkeleton";
-import { useRecordSkeletonHint } from "@app/components/organisms/Record/Skeleton/RecordSkeletonHintProvider";
+import { useAwaitedRecordSkeletonHint } from "@app/components/organisms/Record/Skeleton/RecordSkeletonHintProvider";
 
 /*
  * /records/[id] の Suspense 境界。実体(RecordById)が記録の取得中に出すものと同じ骨格にして、
@@ -16,5 +16,5 @@ import { useRecordSkeletonHint } from "@app/components/organisms/Record/Skeleton
 export default function Loading() {
   const { id } = useParams<{ id: string }>();
 
-  return <RecordDetailSkeleton {...useRecordSkeletonHint(id)} />;
+  return <RecordDetailSkeleton {...useAwaitedRecordSkeletonHint(id)} />;
 }

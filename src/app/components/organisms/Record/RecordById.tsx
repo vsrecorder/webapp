@@ -8,7 +8,7 @@ import { useSeededResource } from "@app/hooks/useSeededResource";
 
 import DisplayRecordById from "@app/components/organisms/Record//DisplayRecordById";
 import RecordDetailSkeleton from "@app/components/organisms/Record/Skeleton/RecordDetailSkeleton";
-import { useRecordSkeletonHint } from "@app/components/organisms/Record/Skeleton/RecordSkeletonHintProvider";
+import { useAwaitedRecordSkeletonHint } from "@app/components/organisms/Record/Skeleton/RecordSkeletonHintProvider";
 import FetchError from "@app/components/molecules/FetchError";
 
 import { RecordGetByIdResponseType } from "@app/types/record";
@@ -65,7 +65,7 @@ export default function RecordById({ id }: Props) {
 
   const { data: session, status } = useSession();
 
-  const skeletonHint = useRecordSkeletonHint(id);
+  const skeletonHint = useAwaitedRecordSkeletonHint(id);
 
   // モーダルから遷移してきた場合のフラグ管理。
   // マウント時に reopenModalRecordId を詳細ページ専用キーへ移動しておき、

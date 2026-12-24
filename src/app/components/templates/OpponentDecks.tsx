@@ -52,6 +52,7 @@ import {
   specOfOpponentDeck,
   toOpponentDeckSpec,
 } from "@app/utils/opponentDecks";
+import { prefetchRecordSkeletonHint } from "@app/utils/recordSkeletonHint";
 import { writeSessionStorage } from "@app/utils/sessionStorageStore";
 import { getSpriteBySlot } from "@app/utils/spriteSlot";
 import { MAX_OPPONENTS_DECK_INFO_LENGTH, exceedsTextLength } from "@app/utils/textLength";
@@ -256,6 +257,10 @@ function OpponentDeckMatchRow({ match }: { match: OpponentDeckMatchType }) {
     <li className="border-t border-divider first:border-t-0">
       <Link
         href={`/records/${match.record_id}`}
+        // この一覧は記録の形(使用デッキの有無・対戦の件数など)を知らないので、押した時点で取りに行く。
+        // 触れた時点で始めると、押してから離すまでのぶん早く届く
+        onPointerDown={() => prefetchRecordSkeletonHint(match.record_id)}
+        onClick={() => prefetchRecordSkeletonHint(match.record_id)}
         className="flex items-center gap-2 py-2 text-left active:opacity-70"
       >
         <span className="min-w-0 flex-1">

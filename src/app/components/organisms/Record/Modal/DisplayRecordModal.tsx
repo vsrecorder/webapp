@@ -45,6 +45,7 @@ import { UnofficialEventGetByIdResponseType } from "@app/types/unofficial_event"
 import { DeckGetByIdResponseType } from "@app/types/deck";
 
 import { summarizeMatches } from "@app/utils/matchStats";
+import { prefetchRecordSkeletonHint } from "@app/utils/recordSkeletonHint";
 import { deckAnchorId } from "@app/utils/deckModalReopen";
 import { saveReturnAnchorTop, writeReturnTarget } from "@app/utils/returnTarget";
 import { useModalDragToClose } from "@app/hooks/useModalDragToClose";
@@ -436,6 +437,8 @@ export default function DisplayRecordModal({
                                 );
                               }
                             }
+                            // 対戦一覧などが届く前に押されたら、足りない手がかりを取りに行く
+                            prefetchRecordSkeletonHint(record.id);
                             router.push(`/records/${record.id}`);
                           }}
                         >

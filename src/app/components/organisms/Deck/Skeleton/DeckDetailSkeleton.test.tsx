@@ -8,6 +8,7 @@ import DeckValueMeter from "@app/components/organisms/Deck/DeckValueMeter";
 import DeckUsageStatPanel from "@app/components/organisms/Deck/DeckUsageStatPanel";
 
 import { DeckUsageItemType } from "@app/types/deck_usage_stat";
+import { TagType } from "@app/types/tag";
 import { DeckSkeletonHint } from "@app/utils/deckSkeletonHint";
 
 const sendGAEvent = vi.hoisted(() => vi.fn());
@@ -139,5 +140,22 @@ describe("DeckDetailSkeleton", () => {
     renderSkeleton({ createdAt: "2026-12-01T00:00:00Z", isArchived: true, hasDeckCode: false });
     expect(screen.getByText("アーカイブ済み")).toBeTruthy();
     expect(screen.getByText("バージョンがありません")).toBeTruthy();
+  });
+
+  it("最新バージョンのメモ・タグ・1つ前からの変更は、あると分かっているときだけ置く", () => {
+    const { unmount } = renderSkeleton({ hasDeckCode: true });
+    expect(screen.queryByText("メモ")).toBeNull();
+    expect(screen.queryByText(/からの変更/)).toBeNull();
+    unmount();
+
+    renderSkeleton({
+      hasDeckCode: true,
+      versionMemo: "2枚入れ替え",
+      versionTags: [{ id: "t1", name: "調整中" } as TagType],
+      previousVersionNo: 2,
+    });
+    expect(screen.getByText("Ver.2 からの変更")).toBeTruthy();
+    expect(isShown("2枚入れ替え")).toBe(false);
+    expect(screen.getByText("調整中")).toBeTruthy();
   });
 });

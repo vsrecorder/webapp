@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Ref, useEffect, useMemo, useRef, useState } from "react";
 
 import { Chip } from "@heroui/react";
 import { Skeleton } from "@heroui/react";
@@ -107,6 +107,42 @@ type Props = {
   previous_code: string;
 };
 
+// 差分の骨格。デッキ詳細の骨格(DeckVersionPanelSkeleton)でも使う
+export function DeckCardDiffSkeleton({ ref }: { ref?: Ref<HTMLDivElement> }) {
+  return (
+    <div ref={ref} className="flex flex-col gap-3" aria-busy="true">
+      <div className="pb-0.5 pr-0">
+        <div className="font-bold text-tiny pb-1">追加されたカード</div>
+        <div className={`pl-1 pb-1 flex flex-nowrap gap-1 ${H_SCROLL_ROW}`}>
+          <div className="shrink-0">
+            <Skeleton className="h-5.5 w-20 rounded-2xl" />
+          </div>
+          <div className="shrink-0">
+            <Skeleton className="h-5.5 w-26 rounded-2xl" />
+          </div>
+          <div className="shrink-0">
+            <Skeleton className="h-5.5 w-18 rounded-2xl" />
+          </div>
+        </div>
+      </div>
+      <div className="pb-0.5 pr-0">
+        <div className="font-bold text-tiny pb-1">削除されたカード</div>
+        <div className={`pl-1 pb-1 flex flex-nowrap gap-1 ${H_SCROLL_ROW}`}>
+          <div className="shrink-0">
+            <Skeleton className="h-5.5 w-16 rounded-2xl" />
+          </div>
+          <div className="shrink-0">
+            <Skeleton className="h-5.5 w-22 rounded-2xl" />
+          </div>
+          <div className="shrink-0">
+            <Skeleton className="h-5.5 w-28 rounded-2xl" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function DeckCardDiff({ current_code, previous_code }: Props) {
   /*
    * 画面に近づいてから取る。バージョン一覧は全バージョンの差分を一度に並べるので、
@@ -169,38 +205,7 @@ export default function DeckCardDiff({ current_code, previous_code }: Props) {
   // 見えた直後の1回の描画は、取得の effect がまだ走っておらず loading も data も無いので、
   // 失敗していない限り骨格のままにする(一瞬中身が消えて高さが縮まないように)
   if (!enabled || loading1 || loading2 || (!diff && !currentError && !previousError)) {
-    return (
-      <div ref={rootRef} className="flex flex-col gap-3" aria-busy="true">
-        <div className="pb-0.5 pr-0">
-          <div className="font-bold text-tiny pb-1">追加されたカード</div>
-          <div className={`pl-1 pb-1 flex flex-nowrap gap-1 ${H_SCROLL_ROW}`}>
-            <div className="shrink-0">
-              <Skeleton className="h-5.5 w-20 rounded-2xl" />
-            </div>
-            <div className="shrink-0">
-              <Skeleton className="h-5.5 w-26 rounded-2xl" />
-            </div>
-            <div className="shrink-0">
-              <Skeleton className="h-5.5 w-18 rounded-2xl" />
-            </div>
-          </div>
-        </div>
-        <div className="pb-0.5 pr-0">
-          <div className="font-bold text-tiny pb-1">削除されたカード</div>
-          <div className={`pl-1 pb-1 flex flex-nowrap gap-1 ${H_SCROLL_ROW}`}>
-            <div className="shrink-0">
-              <Skeleton className="h-5.5 w-16 rounded-2xl" />
-            </div>
-            <div className="shrink-0">
-              <Skeleton className="h-5.5 w-22 rounded-2xl" />
-            </div>
-            <div className="shrink-0">
-              <Skeleton className="h-5.5 w-28 rounded-2xl" />
-            </div>
-          </div>
-        </div>
-      </div>
-    );
+    return <DeckCardDiffSkeleton ref={rootRef} />;
   }
 
   if (currentError) {

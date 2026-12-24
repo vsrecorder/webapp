@@ -74,6 +74,7 @@ const recording: RecordingNowBarType = {
   hasSummary: true,
   shape: {
     hasDeck: true,
+    hasDeckCode: true,
     ignoreStats: false,
     eventKind: "official",
     showsRegulation: false,

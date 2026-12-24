@@ -38,14 +38,32 @@ async function fetcher(url: string): Promise<DeckCodeType[]> {
 // 新バージョンの作成・削除で選択中のIDが変わったときに一覧を再取得し、
 // 新しいバージョンが一覧に反映されないまま通し番号が求まらなくなる
 // （表示が「取得中...」のまま固定される）事態を防ぐ。
+//
+// initial / isInitialFresh はサーバの描画で取った一覧(デッキ詳細)。扱いは useDeckUsageAllTime と
+// 同じで、いま取られたものならマウント時の取り直しをやめ、以前の訪問で残ったキャッシュを上書きする。
 export function useDeckCodes(
   deckId: string | null | undefined,
   watchDeckCodeId?: string | null,
+  initial?: DeckCodeType[] | null,
+  isInitialFresh = false,
 ) {
+  const initialDeckCodes = initial ?? undefined;
+  const canSkipRevalidation = isInitialFresh && initialDeckCodes !== undefined;
+
   const { data, error, isLoading, mutate } = useSWR<DeckCodeType[], Error>(
     deckId ? deckCodesKey(deckId) : null,
     fetcher,
+    {
+      fallbackData: initialDeckCodes,
+      revalidateOnMount: canSkipRevalidation ? false : undefined,
+    },
   );
+
+  useEffect(() => {
+    if (!canSkipRevalidation) return;
+
+    void mutate(initialDeckCodes, { revalidate: false });
+  }, [canSkipRevalidation, initialDeckCodes, mutate]);
 
   /*
    * 取り直すのは「同じデッキのまま、表示中のバージョンだけが変わった」ときに限る。

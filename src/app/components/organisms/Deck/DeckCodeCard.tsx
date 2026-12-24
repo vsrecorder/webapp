@@ -37,6 +37,12 @@ export default function DeckCodeCard({
   isArchived = false,
 }: Props) {
   if (!deckcode || !deckcode.code) {
+    // 既存バージョンの登録を促す案内(見出しが2行)と入れ替わりうる場所では、見出しを同じ高さにする。
+    // どちらになるかはバージョン数が届くまで分からず、骨格(UsedDeckEmptySkeleton)も1つで済む
+    const titleClassName = `font-bold text-tiny ${
+      onSelectExistingVersion ? "flex min-h-8 items-center" : ""
+    }`;
+
     // デッキ自体には既にバージョンが存在する（＝このdeckcode欄が未選択なだけ）場合は、
     // 新規作成ではなく既存バージョンの登録を促す
     if (totalVersionCount !== null && totalVersionCount > 0) {
@@ -74,7 +80,7 @@ export default function DeckCodeCard({
           <div className="w-10 h-10 rounded-full bg-default-100 flex items-center justify-center">
             <LuLayers className="text-xl" />
           </div>
-          <div className="font-bold text-tiny">バージョンがありません</div>
+          <div className={titleClassName}>バージョンがありません</div>
           <div className="text-tiny text-center">
             アーカイブしたデッキでは
             <br />
@@ -96,7 +102,7 @@ export default function DeckCodeCard({
         <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center transition-colors group-hover:bg-primary/20">
           <LuLayers className="text-xl text-primary" />
         </div>
-        <div className="font-bold text-tiny text-primary">
+        <div className={`${titleClassName} text-primary`}>
           デッキのバージョンを作成しよう
         </div>
         <div className="text-tiny text-default-400 text-center">

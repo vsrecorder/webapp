@@ -25,6 +25,16 @@ describe("RecordDetailSkeleton", () => {
     expect(within(container).getByText("この記録の設定")).toBeTruthy();
   });
 
+  it("バージョンの登録されていない記録では、画像の代わりに案内の大きさの箱を置く(押せない)", () => {
+    const text = /使用したバージョンとして登録しよう/;
+    const { container, rerender } = render(<RecordDetailSkeleton />);
+    expect(within(container).queryByText(text)).toBeNull();
+
+    rerender(<RecordDetailSkeleton hasDeckCode={false} />);
+    expect(within(container).getByText("デッキ情報")).toBeTruthy();
+    expect(within(container).getByText(text).closest("[inert]")).toBeTruthy();
+  });
+
   it("集計対象外の記録でだけ、実体と同じ帯を出す", () => {
     const text = "この記録は戦績集計に含まれていません";
     const { container, rerender } = render(<RecordDetailSkeleton />);

@@ -1,6 +1,7 @@
 import { cache } from "react";
 
 import { DeckDetailInitialDataType, DeckGetByIdResponseType } from "@app/types/deck";
+import { DeckCodeType } from "@app/types/deck_code";
 import { DeckUsageStatType } from "@app/types/deck_usage_stat";
 import { KizunaType } from "@app/types/kizuna";
 import { WeeklyDeckUsageStatType } from "@app/types/weekly_deck_usage_stat";
@@ -58,6 +59,24 @@ async function getDeck(
 }
 
 /*
+ * 全バージョン(デッキコード)の一覧。1つ前のバージョンがあるかで「デッキ」のカードの高さが変わる。
+ * 見せられないデッキではデッキ本体と同じく 403/404 が返るので、ログに残すのは障害のときだけにする。
+ */
+async function getDeckCodes(
+  request: () => Promise<DeckCodeType[]>,
+): Promise<DeckCodeType[] | null> {
+  try {
+    const deckcodes = await request();
+    return Array.isArray(deckcodes) ? deckcodes : null;
+  } catch (error) {
+    if (!(error instanceof UpstreamError && [400, 403, 404].includes(error.status))) {
+      console.error("failed to fetch deck codes for the deck page", error);
+    }
+    return null;
+  }
+}
+
+/*
  * withEnv … 先週の環境での同デッキの平均勝率も引くか(価値メーターが有効なときだけ)。
  * 週次の使用率は利用者によらない共通のデータで、サーバ側の Data Cache に載っている
  * (fetchWeeklyDeckUsage)。突き合わせまでここで済ませ、ブラウザへは勝率の数字だけを渡す
@@ -77,8 +96,11 @@ export const getDeckDetailInitialData = cache(async function getDeckDetailInitia
   const get = <T>(url: string) => fetchUpstream<T>(url, { method: "GET", headers });
   const week = lastWeekValue();
 
-  const [deck, kizuna, usage, weekly] = await Promise.all([
+  const [deck, deckcodes, kizuna, usage, weekly] = await Promise.all([
     getDeck(() => get<DeckGetByIdResponseType>(upstreamUrl`/api/v1beta/decks/${deckId}`)),
+    getDeckCodes(() =>
+      get<DeckCodeType[]>(upstreamUrl`/api/v1beta/decks/${deckId}/deckcodes`),
+    ),
     getFirst("kizuna", () => get<KizunaType>(upstreamUrl`/api/v1beta/users/${userId}/kizuna`)),
     getFirst("deck usage", () =>
       // 戦績は不戦勝・不戦敗を除く(excludeDefaultMatches)。クライアント側の取り直しと同条件
@@ -113,6 +135,8 @@ export const getDeckDetailInitialData = cache(async function getDeckDetailInitia
     renderId: crypto.randomUUID(),
     deckUnavailable: unavailable,
     deck: validDeck,
+    // 見せられないデッキのバージョンは渡さない
+    deckcodes: validDeck ? deckcodes : null,
     kizuna,
     usage,
     env:

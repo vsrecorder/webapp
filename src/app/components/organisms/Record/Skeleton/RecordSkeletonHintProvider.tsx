@@ -1,9 +1,10 @@
 "use client";
 
-import { createContext, useContext, useEffect } from "react";
+import { createContext, use, useContext, useEffect } from "react";
 
 import {
   RecordSkeletonHint,
+  pendingRecordSkeletonHint,
   recordSkeletonHint,
   rememberRecordIfUnknown,
 } from "@app/utils/recordSkeletonHint";
@@ -39,4 +40,21 @@ export function useRecordSkeletonHint(recordId: string): RecordSkeletonHint {
   const serverHint = useContext(ServerHintContext);
 
   return { ...serverHint, ...recordSkeletonHint(recordId) };
+}
+
+/*
+ * 記録詳細のページの描き始め(loading.tsx の骨格と、記録が届くまで同じ骨格を出す RecordById)用。
+ *
+ * 押した時点で取りに行った手がかり(prefetchRecordSkeletonHint)がまだ届いていなければ、届くまで
+ * 描画を止めて待つ。そのあいだは押す前の画面のまま。先に既定の形で出すと、実体に差し替わるときに
+ * 下がずれる。
+ *
+ * ほかの場所では使わない。すでに出ている画面(記録情報モーダルなど)で待つと、その画面が
+ * まるごと読み込み中に戻る。
+ */
+export function useAwaitedRecordSkeletonHint(recordId: string): RecordSkeletonHint {
+  const pending = pendingRecordSkeletonHint(recordId);
+  if (pending) use(pending);
+
+  return useRecordSkeletonHint(recordId);
 }

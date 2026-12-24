@@ -73,6 +73,8 @@ export type DeckDetailInitialDataType = {
   // notFound() で「このデッキは表示できません」を出す
   deckUnavailable: boolean;
   deck: DeckGetByIdResponseType | null;
+  // このデッキの全バージョン(新しい順)。取れなければ null
+  deckcodes: DeckCodeType[] | null;
   // 全デッキのきずなLv.(このデッキ分だけ抜き出して使う)
   kizuna: KizunaType | null;
   // 全期間の戦績(同上)

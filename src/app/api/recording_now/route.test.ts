@@ -63,7 +63,7 @@ describe("GET /api/recording_now", () => {
     const body = await (await GET()).json();
 
     expect(body.recording.deck).toBeNull();
-    expect(body.recording.hasDeck).toBe(false);
+    expect(body.recording.shape.hasDeck).toBe(false);
   });
 
   // 未登録と混ぜると、記録詳細の骨格から「デッキ情報」の区画が抜けて実体とずれる
@@ -74,7 +74,7 @@ describe("GET /api/recording_now", () => {
     const body = await (await GET()).json();
 
     expect(body.recording.deck).toBeNull();
-    expect(body.recording.hasDeck).toBe(true);
+    expect(body.recording.shape.hasDeck).toBe(true);
   });
 
   it("未ログインなら記録中なし", async () => {

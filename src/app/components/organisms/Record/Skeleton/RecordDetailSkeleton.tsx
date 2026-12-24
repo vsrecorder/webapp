@@ -9,6 +9,7 @@ import BoardPanel from "@app/components/organisms/Record/BoardPanel";
 import RecordHeroSkeleton from "@app/components/organisms/Record/Hero/RecordHeroSkeleton";
 import { RECORD_SETTING_DESCRIPTIONS } from "@app/components/organisms/Record/recordSettings";
 import { TagSelectorSkeleton } from "@app/components/organisms/Tag/TagSelector";
+import { RecordSkeletonHint } from "@app/utils/recordSkeletonHint";
 
 /*
  * 記録詳細(DisplayRecordById)の骨格。/records/[id] の Suspense 境界(loading.tsx)と、
@@ -17,18 +18,15 @@ import { TagSelectorSkeleton } from "@app/components/organisms/Tag/TagSelector";
  * 実体と同じ順・同じ余白で並べる。見出しは実物を出し、データの入る所だけを骨格にする。
  * 実体のレイアウトを変えたらここも追従させること。
  *
- * 記録によって出るものが変わる所は、次の形を代表にする(公式イベント・使用デッキ登録済み・
- * 対戦3件)。違う記録では、届いたときにヒーローの高さが変わって下がずれる。
+ * 記録によって出るものが変わる所は、分かっている手がかり(recordSkeletonHint)に合わせる。
+ * 手がかりの無い項目は、次の形を代表にする(公式イベント・使用デッキ登録済み・対戦3件・
+ * タグ無し・集計対象)。違う記録では、届いたときに高さが変わって下がずれる。
  * 場面を選んで出るカード(次に試すこと・次はどこで対戦する？・次に向けて)は置かない。
  */
-type Props = {
-  // 使用デッキが登録されている記録か。未登録の実体は「デッキ情報」の区画ごと出さない
-  hasDeck?: boolean;
-  // 対戦の件数。分かっているときだけ渡す(MatchSkeleton の matchCount)
-  matchCount?: number;
-};
+export default function RecordDetailSkeleton(hint: RecordSkeletonHint) {
+  // 未登録の実体は「デッキ情報」の区画ごと出さない
+  const { hasDeck = true, tags } = hint;
 
-export default function RecordDetailSkeleton({ hasDeck = true, matchCount }: Props) {
   return (
     <>
       <div
@@ -38,7 +36,7 @@ export default function RecordDetailSkeleton({ hasDeck = true, matchCount }: Pro
       >
         <span className="sr-only">記録を読み込み中</span>
 
-        <RecordHeroSkeleton matchesEditable hasDeck={hasDeck} matchCount={matchCount} />
+        <RecordHeroSkeleton {...hint} matchesEditable />
 
         {hasDeck && (
           <Card shadow="sm" className="w-full overflow-hidden">
@@ -73,7 +71,7 @@ export default function RecordDetailSkeleton({ hasDeck = true, matchCount }: Pro
               value={<PulseBar className="h-2.5 w-10" />}
               help={RECORD_SETTING_DESCRIPTIONS.tag}
             >
-              <TagSelectorSkeleton presetCategory="placement" />
+              <TagSelectorSkeleton presetCategory="placement" tags={tags} />
             </BoardPanel>
 
             <BoardPanel

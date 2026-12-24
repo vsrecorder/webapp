@@ -7,9 +7,8 @@ import RecordSkeletonHintProvider, {
 } from "@app/components/organisms/Record/Skeleton/RecordSkeletonHintProvider";
 import {
   RecordSkeletonHint,
-  recordHasDeckHint,
-  recordMatchCountHint,
-  rememberRecordDeck,
+  recordSkeletonHint,
+  rememberRecordIfUnknown,
   rememberRecordMatchCount,
 } from "@app/utils/recordSkeletonHint";
 
@@ -33,19 +32,19 @@ afterEach(cleanup);
 describe("RecordSkeletonHintProvider", () => {
   it("サーバの手がかりを骨格へ渡し、あとから描く骨格のために覚える", () => {
     expect(show("p-1", { hasDeck: false, matchCount: 5 })).toBe("false 5");
-    expect(recordHasDeckHint("p-1")).toBe(false);
-    expect(recordMatchCountHint("p-1")).toBe(5);
+    expect(recordSkeletonHint("p-1").hasDeck).toBe(false);
+    expect(recordSkeletonHint("p-1").matchCount).toBe(5);
   });
 
   it("このタブで覚えていることを優先する", () => {
-    rememberRecordDeck("p-2", "deck-1");
+    rememberRecordIfUnknown("p-2", { hasDeck: true });
     rememberRecordMatchCount("p-2", 0);
     expect(show("p-2", { hasDeck: false, matchCount: 5 })).toBe("true 0");
-    expect(recordMatchCountHint("p-2")).toBe(0);
+    expect(recordSkeletonHint("p-2").matchCount).toBe(0);
   });
 
   it("手がかりが無ければ、どちらも undefined", () => {
     expect(show("p-3")).toBe("undefined undefined");
-    expect(recordHasDeckHint("p-3")).toBeUndefined();
+    expect(recordSkeletonHint("p-3").hasDeck).toBeUndefined();
   });
 });

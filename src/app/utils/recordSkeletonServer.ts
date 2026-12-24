@@ -1,6 +1,6 @@
 import { MatchSummariesGetResponseType } from "@app/types/match";
 import { RecordGetByIdResponseType } from "@app/types/record";
-import { RecordSkeletonHint } from "@app/utils/recordSkeletonHint";
+import { RecordSkeletonHint, recordShape } from "@app/utils/recordSkeletonHint";
 import { fetchUpstream, upstreamUrl } from "@app/utils/upstream";
 import { signUpstreamToken } from "@app/utils/upstreamToken";
 
@@ -49,7 +49,7 @@ export async function getRecordSkeletonHint(
   if (!record || record.user_id !== userId) return {};
 
   return {
-    hasDeck: !!record.deck_id,
+    ...recordShape(record),
     matchCount: summaries?.summaries?.find((s) => s.record_id === recordId)?.total,
   };
 }

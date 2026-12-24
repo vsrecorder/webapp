@@ -4,8 +4,7 @@ import { createContext, useContext, useEffect } from "react";
 
 import {
   RecordSkeletonHint,
-  recordHasDeckHint,
-  recordMatchCountHint,
+  recordSkeletonHint,
   rememberRecordIfUnknown,
 } from "@app/utils/recordSkeletonHint";
 
@@ -34,13 +33,10 @@ export default function RecordSkeletonHintProvider({ recordId, hint, children }:
 
 /*
  * 記録詳細の骨格に渡す手がかり。このタブで覚えていることを優先する(開いたあとの変更も
- * 反映されているため)。どちらにも無ければ undefined(骨格は既定の形で描く)。
+ * 反映されているため)。どちらにも無い項目は入らない(骨格は既定の形で描く)。
  */
 export function useRecordSkeletonHint(recordId: string): RecordSkeletonHint {
   const serverHint = useContext(ServerHintContext);
 
-  return {
-    hasDeck: recordHasDeckHint(recordId) ?? serverHint?.hasDeck,
-    matchCount: recordMatchCountHint(recordId) ?? serverHint?.matchCount,
-  };
+  return { ...serverHint, ...recordSkeletonHint(recordId) };
 }

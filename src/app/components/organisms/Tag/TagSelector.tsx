@@ -5,8 +5,10 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button, Chip, Input, addToast } from "@heroui/react";
 import { LuPencil, LuPlus, LuTag, LuX } from "react-icons/lu";
 
+import ChipSkeleton from "@app/components/atoms/ChipSkeleton";
 import HScrollRow from "@app/components/atoms/HScrollRow";
 
+import { useTagResolver } from "@app/hooks/useTagResolver";
 import { TagNameConflictError, useTags } from "@app/hooks/useTags";
 import { TagType, TagPresetCategory } from "@app/types/tag";
 import { katakanaToHiragana } from "@app/utils/kana";
@@ -87,18 +89,61 @@ function RowMessage({ children }: { children: ReactNode }) {
   );
 }
 
+// 付与済みのタグ1つ。実体と骨格で共有する(幅が変わると折り返しの行数がずれる)
+function SelectedTagChip({ tag, onClick }: { tag: TagType; onClick?: () => void }) {
+  return (
+    <Chip
+      size="sm"
+      variant="flat"
+      className="h-6 cursor-pointer text-[0.6875rem]"
+      // 文字色はチップ本体に置けば中身も×も継承する。
+      style={
+        tag.color
+          ? {
+              backgroundColor: tag.color,
+              color: tagTextColor(tag.color, tag.text_color),
+            }
+          : undefined
+      }
+      classNames={tag.color ? { content: "font-bold" } : undefined}
+      endContent={<LuX className="mr-0.5 shrink-0 opacity-70" size={12} />}
+      onClick={onClick}
+    >
+      {tag.name}
+    </Chip>
+  );
+}
+
+// 付与済みのタグを並べる行。1つも無くてもチップ1行ぶん(24px)の高さを残す
+const SELECTED_ROW_CLASS = "flex min-h-6 flex-wrap items-center gap-1";
+
 /*
  * 見出しを出さない(showLabel={false})ときの骨格。記録詳細の骨格から使う。
- * 実体は状態によらず高さが一定なので(上の ROW_CLASS)、付与済みが1行に収まる限り同じ高さになる。
+ * 付与済み以外は状態によらず高さが一定(上の ROW_CLASS)。付与済みは折り返して行が増えるので、
+ * 分かっているときは tags で渡してもらい、実体と同じチップの大きさで並べる。
  * 行の並び: 管理トグル / 付与済み / 入力欄(size="sm" = h-8) / 自分のタグ / プリセット
  */
-export function TagSelectorSkeleton({ presetCategory }: { presetCategory: TagPresetCategory }) {
+export function TagSelectorSkeleton({
+  presetCategory,
+  tags,
+}: {
+  presetCategory: TagPresetCategory;
+  tags?: TagType[];
+}) {
+  const resolveTags = useTagResolver();
+
   return (
     <div aria-hidden className="flex flex-col gap-2">
       <div className="flex min-h-4 items-center justify-end">
         <div className="h-2.5 w-14 animate-pulse rounded-full bg-default-200" />
       </div>
-      <div className="min-h-6" />
+      <div className={SELECTED_ROW_CLASS}>
+        {sortTagsPresetFirst(resolveTags(tags)).map((tag) => (
+          <ChipSkeleton key={tag.id}>
+            <SelectedTagChip tag={tag} />
+          </ChipSkeleton>
+        ))}
+      </div>
       <div className="h-8 w-full animate-pulse rounded-small bg-default-100" />
       <div className={`${ROW_CLASS} overflow-hidden`}>
         <ChipSkeletons />
@@ -462,7 +507,7 @@ export default function TagSelector({
           付け外しで入力欄から下がずれないようにする
           (管理モード中はここを出さず、削除用の一覧を下に出す) */}
       {!manageMode && (
-        <div className="flex min-h-6 flex-wrap items-center gap-1">
+        <div className={SELECTED_ROW_CLASS}>
           {selectedTags.map((tag) => (
             /*
              * 解除はチップ全体のタップだけで受ける。×は「押せば外れる」と分かるための
@@ -475,26 +520,7 @@ export default function TagSelector({
              * チップ本体の onClick も呼ばれず、タップしたのに何も起きない。
              * ハンドラを本体の1つに寄せておけば、この経路で解除が消えることがない。
              */
-            <Chip
-              key={tag.id}
-              size="sm"
-              variant="flat"
-              className="h-6 cursor-pointer text-[0.6875rem]"
-              // 文字色はチップ本体に置けば中身も×も継承する。
-              style={
-                tag.color
-                  ? {
-                      backgroundColor: tag.color,
-                      color: tagTextColor(tag.color, tag.text_color),
-                    }
-                  : undefined
-              }
-              classNames={tag.color ? { content: "font-bold" } : undefined}
-              endContent={<LuX className="mr-0.5 shrink-0 opacity-70" size={12} />}
-              onClick={() => removeTag(tag.id)}
-            >
-              {tag.name}
-            </Chip>
+            <SelectedTagChip key={tag.id} tag={tag} onClick={() => removeTag(tag.id)} />
           ))}
         </div>
       )}

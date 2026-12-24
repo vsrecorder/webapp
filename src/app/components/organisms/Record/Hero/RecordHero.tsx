@@ -5,7 +5,7 @@ import { SetStateAction, Dispatch } from "react";
 
 import { useSeededResource } from "@app/hooks/useSeededResource";
 
-import { Card, Image, Link, Chip, Skeleton, useDisclosure } from "@heroui/react";
+import { Card, Image, Link, Skeleton, useDisclosure } from "@heroui/react";
 
 import {
   LuClock,
@@ -26,6 +26,7 @@ import {
   HERO_INFO_COL_CLASS,
   heroColRowStyle,
 } from "@app/components/organisms/Record/Hero/heroColumns";
+import EventKindChip from "@app/components/organisms/Record/Hero/EventKindChip";
 import IgnoreStatsBanner from "@app/components/organisms/Record/IgnoreStatsBanner";
 import TonamelEventBg from "@app/components/organisms/Record/Hero/TonamelEventBg";
 import RecordHeroSkeleton, {
@@ -46,8 +47,9 @@ import RecordMetaRows, {
   type RecordMetaRow,
 } from "@app/components/organisms/Record/RecordMetaRows";
 
-import { recordMatchCountHint, rememberRecordDeck } from "@app/utils/recordSkeletonHint";
+import { recordShape, recordSkeletonHint, rememberRecordShape } from "@app/utils/recordSkeletonHint";
 import { tagTextColor } from "@app/utils/tagColor";
+import { splitPlacementTag } from "@app/utils/tagOrder";
 import { isParenNoteLine, keepNamesUnbroken, splitTitleLines } from "@app/utils/titleBreak";
 
 import { MatchStats } from "@app/utils/matchStats";
@@ -233,15 +235,8 @@ function HeroShell({
    * 大会順位のタグはメダルバッジとしてパネル右上へ引き上げる。
    * 「優勝」はその記録でいちばん誇らしい情報なのに、チップ行では「調整中」のような
    * 自分用ラベルと同じ見た目で並んでしまい埋もれていた。
-   *
-   * 記録に付くプリセットタグは大会順位だけなので preset_flg で判別できる
-   * (もう一つのプリセット群 ACE SPEC はデッキ・デッキコード・対戦結果に付くもので、
-   *  記録の TagSelector は presetCategory="placement" しか出さない)。
-   * 順位は TagSelector 側で排他選択にしてあるので通常は1つだが、それ以前に付けた
-   * 記録は複数持ちうる。その場合はバッジを1つに絞り、残りはチップ行へ回す。
    */
-  const placementTag = (tags ?? []).find((tag) => tag.preset_flg);
-  const chipTags = (tags ?? []).filter((tag) => tag !== placementTag);
+  const { placementTag, chipTags } = splitPlacementTag(tags);
 
   // 背景グラデ左下のグローを左サイドバーと同色にする。対応表に無い場合は
   // CSS側の従来色(青)へフォールバックさせるため変数を指定しない。
@@ -606,12 +601,12 @@ export default function RecordHero({
   } = useDisclosure();
 
   // 骨格の対戦の行数。骨格を出しているあいだに対戦が届いても行数を変えないよう、最初の値で固定する
-  const [matchCountHint] = useState(() => recordMatchCountHint(record.id));
+  const [matchCountHint] = useState(() => recordSkeletonHint(record.id).matchCount);
 
-  // 記録詳細の骨格が「デッキ情報」の区画を出すかどうかの手がかりにする
+  // 次にこの記録を開くときの骨格の手がかりにする。使用デッキ・タグなどを変えたら覚え直す
   useEffect(() => {
-    rememberRecordDeck(record.id, record.deck_id);
-  }, [record.id, record.deck_id]);
+    rememberRecordShape(record);
+  }, [record]);
 
   // イベント・使用デッキの取得が完了したら親へ通知する(シェア画像のスケルトン撮影防止)。
   // 使用デッキは未登録なら取得不要。登録済みは現在の deck_id と一致するまで待つ。
@@ -645,9 +640,8 @@ export default function RecordHero({
       <FetchErrorBox
         sizer={
           <RecordHeroSkeleton
-            metaRows={isOfficial ? 3 : 0}
+            {...recordShape(record)}
             matchesEditable={enableEditMatches}
-            hasDeck={!!record.deck_id}
             matchCount={matchCountHint}
           />
         }
@@ -657,13 +651,12 @@ export default function RecordHero({
   }
 
   if (loadingEvent || holdSkeleton) {
-    // 補足行はイベント側のデータから作るため、公式イベントだけ本数がある。
-    // 参照先IDは取得前から分かるので、骨格の行数を実体に寄せておく。
+    // イベントの中身はまだ無いが、記録だけで分かること(種別・タグ・集計対象外など)は
+    // 骨格に反映しておく。
     return (
       <RecordHeroSkeleton
-        metaRows={isOfficial ? 3 : 0}
+        {...recordShape(record)}
         matchesEditable={enableEditMatches}
-        hasDeck={!!record.deck_id}
         matchCount={matchCountHint}
       />
     );
@@ -927,15 +920,7 @@ export default function RecordHero({
         title={tonamelEvent.title}
         titleHref={`https://tonamel.com/competition/${record.tonamel_event_id}`}
         date={formatEventDate(dateStr)}
-        chips={
-          <Chip
-            size="sm"
-            variant="flat"
-            className="h-5 bg-orange-100 text-[0.625rem] font-bold text-orange-500"
-          >
-            Tonamel
-          </Chip>
-        }
+        chips={<EventKindChip kind="tonamel" />}
         meta={[regulationRow].filter((row): row is RecordMetaRow => row !== null)}
         tags={record.tags}
         stats={stats}
@@ -965,15 +950,7 @@ export default function RecordHero({
         iconNode={<LuPencilLine className="h-6 w-6 text-default-500" />}
         title={unofficialEvent?.title ?? "無題のイベント"}
         date={formatEventDate(dateStr)}
-        chips={
-          <Chip
-            size="sm"
-            variant="flat"
-            className="h-5 gap-0.5 bg-default-200 pl-1.5 text-[0.625rem] font-bold text-default-600"
-          >
-            自由形式
-          </Chip>
-        }
+        chips={<EventKindChip kind="unofficial" />}
         meta={[regulationRow].filter((row): row is RecordMetaRow => row !== null)}
         tags={record.tags}
         stats={stats}

@@ -15,3 +15,21 @@ export function sortTagsPresetFirst(tags: TagType[] | undefined | null): TagType
 
   return [...tags].sort((a, b) => Number(b.preset_flg) - Number(a.preset_flg));
 }
+
+/*
+ * 記録に付いたタグを、大会順位(ヒーローの右上のメダルバッジ)と、チップ行に並べる残りに分ける。
+ *
+ * 記録に付くプリセットタグは大会順位だけなので preset_flg で判別できる
+ * (もう一つのプリセット群 ACE SPEC はデッキ・デッキコード・対戦結果に付くもので、
+ *  記録の TagSelector は presetCategory="placement" しか出さない)。
+ * 順位は TagSelector 側で排他選択にしてあるので通常は1つだが、それ以前に付けた
+ * 記録は複数持ちうる。その場合はバッジを1つに絞り、残りはチップ行へ回す。
+ */
+export function splitPlacementTag(tags: TagType[] | undefined | null): {
+  placementTag: TagType | undefined;
+  chipTags: TagType[];
+} {
+  const placementTag = (tags ?? []).find((tag) => tag.preset_flg);
+
+  return { placementTag, chipTags: (tags ?? []).filter((tag) => tag !== placementTag) };
+}

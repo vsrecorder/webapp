@@ -23,15 +23,28 @@ afterEach(() => {
 describe("getRecordSkeletonHint", () => {
   it("使用デッキの有無と対戦の件数を返す", async () => {
     respond({ user_id: "u1", deck_id: "" }, { summaries: [{ record_id: "r1", total: 5 }] });
-    expect(await getRecordSkeletonHint("u1", "r1")).toEqual({ hasDeck: false, matchCount: 5 });
+    expect(await getRecordSkeletonHint("u1", "r1")).toMatchObject({ hasDeck: false, matchCount: 5 });
 
     respond({ user_id: "u1", deck_id: "d1" }, { summaries: [{ record_id: "r1", total: 0 }] });
-    expect(await getRecordSkeletonHint("u1", "r1")).toEqual({ hasDeck: true, matchCount: 0 });
+    expect(await getRecordSkeletonHint("u1", "r1")).toMatchObject({ hasDeck: true, matchCount: 0 });
+  });
+
+  it("集計対象外・イベントの種別・タグも返す", async () => {
+    const tags = [{ id: "t1", name: "調整中" }];
+    respond(
+      { user_id: "u1", deck_id: "", ignore_stats_flg: true, official_event_id: 7, tags },
+      { summaries: [] },
+    );
+    expect(await getRecordSkeletonHint("u1", "r1")).toMatchObject({
+      ignoreStats: true,
+      eventKind: "official",
+      tags,
+    });
   });
 
   it("件数だけ取れなければ、使用デッキの有無だけを返す", async () => {
     respond({ user_id: "u1", deck_id: "d1" }, new Error("timeout"));
-    expect(await getRecordSkeletonHint("u1", "r1")).toEqual({
+    expect(await getRecordSkeletonHint("u1", "r1")).toMatchObject({
       hasDeck: true,
       matchCount: undefined,
     });

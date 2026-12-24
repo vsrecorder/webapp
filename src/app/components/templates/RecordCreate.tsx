@@ -37,7 +37,7 @@ import {
   reactSelectTheme,
 } from "@app/components/molecules/Select/reactSelectStyles";
 import { useTonamelEventCheck } from "@app/hooks/useTonamelEventCheck";
-import { rememberRecordDeck } from "@app/utils/recordSkeletonHint";
+import { rememberRecordShape } from "@app/utils/recordSkeletonHint";
 import {
   TONAMEL_EVENT_INVALID_MESSAGE,
   TONAMEL_EVENT_UNAVAILABLE_MESSAGE,
@@ -911,8 +911,8 @@ export default function TemplateRecordCreate({
     try {
       const ret: RecordCreateResponseType = await res.json();
       createdId = ret.id;
-      // 遷移先の骨格を、使用デッキの有無に合わせる
-      rememberRecordDeck(ret.id, record.deck_id);
+      // 遷移先の骨格を、この記録の形に合わせる
+      rememberRecordShape(ret);
 
       // 記録作成のベースライン計測。導線(通常フォーム/クイック記録)を問わず
       // 「記録が作られた」ことを1つのイベントで追えるようにしておく。

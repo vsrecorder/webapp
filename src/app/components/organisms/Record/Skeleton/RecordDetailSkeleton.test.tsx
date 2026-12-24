@@ -1,8 +1,14 @@
 // @vitest-environment jsdom
-import { render, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { cleanup, render, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 
 import RecordDetailSkeleton from "@app/components/organisms/Record/Skeleton/RecordDetailSkeleton";
+import { TagType } from "@app/types/tag";
+
+const tag = (id: string, name: string, preset = false) =>
+  ({ id, name, color: "", text_color: "", preset_flg: preset }) as TagType;
+
+afterEach(cleanup);
 
 describe("RecordDetailSkeleton", () => {
   it("既定では「デッキ情報」の区画を出す", () => {
@@ -17,5 +23,36 @@ describe("RecordDetailSkeleton", () => {
 
     expect(within(container).queryByText("デッキ情報")).toBeNull();
     expect(within(container).getByText("この記録の設定")).toBeTruthy();
+  });
+
+  it("集計対象外の記録でだけ、実体と同じ帯を出す", () => {
+    const text = "この記録は戦績集計に含まれていません";
+    const { container, rerender } = render(<RecordDetailSkeleton />);
+    expect(within(container).queryByText(text)).toBeNull();
+
+    rerender(<RecordDetailSkeleton ignoreStats />);
+    expect(within(container).getByText(text)).toBeTruthy();
+  });
+
+  // 折り返しの行数は名前の長さで決まるので、本物の名前のチップを敷いて同じ大きさにする
+  it("タグは、ヒーローのチップ行とタグ欄の両方に実体と同じ名前で敷く", () => {
+    const { container } = render(
+      <RecordDetailSkeleton tags={[tag("t1", "調整中"), tag("t2", "優勝", true)]} />,
+    );
+
+    expect(within(container).getAllByText("調整中")).toHaveLength(2);
+    // 大会順位は、実体ではヒーローの右上のバッジになる(チップ行には並ばない)
+    expect(within(container).getAllByText("優勝")).toHaveLength(1);
+  });
+
+  it("種別のチップは、公式イベント以外でだけ出す", () => {
+    const { container, rerender } = render(<RecordDetailSkeleton />);
+    expect(within(container).queryByText("自由形式")).toBeNull();
+
+    rerender(<RecordDetailSkeleton eventKind="unofficial" />);
+    expect(within(container).getByText("自由形式")).toBeTruthy();
+
+    rerender(<RecordDetailSkeleton eventKind="tonamel" />);
+    expect(within(container).getByText("Tonamel")).toBeTruthy();
   });
 });

@@ -2,6 +2,7 @@
 
 import { Chip } from "@heroui/react";
 
+import ChipSkeleton from "@app/components/atoms/ChipSkeleton";
 import { useTagResolver } from "@app/hooks/useTagResolver";
 import { TagType } from "@app/types/tag";
 import { tagTextColor } from "@app/utils/tagColor";
@@ -18,6 +19,8 @@ type Props = {
   // 一覧のカードで使うと、タグの有無でカードの高さが変わらずに済む
   // （骨格と実体の高さを揃えるためにも、常に同じ場所を空けておく必要がある）。
   reserveSpace?: boolean;
+  // 骨格として描く。実体とまったく同じ大きさ・折り返しのバーになる
+  skeleton?: boolean;
   className?: string;
 };
 
@@ -34,6 +37,7 @@ export default function TagChips({
   size = "sm",
   nowrap = false,
   reserveSpace = false,
+  skeleton = false,
   className,
 }: Props) {
   const tags = useTagResolver()(embeddedTags);
@@ -50,28 +54,32 @@ export default function TagChips({
         nowrap ? "flex-nowrap [&>*]:shrink-0" : "flex-wrap"
       } ${className ?? ""}`}
     >
-      {tags.map((tag) => (
-        <Chip
-          key={tag.id}
-          size={size}
-          variant="flat"
-          className="h-5 text-[0.6875rem]"
-          // 文字色はチップ本体に置く。中身(content)も×(closeButton)も
-          // 色を継承するので、スロットごとに指定しなくて済む。
-          style={
-            tag.color
-              ? {
-                  backgroundColor: tag.color,
-                  color: tagTextColor(tag.color, tag.text_color),
-                }
-              : undefined
-          }
-          classNames={tag.color ? { content: "font-bold" } : undefined}
-          onClose={onRemove ? () => onRemove(tag.id) : undefined}
-        >
-          {tag.name}
-        </Chip>
-      ))}
+      {tags.map((tag) => {
+        const chip = (
+          <Chip
+            key={tag.id}
+            size={size}
+            variant="flat"
+            className="h-5 text-[0.6875rem]"
+            // 文字色はチップ本体に置く。中身(content)も×(closeButton)も
+            // 色を継承するので、スロットごとに指定しなくて済む。
+            style={
+              tag.color
+                ? {
+                    backgroundColor: tag.color,
+                    color: tagTextColor(tag.color, tag.text_color),
+                  }
+                : undefined
+            }
+            classNames={tag.color ? { content: "font-bold" } : undefined}
+            onClose={onRemove ? () => onRemove(tag.id) : undefined}
+          >
+            {tag.name}
+          </Chip>
+        );
+
+        return skeleton ? <ChipSkeleton key={tag.id}>{chip}</ChipSkeleton> : chip;
+      })}
     </div>
   );
 }

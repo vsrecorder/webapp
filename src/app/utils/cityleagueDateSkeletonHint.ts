@@ -14,7 +14,7 @@ import { cityleagueLeagueTitle } from "@app/utils/cityleagueRank";
  * 分かっているので、押されたときに覚えておき、loading.tsx が読む。
  *
  * 見た目を寄せるためだけの手がかりなので、永続化はしない(画面を開いているあいだだけ)。
- * 読み込み直した直後は何も覚えておらず、サーバの描画とも食い違わない。
+ * 読み込み直した直後は何も覚えていないので、サーバが取ったものを使う(CityleagueSkeletonHintProvider)。
  */
 export type CityleagueDateHint = {
   // リーグごとの大会数(タブの並び)

@@ -7,8 +7,7 @@ import {
   SubtitleBar,
   TitleBar,
 } from "@app/components/organisms/Cityleague/Skeleton/CityleagueHubHeaderSkeleton";
-
-import { cityleagueHubSkeletonHint } from "@app/utils/cityleagueHubSkeletonHint";
+import { useCityleagueHubHint } from "@app/components/organisms/Cityleague/Skeleton/CityleagueSkeletonHintProvider";
 
 // Suspense 境界。索引から遷移した直後に即座にスケルトンを見せ、
 // getCityleagueEventsInTerm（イベント全件＋期間内イベントの突き合わせ）の
@@ -18,10 +17,10 @@ import { cityleagueHubSkeletonHint } from "@app/utils/cityleagueHubSkeletonHint"
 // 索引側を直下(例: seasons/loading.tsx)へ戻すと、この骨格より先に索引の骨格が出る。
 // 詳細側にこのファイルを置いても打ち消せない(2026-09-08 実測)ので、索引側を動かさないこと。
 //
-// シーズン名・期間・日ごとの大会数は、一覧などから進んできたときだけ分かる(cityleagueHubSkeletonHint)。
-// URL から直接開いたときは棒にする
+// シーズン名・期間・日ごとの大会数は、押した画面か layout.tsx(URL から直接開いたとき)から届く
+// (useCityleagueHubHint)。どちらも無ければ棒にする
 export default function Loading() {
-  const { title, subtitle, count, days } = cityleagueHubSkeletonHint(usePathname());
+  const { title, subtitle, count, days } = useCityleagueHubHint(usePathname());
 
   return (
     <CityleagueEventListSkeleton

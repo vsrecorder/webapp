@@ -4,9 +4,9 @@ import { useParams, usePathname } from "next/navigation";
 
 import CityleagueEventListSkeleton from "@app/components/organisms/Cityleague/Skeleton/CityleagueEventListSkeleton";
 import { TitleBar } from "@app/components/organisms/Cityleague/Skeleton/CityleagueHubHeaderSkeleton";
+import { useCityleagueHubHint } from "@app/components/organisms/Cityleague/Skeleton/CityleagueSkeletonHintProvider";
 
 import { cityleagueMonthTitleLines, parseMonthKey } from "@app/utils/cityleagueDate";
-import { cityleagueHubSkeletonHint } from "@app/utils/cityleagueHubSkeletonHint";
 
 // Suspense 境界。索引から遷移した直後に即座にスケルトンを見せ、
 // getCityleagueEventsInTerm（イベント全件＋期間内イベントの突き合わせ）の
@@ -17,10 +17,10 @@ import { cityleagueHubSkeletonHint } from "@app/utils/cityleagueHubSkeletonHint"
 // 詳細側にこのファイルを置いても打ち消せない(2026-09-08 実測)ので、索引側を動かさないこと。
 //
 // loading.tsx は props を受け取らないので、題に出す開催月はクライアント側で URL から読む(useParams)。
-// 日ごとの大会数は、一覧などから進んできたときだけ分かる(cityleagueHubSkeletonHint)
+// 日ごとの大会数は、押した画面か layout.tsx(URL から直接開いたとき)から届く(useCityleagueHubHint)
 export default function Loading() {
   const { month } = useParams<{ month: string }>();
-  const { count, days } = cityleagueHubSkeletonHint(usePathname());
+  const { count, days } = useCityleagueHubHint(usePathname());
   const monthKey = parseMonthKey(month);
   const [monthLine, restLine] = cityleagueMonthTitleLines(monthKey ?? "");
 

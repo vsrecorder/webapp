@@ -6,14 +6,17 @@ import { DeckArchetypeMap } from "@app/types/deck_archetype";
 import { DeckSummaryType } from "@app/types/deckcard";
 
 import {
+  championsleagueHubHints,
   ChampionsleagueLeagueGroup,
   championsleagueLeagueTitle,
   getChampionsleagueResultsByScheduleId,
+  getChampionsleagueScheduleSummaries,
   getOfficialEventsByIds,
   groupEventsByLeagueType,
 } from "@app/utils/championsleague";
 import { getChampionsleagueDeckArchetypes } from "@app/utils/championsleagueArchetypeServer";
 import { formatTermRange } from "@app/utils/cityleague";
+import { CityleagueHubHint } from "@app/utils/cityleagueHubSkeletonHint";
 import { mapWithConcurrency } from "@app/utils/concurrency";
 import { getDeckSummaries } from "@app/utils/deckSummaryServer";
 
@@ -104,4 +107,16 @@ export async function getChampionsleagueDescriptions(
       return description ? [[schedule.id, description]] : [];
     }),
   );
+}
+
+// 大会ページを URL から直接開いたときの骨格の手がかり(hintForDirectOpen)
+export async function getChampionsleagueHint(id: string): Promise<CityleagueHubHint | undefined> {
+  const summaries = await getChampionsleagueScheduleSummaries();
+  const summary = summaries.find(({ schedule }) => schedule.id === id);
+  if (!summary) return undefined;
+
+  const [hint] = Object.values(championsleagueHubHints([summary]));
+  const descriptions = await getChampionsleagueDescriptions([summary.schedule]);
+
+  return { ...hint, description: descriptions[id] };
 }

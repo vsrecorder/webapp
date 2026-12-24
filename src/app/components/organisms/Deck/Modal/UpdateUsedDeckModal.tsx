@@ -33,6 +33,7 @@ import { formatJSTDateWithWeekday } from "@app/utils/date";
 import { deckImageUrl } from "@app/utils/deckImage";
 import { useSyncOnChange } from "@app/hooks/useSyncOnChange";
 import { refreshKizuna } from "@app/utils/kizunaClient";
+import { refreshRecordingNow } from "@app/utils/recordingNowClient";
 import { katakanaToHiragana } from "@app/utils/kana";
 import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
 
@@ -479,6 +480,8 @@ export default function UpdateUsedDeckModal({
       triggerNotificationsRefresh();
       // 使用デッキが変わると、新旧両方のデッキのきずなLv.が動く
       refreshKizuna();
+      // 「続きを記録」バーとホームの記録中カードの使用デッキを合わせる
+      refreshRecordingNow();
 
       onClose();
     } catch (error) {

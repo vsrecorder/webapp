@@ -16,6 +16,10 @@ vi.mock("@heroui/react", async (importOriginal) => ({
   addToast,
   closeToast: vi.fn(),
 }));
+// 取り直しはサーバーアクションを呼ぶので、呼んだことだけを見る
+const { refreshRecordingNow } = vi.hoisted(() => ({ refreshRecordingNow: vi.fn() }));
+vi.mock("@app/utils/recordingNowClient", () => ({ refreshRecordingNow }));
+
 const toastTitles = () => addToast.mock.calls.map(([props]) => props.title);
 
 // jsdom は ResizeObserver を持たない。タグの候補行(HScrollRow)が溢れ判定に使う
@@ -41,6 +45,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   addToast.mockClear();
+  refreshRecordingNow.mockClear();
 });
 
 const deck = {
@@ -220,6 +225,8 @@ describe("UpdateDeckModal", () => {
       expect(setDeck).not.toHaveBeenCalled();
       expect(onOpenChange).not.toHaveBeenCalled();
 
+      expect(refreshRecordingNow).not.toHaveBeenCalled();
+
       fireEvent.click(updateButton());
       await waitFor(() => expect(putCount()).toBe(2));
     });
@@ -238,6 +245,51 @@ describe("UpdateDeckModal", () => {
       await waitFor(() => expect(setDeck).toHaveBeenCalledTimes(1));
       await waitFor(() => expect(onOpenChange).toHaveBeenCalled());
       expect(putCount()).toBe(1);
+    });
+
+    // 取り直さないと、画面下の「続きを記録」バーに変える前のデッキ名が残る
+    it("成功したら、記録中の表示を取り直す", async () => {
+      stubDeckPut(
+        () => new Response(JSON.stringify({ ...deck, name: "変更後のデッキ名" }), { headers: json }),
+      );
+      const onOpenChange = vi.fn();
+      render(<UpdateDeckModal deck={deck} setDeck={() => {}} isOpen onOpenChange={onOpenChange} />);
+
+      fireEvent.change(deckNameInput(), { target: { value: "変更後のデッキ名" } });
+      fireEvent.click(updateButton());
+
+      await waitFor(() => expect(onOpenChange).toHaveBeenCalled());
+      expect(refreshRecordingNow).toHaveBeenCalledTimes(1);
+    });
+
+    // バージョンのスプライトの変更を知らせる処理(deckCodeSpriteClient)も取り直すため
+    it("最新バージョンのスプライトも変わったとき、取り直しは1回だけにする", async () => {
+      const version = { id: "dc1", tags: [] };
+      const before = {
+        ...deck,
+        latest_deck_code: { ...version, pokemon_sprites: [{ id: "0006", position: 1 }] },
+      } as unknown as DeckGetByIdResponseType;
+      stubDeckPut(
+        () =>
+          new Response(
+            JSON.stringify({
+              ...deck,
+              name: "変更後のデッキ名",
+              latest_deck_code: { ...version, pokemon_sprites: [{ id: "0009", position: 1 }] },
+            }),
+            { headers: json },
+          ),
+      );
+      const onOpenChange = vi.fn();
+      render(
+        <UpdateDeckModal deck={before} setDeck={() => {}} isOpen onOpenChange={onOpenChange} />,
+      );
+
+      fireEvent.change(deckNameInput(), { target: { value: "変更後のデッキ名" } });
+      fireEvent.click(updateButton());
+
+      await waitFor(() => expect(onOpenChange).toHaveBeenCalled());
+      expect(refreshRecordingNow).toHaveBeenCalledTimes(1);
     });
 
     // 更新は済んでいる。「失敗」と出すと、押し直して同じ更新をもう一度送ることになる

@@ -43,7 +43,9 @@ type Props = {
 
 export default function UserMenu({ user, iconUrl, isDevEnv }: Props) {
   const router = useRouter();
-  const { avatarUrl } = useUserAvatar();
+  const { avatarUrl, name: changedName } = useUserAvatar();
+  // この画面で名前を変えていれば、その名前を出す(contexts/UserAvatarContext)
+  const userName = changedName ?? user.name;
   const [rankName, setRankName] = useState<string | null>(null);
   const [rankImage, setRankImage] = useState(NO_RANK_IMAGE);
   const [copied, setCopied] = useState(false);
@@ -70,11 +72,15 @@ export default function UserMenu({ user, iconUrl, isDevEnv }: Props) {
    * 最後のパネルが出るまで 5.9 秒)。メニューを開かない閲覧では無駄でもある。
    * 開いた瞬間は「ランク取得中…」が一拍出るが、上流は p50 20ms 台なのですぐ置き換わる。
    */
-  const rankRequested = useRef(false);
+  //
+  // 開くたびに取り直す。ランクは記録・プレイヤーズクラブの連携で動くのに、ヘッダーは画面を移っても
+  // 残るので、最初の1回だけだと読み込み直すまで前のランクが出続ける。取り直すあいだは前の値を出す。
+  const rankLoading = useRef(false);
+  const rankLoaded = useRef(false);
 
   function loadRank() {
-    if (rankRequested.current) return;
-    rankRequested.current = true;
+    if (rankLoading.current) return;
+    rankLoading.current = true;
 
     fetch(`/api/users/${user.id}/designation`, {
       cache: "no-store",
@@ -83,13 +89,18 @@ export default function UserMenu({ user, iconUrl, isDevEnv }: Props) {
       .then((d: UserDesignationType | null) => {
         const tier = d?.current?.tier;
         const rank = tier != null ? rankForTier(tier) : null;
+        // 取れなかったとき(null)は、前に取れた値があればそれを残す
+        if (d === null && rankLoaded.current) return;
+        rankLoaded.current = d !== null;
         setRankName(rank?.name ?? "ランクなし");
         setRankImage(rank?.image ?? NO_RANK_IMAGE);
       })
       .catch(() => {
-        setRankName("ランクなし");
-        // 失敗したら次に開いたときに取り直す
-        rankRequested.current = false;
+        // 失敗しても、前に取れた値があればそれを残す(次に開いたときに取り直す)
+        if (!rankLoaded.current) setRankName("ランクなし");
+      })
+      .finally(() => {
+        rankLoading.current = false;
       });
   }
 
@@ -120,7 +131,7 @@ export default function UserMenu({ user, iconUrl, isDevEnv }: Props) {
             <DropdownItem
               key="profile-header"
               isReadOnly
-              textValue={user.name}
+              textValue={userName}
               className="cursor-default data-[hover=true]:bg-transparent"
             >
               {/* トレーナー情報のページの名前のカード(organisms/User/UserIdentityCard)と同じ形にする:
@@ -140,7 +151,7 @@ export default function UserMenu({ user, iconUrl, isDevEnv }: Props) {
                   />
                   <div className="min-w-0 flex flex-col gap-1">
                     <span className="text-white font-black text-base leading-tight truncate">
-                      {user.name}
+                      {userName}
                     </span>
                     <span className="flex items-center gap-1 text-white/80 text-[0.625rem] font-medium">
                       <Image

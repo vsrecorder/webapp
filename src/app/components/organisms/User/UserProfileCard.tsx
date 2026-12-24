@@ -25,6 +25,7 @@ import { hasWinRate } from "@app/utils/winRate";
 import { PartnerDeckType } from "@app/types/partner_deck";
 import { UserType } from "@app/types/user";
 import { useSeededResource } from "@app/hooks/useSeededResource";
+import { useSyncOnChange } from "@app/hooks/useSyncOnChange";
 import { UserStatType } from "@app/types/user_stat";
 import {
   getCurrentYearMonth,
@@ -34,6 +35,7 @@ import { UserPlayerType } from "@app/types/user_player";
 import ExcludeDefaultMatchesToggle from "@app/components/molecules/ExcludeDefaultMatchesToggle";
 import { useExcludeDefaultMatches } from "@app/hooks/useExcludeDefaultMatches";
 import { useStatsVisible } from "@app/hooks/useStatsVisible";
+import { useStatsRevision } from "@app/utils/statsClient";
 import {
   DEFAULT_EXCLUDE_DEFAULT_MATCHES,
   excludeDefaultMatchesParam,
@@ -376,6 +378,18 @@ export default function UserProfileCard({
   );
   const [isPlayersClubFeatureDisabled, setIsPlayersClubFeatureDisabled] = useState(false);
   const [profile, setProfile] = useState({ name: user.name, imageUrl: user.image_url });
+  /*
+   * サーバが渡す値が変わったら、それに合わせる(別の画面で名前・アイコンや連携を変えたあと、
+   * ホームが描き直されたとき)。useState の初期値に使うだけだと、描き直されても前の値が残る。
+   */
+  useSyncOnChange({ name: user.name, imageUrl: user.image_url }, () => {
+    setProfile({ name: user.name, imageUrl: user.image_url });
+  });
+  useSyncOnChange({ initialUserPlayer }, () => {
+    if (initialUserPlayer === undefined) return;
+    setUserPlayer(initialUserPlayer);
+    setIsUserPlayerLoading(false);
+  });
   // 戦績の表示/非表示。サーバが cookie から読んだ値を初期値に使う(utils/statsVisible)
   const [statsVisible, toggleStatsVisible] = useStatsVisible(initialStatsVisible);
   // 不戦勝・不戦敗を集計から外すか(戦績分析パネルと共有の設定)
@@ -419,6 +433,7 @@ export default function UserProfileCard({
     [user.id],
   );
 
+  const statsRevision = useStatsRevision();
   /*
    * サーバ描画の戦績は initialExcludeDefaultMatches の条件で取ってある(cookie 由来)。
    * 通常は localStorage と一致するので取り直しは起きない。別端末で設定を変えた直後など、
@@ -437,6 +452,8 @@ export default function UserProfileCard({
         (initialExcludeDefaultMatches ?? DEFAULT_EXCLUDE_DEFAULT_MATCHES)
       ? initialStat
       : undefined,
+    // 集計に入る記録が変わったら取り直す(年月を変えていると、ページの描き直しでは直らない)
+    { refreshKey: statsRevision },
   );
 
   // プレイヤーズクラブの連携状態。サーバで取れていればその値を使い、取りに行かない

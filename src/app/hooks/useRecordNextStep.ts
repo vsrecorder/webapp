@@ -52,6 +52,12 @@ export type RecordNextStepState = {
   dismiss: () => void;
 };
 
+// 「次に向けて」のカードの中身を SWR に持つキー。カードは使用デッキ(名前・スプライト・コード)も
+// 出すので、記録の使用デッキを変えた側がこのキーを取り直す
+export function recordNextStepKey(recordId: string): string {
+  return `/api/users/next_step?record_id=${encodeURIComponent(recordId)}`;
+}
+
 /*
  * 記録の詳細画面に「次に向けて」を出すかと、その中身(SECOND_WEEK_PLAN.md §6.5 案8)。
  *
@@ -87,7 +93,7 @@ export function useRecordNextStep(
     !dismissed;
 
   const { data, error } = useSWR<NextStepResponseType>(
-    candidate ? `/api/users/next_step?record_id=${encodeURIComponent(record.id)}` : null,
+    candidate ? recordNextStepKey(record.id) : null,
     fetchJson,
     {
       // 一度出したら、タブに戻るたびに取り直して消えたり変わったりしないようにする

@@ -52,6 +52,7 @@ import {
 } from "@app/utils/yearMonthOptions";
 import { roundToSignificantDigits } from "@app/utils/number";
 import { groupIntoOther } from "@app/utils/deckUsageOther";
+import { useStatsRevision } from "@app/utils/statsClient";
 import {
   createPieSlicesSpritePlugin,
   createPieCenterSpritePlugin,
@@ -233,6 +234,8 @@ export default function DeckUsagePanel({
   const [isError, setIsError] = useState(false);
   // 「再読み込み」で取り直すためのキー。増やすと取得のeffectが走り直す
   const [reloadKey, setReloadKey] = useState(0);
+  // 集計に入る記録が変わったら取り直す(この画面の上に開いた記録情報モーダルでの変更。utils/statsClient)
+  const statsRevision = useStatsRevision();
   // 選択中のデッキ(凡例・スライスの位置)。詳細カードの中身はここから求める
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   // 円グラフのデータを差し替えるときの更新モード(react-chartjs-2 の updateMode)。
@@ -326,6 +329,7 @@ export default function DeckUsagePanel({
     standardRegulationId,
     regulationId,
     reloadKey,
+    statsRevision,
   ]);
 
   const decks = useMemo(() => stat?.decks ?? [], [stat]);

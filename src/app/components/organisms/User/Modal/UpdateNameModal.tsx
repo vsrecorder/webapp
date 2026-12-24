@@ -28,6 +28,7 @@ import {
   exceedsTextLength,
 } from "@app/utils/textLength";
 import { errorMessageOf } from "@app/utils/httpError";
+import { refreshPrefetchedPages } from "@app/utils/routerCacheClient";
 
 type Props = {
   userId: string;
@@ -81,7 +82,7 @@ export default function UpdateNameModal({
   onOpenChange,
   onUpdated,
 }: Props) {
-  const { setAvatarUrl } = useUserAvatar();
+  const { setAvatarUrl, setName: setSharedName } = useUserAvatar();
   const [modalState, setModalState] = useState<ModalState>("edit");
   const [name, setName] = useState(currentName);
   const [isDisabled, setIsDisabled] = useState(false);
@@ -202,6 +203,10 @@ export default function UpdateNameModal({
 
       onUpdated({ name: trimmedName, imageUrl: newImageUrl });
       if (newImageUrl !== imageUrl) setAvatarUrl(newImageUrl);
+      // ヘッダーのユーザメニューの名前(共通レイアウトなので、画面を移っても描き直されない)
+      setSharedName(trimmedName);
+      // 先読みしたホームのユーザ情報パネルにも前の名前・アイコンが残っているので捨てる
+      refreshPrefetchedPages();
       onClose();
     } catch (error) {
       if (toastId) closeToast(toastId);

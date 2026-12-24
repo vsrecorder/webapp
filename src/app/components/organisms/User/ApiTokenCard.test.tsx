@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import useSWR, { mutate } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { musePrompt } from "@app/utils/apiToken";
+import { API_TOKENS_SWR_KEY, musePrompt } from "@app/utils/apiToken";
 import ApiTokenCard from "@app/components/organisms/User/ApiTokenCard";
 
 import { ApiTokenGetResponseType, ApiTokenType } from "@app/types/api_token";
@@ -203,6 +204,49 @@ describe("ApiTokenCard: 出すかどうか", () => {
  * ブラウザの「戻る」で古い描画結果が出ても、一覧は今の内容に追いつかせる。
  */
 describe("ApiTokenCard: 一覧の鮮度", () => {
+  /*
+   * 対戦メモの案内(molecules/MatchMemoHint)は、キーの一覧を SWR に10分持つ。発行・無効化のあとに
+   * 取り直させないと、無効にしたあとも「キーあり」の案内が、発行したあとも「キーなし」の案内が出る。
+   */
+  it("無効にしたら、対戦メモの案内が持つキーの一覧も取り直させる", async () => {
+    let serverTokens = [token()];
+    const fetched = vi.fn(async () => list({ api_tokens: serverTokens }));
+    // 案内と同じ持ち方(10分は取り直さない)
+    function Hint() {
+      const { data } = useSWR(API_TOKENS_SWR_KEY, fetched, {
+        revalidateOnFocus: false,
+        dedupingInterval: 10 * 60 * 1000,
+      });
+
+      return <span data-testid="hint">{data ? data.api_tokens.length : "-"}</span>;
+    }
+
+    const initial = list({ api_tokens: [token()] });
+    stubFetch(initial, (method, path, body, state) => {
+      if (method === "DELETE") serverTokens = [];
+
+      return revoking(method, path, body, state);
+    });
+    render(
+      <>
+        <Hint />
+        <ApiTokenCard initial={initial} mcpUrl={MCP_URL} />
+      </>,
+    );
+    await waitFor(() => expect(screen.getByTestId("hint").textContent).toBe("1"));
+    expect(fetched).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "「Muse」を無効にする" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "無効にする" }));
+
+    await waitFor(() => expect(screen.getByTestId("hint").textContent).toBe("0"));
+    expect(fetched).toHaveBeenCalledTimes(2);
+
+    // SWR の既定のキャッシュはテストをまたいで残るので空に戻す
+    await mutate(API_TOKENS_SWR_KEY, undefined, { revalidate: false });
+  });
+
   it("渡された一覧をまず出し、マウント直後に裏で取り直して差し替える", async () => {
     // 戻る操作で、発行する前の描画結果(0本)が出た状態。サーバには1本ある
     const { gets } = stubFetch(list({ api_tokens: [token()] }));

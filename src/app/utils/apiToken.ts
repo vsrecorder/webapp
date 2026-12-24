@@ -7,6 +7,10 @@ import { ApiTokenType } from "@app/types/api_token";
  * 揃えてある。こちらだけ変えても上流が 400 で断るので、変えるときは両方を直す。
  */
 
+// 対戦メモの案内(molecules/MatchMemoHint)が、キーの一覧を SWR に持つキー。
+// 発行・無効化した側(organisms/User/ApiTokenCard)がこれを取り直す
+export const API_TOKENS_SWR_KEY = "/api/api_tokens";
+
 /**
  * 接続先(MCP エンドポイント)の URL をブラウザで開いた人を、core-apiserver がトレーナー情報のページへ
  * 送るときに付ける印(`/users?from=mcp`。core-apiserver の controller.mcpBrowserRedirectPath と揃える)。

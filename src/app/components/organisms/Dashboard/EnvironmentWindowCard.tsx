@@ -24,6 +24,7 @@ import {
   WeeklyDeckUsageStatType,
 } from "@app/types/weekly_deck_usage_stat";
 import { H_SCROLL_ROW } from "@app/utils/hScrollRow";
+import { useStatsRevision } from "@app/utils/statsClient";
 
 // 「環境ウィンドウ(E-2)」と「対戦環境分析(週次デッキ使用率)」を1枚に組み合わせたパネル。
 //
@@ -911,6 +912,8 @@ export default function EnvironmentWindowCard({
 
   const { isOpen, onOpen, onOpenChange } = useDisclosure();
 
+  // 集計に入る記録が変わったら取り直す(この画面の上に開いた記録情報モーダルでの変更。utils/statsClient)
+  const statsRevision = useStatsRevision();
   // 自分の登録デッキ（要ログイン）とデッキ別実績を取得する。どちらも集計単位に依らないので、
   // まとめ方を切り替えても取り直さない。デッキが取れなければ、誤情報を出さないため
   // カードごと非表示にする。
@@ -954,7 +957,7 @@ export default function EnvironmentWindowCard({
     return () => {
       cancelled = true;
     };
-  }, [userId]);
+  }, [userId, statsRevision]);
 
   // 取得の失敗を「最初の1回」と「切り替え」で分けるために、effect から最新の stat を見る。
   // 依存に stat を入れると、取得するたびに effect が走り直してしまう。

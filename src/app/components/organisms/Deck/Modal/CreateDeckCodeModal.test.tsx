@@ -16,7 +16,14 @@ globalThis.ResizeObserver = class {
   disconnect() {}
 } as unknown as typeof ResizeObserver;
 
-afterEach(cleanup);
+// 先読みした画面を捨てる呼び出し(サーバーアクション)は、呼ばれたことだけを見る
+const { refreshPrefetchedPages } = vi.hoisted(() => ({ refreshPrefetchedPages: vi.fn() }));
+vi.mock("@app/utils/routerCacheClient", () => ({ refreshPrefetchedPages }));
+
+afterEach(() => {
+  cleanup();
+  refreshPrefetchedPages.mockClear();
+});
 
 const json = { "content-type": "application/json" };
 
@@ -101,6 +108,8 @@ describe("CreateDeckCodeModal", () => {
     expect(memoInput().value).toBe("サイドを1枚入れ替えた");
     expect(setDeckCode).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalled();
+    // 何も変わっていないので、先読みした画面も捨てない
+    expect(refreshPrefetchedPages).not.toHaveBeenCalled();
 
     fireEvent.click(createButton());
     await waitFor(() => expect(postCount()).toBe(2));
@@ -124,6 +133,28 @@ describe("CreateDeckCodeModal", () => {
     await waitFor(() => expect(setDeckCode).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(onOpenChange).toHaveBeenCalled());
     expect(postCount()).toBe(1);
+  });
+
+  /*
+   * 最新のバージョンが変わると、ホームの相棒デッキ(最新バージョンのスプライト)と、サーバ描画の
+   * デッキ一覧・デッキ詳細が変わる。先読みしたホームと「戻る」用の描画は作る前のままなので捨てる。
+   */
+  it("成功したら、先読みした画面を捨てる", async () => {
+    stubDeckCodePost(
+      () =>
+        new Response(
+          JSON.stringify({ id: "01KZNTTDTF88D814T7GQHGYNC1", deck_id: deck.id, code: DECK_CODE }),
+          { status: 201, headers: json },
+        ),
+    );
+    const setDeckCode = vi.fn();
+    renderOpen({ onOpenChange: vi.fn(), setDeckCode });
+
+    fireEvent.change(codeInput(), { target: { value: DECK_CODE } });
+    fireEvent.click(createButton());
+
+    await waitFor(() => expect(setDeckCode).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(refreshPrefetchedPages).toHaveBeenCalledTimes(1));
   });
 
   /*

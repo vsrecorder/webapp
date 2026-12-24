@@ -15,6 +15,8 @@ import FetchError from "@app/components/molecules/FetchError";
 import { triggerNotificationsRefresh } from "@app/utils/notificationEvents";
 import { refreshKizuna } from "@app/utils/kizunaClient";
 import { refreshRecordingNow } from "@app/utils/recordingNowClient";
+import { mutate } from "swr";
+import { recordNextStepKey } from "@app/hooks/useRecordNextStep";
 
 import {
   RecordGetByIdResponseType,
@@ -179,6 +181,8 @@ export default function UsedDeckById({
       refreshKizuna();
       // 「続きを記録」バーとホームの記録中カードの使用デッキ(スプライト)を合わせる
       refreshRecordingNow();
+      // 「次に向けて」のカードも使用デッキ(名前・スプライト・コード)を出している
+      void mutate(recordNextStepKey(ret.id));
     } catch (error) {
       console.error(error);
 

@@ -18,7 +18,11 @@ import RecordMetaRows from "@app/components/organisms/Record/RecordMetaRows";
 import { MatchSummaryType } from "@app/types/match";
 import { MatchNextTryType } from "@app/types/match_next_try";
 import { RecordCardDeckType, RecordGetByIdResponseType } from "@app/types/record";
-import { rememberRecordShape, rememberRecordMatchCount } from "@app/utils/recordSkeletonHint";
+import {
+  rememberRecordMatchCount,
+  rememberRecordNextTries,
+  rememberRecordShape,
+} from "@app/utils/recordSkeletonHint";
 import { writeClientCookie } from "@app/utils/clientCookie";
 import { OPEN_CREATE_MATCH_RECORD_ID } from "@app/utils/createMatchIntent";
 import {
@@ -185,6 +189,8 @@ export default function RecordingNowCard({
     // 遷移先の骨格を、この記録の形と対戦の件数に合わせる(集計が取れていなければ件数は渡さない)
     rememberRecordShape(record);
     if (summary) rememberRecordMatchCount(record.id, summary.total);
+    // デッキが取れなかったときは空で渡ってくるが、無いとは限らない
+    if (deck) rememberRecordNextTries(record.id, nextTries);
     router.push(`/records/${record.id}`);
   }
 

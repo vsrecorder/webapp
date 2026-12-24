@@ -5,6 +5,7 @@ import PulseBar from "@app/components/atoms/PulseBar";
 import { RECORD_ACTIONS_POSITION_CLASS } from "@app/components/molecules/Floating/recordActionsPosition";
 import RegulationSegmentedControlSkeleton from "@app/components/molecules/Skeleton/RegulationSegmentedControlSkeleton";
 import { DeckCardSkeleton } from "@app/components/organisms/Deck/Skeleton/DeckCardSkeleton";
+import { NextTryNotesCard } from "@app/components/organisms/Match/NextTryNotes";
 import BoardPanel from "@app/components/organisms/Record/BoardPanel";
 import RecordHeroSkeleton from "@app/components/organisms/Record/Hero/RecordHeroSkeleton";
 import { RECORD_SETTING_DESCRIPTIONS } from "@app/components/organisms/Record/recordSettings";
@@ -21,11 +22,12 @@ import { RecordSkeletonHint } from "@app/utils/recordSkeletonHint";
  * 記録によって出るものが変わる所は、分かっている手がかり(recordSkeletonHint)に合わせる。
  * 手がかりの無い項目は、次の形を代表にする(公式イベント・使用デッキ登録済み・対戦3件・
  * タグ無し・集計対象)。違う記録では、届いたときに高さが変わって下がずれる。
- * 場面を選んで出るカード(次に試すこと・次はどこで対戦する？・次に向けて)は置かない。
+ * 場面を選んで出るカードのうち、前回の「次に試すこと」は中身が分かっているときだけ置く。
+ * 「次はどこで対戦する？」「次に向けて」は置かない(出るかどうかが対戦の中身や端末の状態で決まる)。
  */
 export default function RecordDetailSkeleton(hint: RecordSkeletonHint) {
   // 未登録の実体は「デッキ情報」の区画ごと出さない
-  const { hasDeck = true, tags } = hint;
+  const { hasDeck = true, tags, nextTries = [] } = hint;
 
   return (
     <>
@@ -37,6 +39,8 @@ export default function RecordDetailSkeleton(hint: RecordSkeletonHint) {
         <span className="sr-only">記録を読み込み中</span>
 
         <RecordHeroSkeleton {...hint} matchesEditable />
+
+        <NextTryNotesCard items={nextTries} skeleton />
 
         {hasDeck && (
           <Card shadow="sm" className="w-full overflow-hidden">

@@ -55,4 +55,28 @@ describe("RecordDetailSkeleton", () => {
     rerender(<RecordDetailSkeleton eventKind="tonamel" />);
     expect(within(container).getByText("Tonamel")).toBeTruthy();
   });
+
+  it("前回の「次に試すこと」は、中身が分かっているときだけカードごと置く", () => {
+    const label = "前回の「次に試すこと」";
+    const { container, rerender } = render(<RecordDetailSkeleton nextTries={[]} />);
+    expect(within(container).queryByText(label)).toBeNull();
+
+    const item = {
+      match_id: "m1",
+      record_id: "r1",
+      deck_id: "d1",
+      event_date: "2026-12-20",
+      opponents_deck_info: "ドラパルトex",
+      victory_flg: false,
+      draw_flg: false,
+      pokemon_sprites: [],
+      text: "ベンチを1枠あけておく",
+    };
+    rerender(<RecordDetailSkeleton nextTries={[item]} />);
+    expect(within(container).getByText(label)).toBeTruthy();
+    // 折り返しをそろえるための文。目には見せず、読み上げもしない
+    const text = within(container).getByText(item.text);
+    expect(text.className).toContain("invisible");
+    expect(text.closest("[aria-hidden=true]")).toBeTruthy();
+  });
 });

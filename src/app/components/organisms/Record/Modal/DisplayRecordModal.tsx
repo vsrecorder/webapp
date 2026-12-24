@@ -48,6 +48,7 @@ import { deckAnchorId } from "@app/utils/deckModalReopen";
 import { saveReturnAnchorTop, writeReturnTarget } from "@app/utils/returnTarget";
 import { useModalDragToClose } from "@app/hooks/useModalDragToClose";
 import { useRecordMatches } from "@app/hooks/useRecordMatches";
+import { useRecordNextTries } from "@app/hooks/useRecordNextTries";
 import { useModalEntered } from "@app/hooks/useModalEntered";
 import { closingPassthroughClassNames } from "@app/utils/modal";
 
@@ -100,6 +101,20 @@ async function fetchDeckForShare(id: string): Promise<DeckGetByIdResponseType> {
 }
 
 // コンポーネント
+
+/*
+ * 前回の「次に試すこと」を、記録詳細ページへ移る前に取っておく。モーダルには出さない。
+ * 詳細ページのカードを、骨格の時点から出すためのもの(骨格の手がかりとして覚える)。
+ */
+function NextTriesPrefetch({ record }: { record: RecordGetByIdResponseType }) {
+  useRecordNextTries({
+    recordId: record.id,
+    deckId: record.deck_id,
+    eventDate: record.event_date,
+  });
+
+  return null;
+}
 
 type Props = {
   record: RecordGetByIdResponseType;
@@ -429,6 +444,8 @@ export default function DisplayRecordModal({
                   </div>
                 </div>
               </ModalHeader>
+
+              <NextTriesPrefetch record={record} />
 
               <ModalBody className="px-1 pb-6 gap-4 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] scrollbar-none">
                 {/* ヒーロー：イベント情報＋戦績(勝率リング・勝敗)＋使用デッキ＋対戦結果＋集計対象外バナー */}

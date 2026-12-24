@@ -223,6 +223,7 @@ export default function RecordingNowBar() {
 
     rememberRecordIfUnknown(recording.recordId, {
       ...recording.shape,
+      nextTries: recording.nextTries,
       matchCount: recording.hasSummary ? recording.total : undefined,
     });
   }

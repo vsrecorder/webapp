@@ -43,12 +43,3 @@ export function DeckDetailTopBar({ onShare, shareDisabled = false }: TopBarProps
     </PinnedBar>
   );
 }
-
-// NFC活用のヒント(「ページのURLをコピー」の下)
-export function DeckPageUrlHint() {
-  return (
-    <p className="-mt-1.5 px-1 text-[0.625rem] text-default-400">
-      NFCタグに書き込むと、かざすだけでこのページを開いて素早く記録を追加できます。
-    </p>
-  );
-}

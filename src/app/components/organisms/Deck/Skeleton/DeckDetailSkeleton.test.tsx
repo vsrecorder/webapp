@@ -117,6 +117,22 @@ describe("DeckDetailSkeleton", () => {
     expect(screen.getByText("デッキのバージョンを作成しよう").closest("[inert]")).toBeTruthy();
   });
 
+  it("デッキ名が分かっていれば見えない形で敷き、操作のボタンは置かない", () => {
+    renderSkeleton({ name: "とても長い名前のデッキ" });
+    expect(screen.getByText("とても長い名前のデッキ")).toBeTruthy();
+    expect(isShown("とても長い名前のデッキ")).toBe(false);
+    expect(screen.queryByText("記録する")).toBeNull();
+    expect(screen.queryByText("新バージョン")).toBeNull();
+    expect(screen.queryByText(/ページのURL/)).toBeNull();
+  });
+
+  it("バージョンのあるデッキでは、「デッキ」の見出しの下に最新バージョンの形を置く", () => {
+    renderSkeleton({ hasDeckCode: true });
+    expect(screen.getByText("デッキ")).toBeTruthy();
+    expect(screen.getByText("カード構成")).toBeTruthy();
+    expect(screen.queryByText("最新のデッキ")).toBeNull();
+  });
+
   it("アーカイブ済みのデッキでは、登録日の横のチップと、別の案内の形にする", () => {
     renderSkeleton({ createdAt: "2026-12-01T00:00:00Z", isArchived: true, hasDeckCode: false });
     expect(screen.getByText("アーカイブ済み")).toBeTruthy();

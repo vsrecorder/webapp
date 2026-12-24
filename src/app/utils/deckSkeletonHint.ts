@@ -12,6 +12,8 @@ import { isZeroDate } from "@app/utils/date";
  * undefined は「分からない」(骨格は既定の形で描く)、null は「無い」と分かっていること。
  */
 export type DeckSkeletonHint = {
+  // デッキ名。長い名前は折り返し、先頭のカードの高さが変わる
+  name?: string;
   // 登録日とアーカイブの有無。幅の狭い端末では、アーカイブ済みのチップが次の行へ折り返す
   createdAt?: string;
   isArchived?: boolean;
@@ -34,6 +36,7 @@ export function deckSkeletonHint(
   if (!initial.deck) return {};
 
   return {
+    name: initial.deck.name,
     createdAt: String(initial.deck.created_at),
     isArchived: !isZeroDate(initial.deck.archived_at),
     hasDeckCode: !!initial.deck.latest_deck_code?.code,

@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
-import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SWRConfig, type State } from "swr";
 
@@ -10,8 +9,6 @@ import { DeckDetailInitialDataType } from "@app/types/deck";
 import { lastWeekValue } from "@app/utils/week";
 
 const sendGAEvent = vi.hoisted(() => vi.fn());
-const routerReplace = vi.hoisted(() => vi.fn());
-const refreshPrefetchedPages = vi.hoisted(() => vi.fn());
 
 vi.mock("@next/third-parties/google", () => ({ sendGAEvent }));
 
@@ -20,7 +17,7 @@ vi.mock("next-auth/react", () => ({
 }));
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: routerReplace, back: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
   usePathname: () => "/decks/d1",
   useSearchParams: () => new URLSearchParams(),
 }));
@@ -38,23 +35,7 @@ vi.mock("@app/components/organisms/Deck/DeckCardDetailRow", () => ({
 vi.mock("@app/components/organisms/Share/PanelShareModal", () => ({
   default: () => null,
 }));
-vi.mock("@app/components/organisms/Deck/Modal/UpdateDeckModal", () => ({
-  default: () => null,
-}));
 vi.mock("@app/components/organisms/Deck/Modal/CreateDeckCodeModal", () => ({
-  default: () => null,
-}));
-vi.mock("@app/components/organisms/Deck/Modal/DeleteDeckModal", () => ({
-  default: () => null,
-}));
-vi.mock("@app/components/organisms/Deck/Modal/ArchiveDeckModal", () => ({
-  default: ({ onRemove }: { onRemove: (id: string) => void }) => (
-    <button onClick={() => onRemove("d1")}>アーカイブを済ませる</button>
-  ),
-}));
-// 捨てる処理はサーバーアクションを呼ぶので、呼んだことと順番だけを見る
-vi.mock("@app/utils/routerCacheClient", () => ({ refreshPrefetchedPages }));
-vi.mock("@app/components/organisms/Deck/Modal/UnarchiveDeckModal", () => ({
   default: () => null,
 }));
 vi.mock("@app/components/molecules/KizunaDeckSprites", () => ({ default: () => null }));
@@ -450,27 +431,6 @@ describe("DeckById の対戦成績", () => {
     });
   });
 
-  /*
-   * 「ページのURLをコピー」の URL。サーバ描画ではブラウザのオリジンを読めないので、
-   * ページが渡したオリジンで完全な URL を出す。渡さないとパスだけで描かれ、
-   * ハイドレーション後に完全な URL へ差し替わって一瞬表示が変わっていた。
-   */
-  it("サーバ描画の時点から、ページのURLを完全な形で出す", () => {
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json([])));
-
-    const html = renderToString(
-      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-        <DeckById
-          id="d1"
-          valueMeterEnabled
-          initial={initialData("render-ssr-url")}
-          siteOrigin="https://vsrecorder.example"
-        />
-      </SWRConfig>,
-    );
-
-    expect(html).toContain("https://vsrecorder.example/decks/d1");
-  });
 });
 
 /*
@@ -506,7 +466,7 @@ describe("DeckById の見せられないデッキ", () => {
 
     await screen.findByText("このデッキは表示できません");
     expect(screen.queryByText("テストのデッキ")).toBeNull();
-    expect(screen.queryByText("記録する")).toBeNull();
+    expect(screen.queryByText("対戦分析")).toBeNull();
     expect(sendGAEvent).not.toHaveBeenCalled();
   });
 
@@ -519,23 +479,41 @@ describe("DeckById の見せられないデッキ", () => {
   });
 });
 
-describe("DeckById の削除・アーカイブのあと", () => {
-  // 先に捨てると、いま開いているページがサーバで描き直され、削除したデッキの 404 が見えてしまう
-  it("一覧へ移り始めてから、先読みしたホームを捨てる", async () => {
-    routerReplace.mockClear();
-    refreshPrefetchedPages.mockClear();
-    stubFetch();
+/*
+ * このページは見るための画面にしている。記録する・新バージョン・編集・その他(アーカイブ・削除)と
+ * ページのURLのコピーは置かない(デッキ一覧から開くモーダルで行う)。
+ */
+describe("DeckById の並び", () => {
+  it("操作のボタンとページのURLのコピーは出さない", async () => {
+    const { respondUsage } = stubFetch();
     renderDeck();
     await screen.findByText("テストのデッキ");
+    await respondUsage(Response.json(USAGE));
+    await screen.findByText("11勝 9敗");
 
-    await act(async () => {
-      screen.getByRole("button", { name: "アーカイブを済ませる" }).click();
-    });
+    for (const label of ["記録する", "新バージョン", "編集", "その他"]) {
+      expect(screen.queryByRole("button", { name: label })).toBeNull();
+    }
+    expect(screen.queryByText(/ページのURL/)).toBeNull();
+    expect(screen.queryByText(/NFC/)).toBeNull();
+  });
 
-    await waitFor(() => expect(refreshPrefetchedPages).toHaveBeenCalledTimes(1));
-    expect(routerReplace).toHaveBeenCalledWith("/decks");
-    expect(routerReplace.mock.invocationCallOrder[0]).toBeLessThan(
-      refreshPrefetchedPages.mock.invocationCallOrder[0],
-    );
+  it("デッキ名と対戦成績を先頭の1枚にまとめ、デッキ → 対戦分析 の順に並べる", async () => {
+    const { respondUsage } = stubFetch();
+    renderDeck();
+    const name = await screen.findByRole("heading", { level: 1, name: "テストのデッキ" });
+    await respondUsage(Response.json(USAGE));
+    const record = await screen.findByText("11勝 9敗");
+
+    // デッキ名と戦績は同じカードの中にある
+    const card = name.closest("[data-testid='deck-summary-card']");
+    expect(card).toBeTruthy();
+    expect(card?.contains(record)).toBe(true);
+
+    const after = (a: Element, b: Element) =>
+      !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const deckHeading = screen.getByText("デッキ");
+    expect(after(record, deckHeading)).toBe(true);
+    expect(after(deckHeading, screen.getByText("対戦分析"))).toBe(true);
   });
 });

@@ -1,8 +1,11 @@
+import { cache } from "react";
+
 import { DeckDetailInitialDataType, DeckGetByIdResponseType } from "@app/types/deck";
 import { DeckUsageStatType } from "@app/types/deck_usage_stat";
 import { KizunaType } from "@app/types/kizuna";
 import { WeeklyDeckUsageStatType } from "@app/types/weekly_deck_usage_stat";
 import { findDeckPosition } from "@app/utils/deckEnv";
+import { DeckSkeletonHint, deckSkeletonHint } from "@app/utils/deckSkeletonHint";
 import { DECK_USAGE_ALL_TIME_QUERY } from "@app/utils/excludeDefaultMatches";
 import { fingerprintKey } from "@app/utils/fingerprint";
 import { fetchUpstream, UpstreamError, upstreamUrl } from "@app/utils/upstream";
@@ -59,8 +62,10 @@ async function getDeck(
  * 週次の使用率は利用者によらない共通のデータで、サーバ側の Data Cache に載っている
  * (fetchWeeklyDeckUsage)。突き合わせまでここで済ませ、ブラウザへは勝率の数字だけを渡す
  * (集計そのものは数十 KB あり、ブラウザに取らせるとそのぶん通信が増える)。
+ *
+ * 1回の描画の中では layout(骨格の手がかり)と page で結果を共有する(cache)。
  */
-export async function getDeckDetailInitialData(
+export const getDeckDetailInitialData = cache(async function getDeckDetailInitialData(
   userId: string,
   deckId: string,
   withEnv: boolean,
@@ -119,4 +124,34 @@ export async function getDeckDetailInitialData(
           }
         : null,
   };
+});
+
+/*
+ * 骨格の手がかりを待つ上限。取り終えるまで骨格も出せないので短くする。間に合わなければ
+ * 手がかり無しで進める(骨格は既定の形になる。取得そのものは続き、page がそのまま使う)。
+ */
+export const DECK_SKELETON_TIMEOUT_MS = 500;
+
+export async function getDeckSkeletonHint(
+  userId: string,
+  deckId: string,
+  withEnv: boolean,
+): Promise<DeckSkeletonHint | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), DECK_SKELETON_TIMEOUT_MS);
+  });
+
+  try {
+    const initial = await Promise.race([
+      getDeckDetailInitialData(userId, deckId, withEnv),
+      timeout,
+    ]);
+    return initial && deckSkeletonHint(deckId, initial);
+  } catch {
+    // 見た目を寄せるためだけの取得なので、失敗しても画面は止めない
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+  }
 }

@@ -13,7 +13,8 @@ vi.mock("@app/utils/weeklyDeckUsageUpstream", () => ({
   fetchWeeklyDeckUsage: async () => ({ decks: [] }),
 }));
 
-const { getDeckDetailInitialData } = await import("@app/utils/deckDetailServer");
+const { DECK_SKELETON_TIMEOUT_MS, getDeckDetailInitialData, getDeckSkeletonHint } =
+  await import("@app/utils/deckDetailServer");
 
 const DECK = { id: "d1", user_id: "u1", name: "デッキ", pokemon_sprites: [] };
 
@@ -84,5 +85,37 @@ describe("getDeckDetailInitialData: 見せられないデッキ", () => {
     const data = await getDeckDetailInitialData("u1", "d1", false);
 
     expect(data.deckUnavailable).toBe(false);
+  });
+});
+
+describe("getDeckSkeletonHint: 骨格の手がかり", () => {
+  it("取れたら、このデッキの形を返す", async () => {
+    deckResponds(() => ({ ...DECK, created_at: "2026-12-01T00:00:00Z" }));
+
+    expect(await getDeckSkeletonHint("u1", "d1", true)).toMatchObject({
+      hasDeckCode: false,
+      usage: null,
+      kizunaLevel: null,
+      envWinRate: null,
+    });
+  });
+
+  it("他人のデッキの中身は渡さない", async () => {
+    deckResponds(() => ({ ...DECK, user_id: "someone-else" }));
+
+    expect(await getDeckSkeletonHint("u1", "d1", false)).toEqual({});
+  });
+
+  it("上限までに取れなければ、待たずに手がかり無しで返す", async () => {
+    vi.useFakeTimers();
+    try {
+      deckResponds(() => new Promise(() => {}));
+      const hint = getDeckSkeletonHint("u1", "d1", false);
+      await vi.advanceTimersByTimeAsync(DECK_SKELETON_TIMEOUT_MS);
+
+      expect(await hint).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

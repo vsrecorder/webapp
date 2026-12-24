@@ -6,6 +6,7 @@ import { Button, Card, CardBody, CardHeader } from "@heroui/react";
 import { LuChartBar, LuRadar } from "react-icons/lu";
 
 import PulseBar from "@app/components/atoms/PulseBar";
+import TextSkeleton from "@app/components/atoms/TextSkeleton";
 import KizunaRadarChart from "@app/components/molecules/Kizuna/KizunaRadarChart";
 import { kizunaMetricLabel, kizunaTierOf } from "@app/utils/kizuna";
 import { KizunaDeckType } from "@app/types/kizuna";
@@ -162,22 +163,44 @@ export default function DeckKizunaPanel({ kizuna }: Props) {
 /*
  * きずなカードの骨格(既定のレーダー表示の形)。文字の行は実物と同じ文字の箱に棒を置き、
  * レーダーは実物の SVG(viewBox 300×210)と同じ縦横比で場所を取る。
+ *
+ * 段階の一言は長さがまちまちで、幅 320px の端末では折り返すことがある。きずなLv.が分かって
+ * いれば(level)、その段階の名前と一言を見えない形で敷いて行数をそろえる。
  */
-export function DeckKizunaPanelSkeleton() {
+export function DeckKizunaPanelSkeleton({ level }: { level?: number }) {
+  const tier = level === undefined ? null : kizunaTierOf(level);
+
   return (
     <Card className="w-full">
       <KizunaPanelHeader />
       <CardBody aria-hidden className="flex flex-col gap-3 px-3 pt-1 pb-3">
         <div className="flex items-end justify-between gap-3">
-          <span className="font-black text-4xl leading-none">
-            <PulseBar className="h-7 w-20" />
-          </span>
-          <div className="flex flex-col items-end gap-0.5">
-            <span className="text-medium">
-              <PulseBar className="h-3.5 w-24" />
+          {level === undefined ? (
+            <span className="font-black text-4xl leading-none">
+              <PulseBar className="h-7 w-20" />
+            </span>
+          ) : (
+            <div className="flex items-baseline gap-2">
+              <span className="font-black text-4xl leading-none tabular-nums">
+                <TextSkeleton>{level}</TextSkeleton>
+              </span>
+              <span className="text-tiny text-default-400">/ {KIZUNA_MAX_LEVEL}</span>
+            </div>
+          )}
+          <div className="flex flex-col items-end gap-0.5 text-right">
+            <span className="font-bold text-medium">
+              {tier ? (
+                <TextSkeleton>{tier.name}</TextSkeleton>
+              ) : (
+                <PulseBar className="h-3.5 w-24" />
+              )}
             </span>
             <span className="text-tiny">
-              <PulseBar className="h-2.5 w-36" />
+              {tier ? (
+                <TextSkeleton>{tier.message}</TextSkeleton>
+              ) : (
+                <PulseBar className="h-2.5 w-36" />
+              )}
             </span>
           </div>
         </div>

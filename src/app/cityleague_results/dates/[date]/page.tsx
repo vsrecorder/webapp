@@ -1,18 +1,24 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-
-import { LuCalendar, LuChevronRight } from "react-icons/lu";
 
 import CityleagueHubShareButtons from "@app/components/molecules/CityleagueHubShareButtons";
 import CityleagueDateEventTabs from "@app/components/organisms/Cityleague/CityleagueDateEventTabs";
 import CityleagueHubHeader from "@app/components/organisms/Cityleague/CityleagueHubHeader";
+import CityleagueHubLinkMemory from "@app/components/organisms/Cityleague/CityleagueHubLinkMemory";
+import CityleagueMonthLink from "@app/components/organisms/Cityleague/CityleagueMonthLink";
 
 import { buildBreadcrumbJsonLd, JsonLd } from "@app/utils/breadcrumb";
-import { formatMonthKey, getCityleagueEventsInTerm } from "@app/utils/cityleague";
-import { dateParamToMonthKey, formatDateParam, parseDateParam } from "@app/utils/cityleagueDate";
+import { getAllCityleagueEventRefs, getCityleagueEventsInTerm } from "@app/utils/cityleague";
+import {
+  cityleagueDateTitleLines,
+  dateParamToMonthKey,
+  formatDateParam,
+  parseDateParam,
+} from "@app/utils/cityleagueDate";
 import { getCityleagueDateResults } from "@app/utils/cityleagueDateResultsServer";
 import { getDateWinnerDecks } from "@app/utils/cityleagueDateWinnersServer";
+import { summarizeCityleagueHub } from "@app/utils/cityleagueHubSkeletonHint";
+import { toCityleagueDateRefs } from "@app/utils/cityleagueSkeletonHintServer";
 import { OG_SIZE, renderCityleagueDateOgImage } from "@app/utils/ogImage";
 import { ogImageUrlFor } from "@app/utils/ogStorage";
 
@@ -28,14 +34,9 @@ type Props = {
   }>;
 };
 
-// 見出しは「の」の後ろで改行して見せる(CityleagueHubHeader の titleLines)。
-// 1行のタイトル(<title>・OGP)は各行をつないだもの
-function buildTitleLines(dateLabel: string): string[] {
-  return [`${dateLabel}の`, "シティリーグ入賞デッキ一覧"];
-}
-
+// 1行のタイトル(<title>・OGP)は、見出しの各行をつないだもの
 function buildTitle(dateLabel: string): string {
-  return buildTitleLines(dateLabel).join("");
+  return cityleagueDateTitleLines(dateLabel).join("");
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -119,6 +120,9 @@ export default async function Page({ params }: Props) {
 
   const dateLabel = formatDateParam(dateParam);
   const monthKey = dateParamToMonthKey(dateParam);
+  const monthRefs = toCityleagueDateRefs(await getAllCityleagueEventRefs()).filter(
+    (ref) => dateParamToMonthKey(ref.dateParam) === monthKey,
+  );
 
   const jsonLd = buildBreadcrumbJsonLd([
     { name: "バトレコ", path: "/" },
@@ -137,7 +141,7 @@ export default async function Page({ params }: Props) {
           backLabel="開催日から探す"
           eyebrow="DATE"
           title={buildTitle(dateLabel)}
-          titleLines={buildTitleLines(dateLabel)}
+          titleLines={cityleagueDateTitleLines(dateLabel)}
           count={events.length}
           actions={
             <CityleagueHubShareButtons
@@ -159,17 +163,12 @@ export default async function Page({ params }: Props) {
           deckArchetypes={dateResults?.deckArchetypes}
         />
 
-        {/* 同じ月の他の開催日へ横に辿れるよう、開催月のページへ繋ぐ */}
-        <Link
-          href={`/cityleague_results/months/${monthKey}`}
-          className="flex items-center justify-between gap-2 rounded-2xl border border-default-100 bg-content1 px-3 py-3 hover:bg-default-50"
+        {/* 押した先の日ごとの大会数を、開催月のページの骨格へ引き継ぐ */}
+        <CityleagueHubLinkMemory
+          hubs={{ [`/cityleague_results/months/${monthKey}`]: summarizeCityleagueHub(monthRefs) }}
         >
-          <span className="flex items-center gap-2 font-bold text-small">
-            <LuCalendar className="text-primary" />
-            {formatMonthKey(monthKey)}のシティリーグ結果
-          </span>
-          <LuChevronRight className="shrink-0 text-default-300" />
-        </Link>
+          <CityleagueMonthLink monthKey={monthKey} />
+        </CityleagueHubLinkMemory>
       </div>
     </>
   );

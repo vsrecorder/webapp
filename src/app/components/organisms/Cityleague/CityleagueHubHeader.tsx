@@ -23,7 +23,22 @@ type Props = {
   actions?: ReactNode;
 };
 
-export default function CityleagueHubHeader({
+type FrameProps = Omit<Props, "title" | "subtitle" | "count"> & {
+  title?: ReactNode;
+  subtitle?: ReactNode;
+  count: ReactNode;
+  titleTag: "h1" | "div";
+};
+
+export default function CityleagueHubHeader(props: Props) {
+  return <CityleagueHubHeaderFrame {...props} titleTag="h1" />;
+}
+
+/*
+ * 見出しの枠。骨格(CityleagueHubHeaderSkeleton)も同じものを使い、まだ分からない所だけ
+ * 文字の代わりに棒を渡す。
+ */
+export function CityleagueHubHeaderFrame({
   backHref,
   backLabel,
   eyebrow,
@@ -33,7 +48,8 @@ export default function CityleagueHubHeader({
   count,
   countLabel = "結果が登録されたシティリーグ",
   actions,
-}: Props) {
+  titleTag: TitleTag,
+}: FrameProps) {
   return (
     <div className="flex flex-col gap-2">
       {/* 検索から直接開かれるページなので、上位階層への導線を先頭に置く */}
@@ -48,7 +64,7 @@ export default function CityleagueHubHeader({
 
       <div className="flex flex-col gap-1">
         <span className="font-bold text-tiny text-primary">{eyebrow}</span>
-        <h1 className="font-black text-xl leading-snug text-default-800">
+        <TitleTag className="font-black text-xl leading-snug text-default-800">
           {titleLines
             ? titleLines.map((line, index) => (
                 <span key={index} className="block">
@@ -56,7 +72,7 @@ export default function CityleagueHubHeader({
                 </span>
               ))
             : title}
-        </h1>
+        </TitleTag>
         {subtitle && <p className="text-tiny text-default-400">{subtitle}</p>}
         <p className="text-tiny text-default-500">
           {countLabel} {count}件

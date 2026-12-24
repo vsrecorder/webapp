@@ -14,6 +14,7 @@ import {
   getCityleagueSeasons,
   toTermKey,
 } from "@app/utils/cityleague";
+import { getCityleagueDateHints } from "@app/utils/cityleagueSkeletonHintServer";
 import { OG_SIZE, renderCityleagueTermOgImage } from "@app/utils/ogImage";
 import { ogImageUrlFor } from "@app/utils/ogStorage";
 
@@ -93,6 +94,8 @@ export default async function Page({ params }: Props) {
 
   const events = await getCityleagueEventsInTerm(season.from_date, season.to_date);
 
+  const dateHints = await getCityleagueDateHints(events);
+
   const jsonLd = buildBreadcrumbJsonLd([
     { name: "バトレコ", path: "/" },
     { name: "シティリーグ結果", path: "/cityleague_results" },
@@ -124,7 +127,7 @@ export default async function Page({ params }: Props) {
             }
           />
 
-          <CityleagueEventLinkList events={events} />
+          <CityleagueEventLinkList events={events} dateHints={dateHints} />
         </div>
       </ReturnPositionArea>
     </>

@@ -30,3 +30,28 @@ export function formatDateParam(dateParam: string): string {
 export function dateParamToMonthKey(dateParam: string): string {
   return dateParam.slice(0, 7);
 }
+
+// "2026-04" -> "2026年4月"
+export function formatMonthKey(monthKey: string): string {
+  const matched = /^(\d{4})-(\d{2})$/.exec(monthKey);
+  if (!matched) return monthKey;
+
+  return `${matched[1]}年${Number(matched[2])}月`;
+}
+
+// URL の開催月("2026-09")。形式違い・ありえない月は null
+export function parseMonthKey(value: string): string | null {
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(value) ? value : null;
+}
+
+/*
+ * 開催日・開催月ページの見出し。「の」の後ろで改行して見せる(CityleagueHubHeader の titleLines)。
+ * URL だけで決まるので、骨格(loading.tsx)も同じものを出す。
+ */
+export function cityleagueDateTitleLines(dateLabel: string): string[] {
+  return [`${dateLabel}の`, "シティリーグ入賞デッキ一覧"];
+}
+
+export function cityleagueMonthTitleLines(monthKey: string): string[] {
+  return cityleagueDateTitleLines(formatMonthKey(monthKey));
+}

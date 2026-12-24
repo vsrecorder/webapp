@@ -15,5 +15,11 @@ import CityleagueIndexSkeleton from "@app/components/organisms/Cityleague/Skelet
 // 持っていても打ち消せない(子のツリーが組み上がるまで外側のこの境界が使われるため、
 // 索引の骨格が先に出てから詳細の骨格に差し替わる)。
 export default function Loading() {
-  return <CityleagueIndexSkeleton rowCount={16} showSubtitle />;
+  return (
+    <CityleagueIndexSkeleton
+      header={{ eyebrow: "SEASON", title: "シーズンから探す" }}
+      rowCount={16}
+      showSubtitle
+    />
+  );
 }

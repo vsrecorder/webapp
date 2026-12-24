@@ -9,6 +9,7 @@ import { LuClock } from "react-icons/lu";
 import { CityleagueResultSkeleton } from "@app/components/organisms/Cityleague/Skeleton/CityleagueResultSkeleton";
 
 import { OfficialEventListItemType } from "@app/types/official_event";
+import { cityleagueShopLabel } from "@app/utils/cityleagueShopName";
 import { formatJSTDateWithWeekday, formatJSTTime } from "@app/utils/date";
 
 type Props = {
@@ -30,7 +31,7 @@ type Props = {
  */
 export default function CityleagueEventInfo({ event }: Props) {
   const date = formatJSTDateWithWeekday(event.date);
-  const shopName = event.shop_name.replace(/ポケモンカードステーション・/g, "");
+  const shopName = cityleagueShopLabel(event.shop_name);
   // 終了時刻は出さない(上流は未設定だと開催日 0:00 を返し、29会場中16会場がそうだった)
   const startTime = formatJSTTime(event.started_at);
 

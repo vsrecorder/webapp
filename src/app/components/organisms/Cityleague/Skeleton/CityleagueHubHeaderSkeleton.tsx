@@ -1,59 +1,61 @@
-import { Skeleton } from "@heroui/react";
+import type { ReactNode } from "react";
 
-type Props = {
-  /*
-   * タイトル(h1)の各行のバーの幅。行数もこれで決まる。
-   * 個別ページのタイトルは「2026年9月26日(土)の / シティリーグ入賞デッキ一覧」のように
-   * 「の」の後ろで改行して2行で出す(CityleagueHubHeader の titleLines)ので、
-   * 各行の実測幅に近いバーを置く。既定は索引ページの短い1行。
-   */
-  titleLineWidths?: string[];
-  // 期間などの補足行(subtitle)を持つか。シーズン・環境の個別ページは持つ
-  showSubtitle?: boolean;
-  // 戻るリンクの幅(文言の長さに合わせる)
-  backLinkWidthClass?: string;
+import PulseBar from "@app/components/atoms/PulseBar";
+import CityleagueHubShareButtons from "@app/components/molecules/CityleagueHubShareButtons";
+import { CityleagueHubHeaderFrame } from "@app/components/organisms/Cityleague/CityleagueHubHeader";
+
+export type CityleagueHubHeaderSkeletonProps = {
+  backHref: string;
+  backLabel: string;
+  eyebrow: string;
+  // 見出しの各行。読み込む前から分かっている行は文字、分からない行は棒(TitleBar)を渡す
+  titleLines: ReactNode[];
+  // 補足行。分かっていれば文字、行はあるが中身が分からなければ棒(SubtitleBar)を渡す
+  subtitle?: ReactNode;
+  // 件数。分からなければ数字の所だけ棒にする
+  count?: number;
+  countLabel?: string;
+  // シェアのボタンを持つページか(開催日・開催月・シーズン・環境の個別ページ)
+  withShare?: boolean;
 };
+
+// 見出しの行のうち、読み込むまで分からないもの(シーズン名・環境名など)。幅は実測に近いものを渡す
+export function TitleBar({ className }: { className: string }) {
+  return <PulseBar className={`h-5 max-w-full ${className}`} />;
+}
+
+// 補足行の期間。「2026年11月27日 〜 2027年1月28日」相当
+export function SubtitleBar() {
+  return <PulseBar className="h-3 w-44" />;
+}
 
 /*
  * CityleagueHubHeader の骨格。索引・個別の両方の骨格から使う。
  *
- * 行ごとに実体と同じ高さの枠を取ってからバーを入れる(390px 幅の実測)。
- *   - 小見出し(eyebrow)・補足・件数: text-tiny の行 16px
- *   - タイトル: text-xl / leading-snug の行 27.5px(2行なら 55px)
- * 以前はバーの高さ(h-3・h-6)だけで組んでいたため、見出しが実体より 20〜50px 低く、
- * 切り替わった瞬間に一覧がまとめて下へずれていた。
+ * 実体と同じ枠(CityleagueHubHeaderFrame)を使い、読み込む前から決まっている戻るリンク・小見出し・
+ * 題・件数の前の文・シェアのボタンは実物を出す。読み込み中は押せない。
+ * シェアの中身(題など)は、押せないので渡さない。
  */
 export default function CityleagueHubHeaderSkeleton({
-  titleLineWidths = ["w-48"],
-  showSubtitle = false,
-  backLinkWidthClass = "w-40",
-}: Props) {
+  titleLines,
+  subtitle,
+  count,
+  withShare = false,
+  ...frame
+}: CityleagueHubHeaderSkeletonProps) {
   return (
-    <div className="flex flex-col gap-2">
-      {/* 実体の戻るリンク(BackLink)。ピル型で実測 34px(以前は 2rem=32px と見積もっていて 2px ずれていた) */}
-      <Skeleton className={`h-[2.125rem] ${backLinkWidthClass} rounded-full`} />
-
-      <div className="flex flex-col gap-1">
-        <div className="flex h-4 items-center">
-          <Skeleton className="h-3 w-16 rounded-md" />
-        </div>
-        {/* タイトルの1行 = 27.5px(text-xl 20px × leading-snug 1.375) */}
-        <div className="flex flex-col">
-          {titleLineWidths.map((widthClass, index) => (
-            <div key={index} className="flex h-[1.71875rem] items-center">
-              <Skeleton className={`h-5 ${widthClass} rounded-md`} />
-            </div>
-          ))}
-        </div>
-        {showSubtitle && (
-          <div className="flex h-4 items-center">
-            <Skeleton className="h-3 w-44 rounded-md" />
-          </div>
-        )}
-        <div className="flex h-4 items-center">
-          <Skeleton className="h-3 w-40 rounded-md" />
-        </div>
-      </div>
+    <div inert>
+      <CityleagueHubHeaderFrame
+        {...frame}
+        // 実体の見出し(h1)と二重にならないよう、骨格では見出しにしない
+        titleTag="div"
+        titleLines={titleLines}
+        subtitle={subtitle}
+        count={count ?? <PulseBar className="h-3 w-6" />}
+        actions={
+          withShare ? <CityleagueHubShareButtons path="" title="" utmCampaign="" /> : undefined
+        }
+      />
     </div>
   );
 }

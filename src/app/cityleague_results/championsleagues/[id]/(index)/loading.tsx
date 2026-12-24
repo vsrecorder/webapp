@@ -1,6 +1,17 @@
+"use client";
+
+import { usePathname } from "next/navigation";
+
 import { Card, CardBody, CardHeader, Skeleton } from "@heroui/react";
 
-import CityleagueHubHeaderSkeleton from "@app/components/organisms/Cityleague/Skeleton/CityleagueHubHeaderSkeleton";
+import { LuChevronRight } from "react-icons/lu";
+
+import TextSkeleton from "@app/components/atoms/TextSkeleton";
+import CityleagueHubHeaderSkeleton, {
+  SubtitleBar,
+} from "@app/components/organisms/Cityleague/Skeleton/CityleagueHubHeaderSkeleton";
+
+import { cityleagueHubSkeletonHint } from "@app/utils/cityleagueHubSkeletonHint";
 
 // /cityleague_results/championsleagues/[id] の Suspense 境界。
 //
@@ -12,28 +23,56 @@ import CityleagueHubHeaderSkeleton from "@app/components/organisms/Cityleague/Sk
 // 中身は実体(page.tsx)と同じ「見出し → 概要カード → リーグ区分の一覧」。
 // 以前は汎用の索引の骨格を使っていて概要カードが無く、区分の行も低かったため、
 // 切り替わった瞬間に一覧が 243px 下へずれていた(390px 幅の実測)。
-// 高さは 2023〜2024 年の10大会の実測(どれも同じ値)に合わせてある:
-//   見出し 129.5px(タイトル1行＋会期)・概要カード 201px(要約文6行)・区分の行 81px × 3
+//
+// 題・会期・区分ごとの大会の数・要約文は、一覧などから進んできたときだけ分かる(cityleagueHubSkeletonHint)。
+// 要約文が分からないときは、代表的な長さの文を見えない形で敷いて行数を決める。
 //
 // 置き場所が (index) グループなのは、この骨格を索引ページだけに効かせるため。
 // 直下に置くと詳細ページ(子セグメント)にも継承され、詳細側が自前の loading.tsx を
 // 持っていても打ち消せない(子のツリーが組み上がるまで外側のこの境界が使われるため、
 // 索引の骨格が先に出てから詳細の骨格に差し替わる)。
 
-// 区分の数。多くの大会でマスター・シニア・ジュニアの3件
-const LEAGUE_ROW_COUNT = 3;
+// 区分ごとの大会の数が分からないとき。多くの大会でマスター・シニア・ジュニアの3件
+const DEFAULT_LEAGUE_DAYS = [1, 1, 1];
 
-// 要約文の行数(text-tiny / leading-relaxed の1行 19.5px)
-const DESCRIPTION_LINES = 6;
+// 要約文が分からないときの、優勝者とデッキの名前のぶん。過去の26大会の実際の要約文と、幅 320〜412px で行数が
+// いちばん多く合う長さにしてある(2026-12-24)
+const WINNER_SIZER = "マスターリーグの優勝は〇〇〇〇選手（〇〇〇〇〇〇〇〇〇）。";
+
+// 大会名の分からないときに、題と要約文の長さを決める名前。PJCS は名前が長く、題が2行になる
+function titleSizer(pathname: string | null): string {
+  const year = /\/pjcs(\d{4})$/.exec(pathname ?? "")?.[1];
+  return year ? `ポケモンジャパンチャンピオンシップス${year}` : "チャンピオンズリーグ0000 〇〇";
+}
 
 export default function Loading() {
+  const pathname = usePathname();
+  const {
+    title,
+    subtitle,
+    count,
+    leagueDays = DEFAULT_LEAGUE_DAYS,
+    description,
+  } = cityleagueHubSkeletonHint(pathname);
+
+  const sizerTitle = title ?? titleSizer(pathname);
+  const descriptionSizer =
+    description ??
+    `${subtitle ?? "0000年0月0日 〜 0000年0月0日"}に開催された${sizerTitle}の結果です。` +
+    WINNER_SIZER +
+    `${leagueDays.length > 3 ? "マスター・シニア・ジュニア・オープン" : "マスター・シニア・ジュニア"}の各リーグについて、` +
+    "優勝からベスト16までの入賞者のデッキコードとカードリストをリーグ区分ごとに掲載しています。";
+
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-3 pt-4 pb-8">
-      {/* 戻るリンクは「大型大会の結果一覧」 */}
       <CityleagueHubHeaderSkeleton
-        titleLineWidths={["w-72"]}
-        showSubtitle
-        backLinkWidthClass="w-40"
+        backHref="/cityleague_results/championsleagues"
+        backLabel="大型大会の結果一覧"
+        eyebrow="CHAMPIONS LEAGUE"
+        titleLines={[title ?? <TextSkeleton key="title">{sizerTitle}</TextSkeleton>]}
+        subtitle={subtitle ?? <SubtitleBar />}
+        count={count}
+        countLabel="結果が登録されたリーグ区分"
       />
 
       {/* 概要カード(会場のチップ・要約文・入賞人数) */}
@@ -42,37 +81,37 @@ export default function Loading() {
           <Skeleton className="h-6 w-44 rounded-md" />
         </CardHeader>
         <CardBody className="gap-2 px-3 pt-0 pb-3">
-          <div className="flex flex-col">
-            {Array.from({ length: DESCRIPTION_LINES }).map((_, index) => (
-              <div key={index} className="flex h-[1.21875rem] items-center">
-                <Skeleton
-                  className={`h-3 rounded-md ${index === DESCRIPTION_LINES - 1 ? "w-2/5" : "w-full"}`}
-                />
-              </div>
-            ))}
-          </div>
+          <p className="text-tiny leading-relaxed text-default-500">
+            <TextSkeleton>{descriptionSizer}</TextSkeleton>
+          </p>
           <div className="flex h-4 items-center">
             <Skeleton className="h-3 w-16 rounded-md" />
           </div>
         </CardBody>
       </Card>
 
-      {/* リーグ区分の一覧(区分名 → 開催日・入賞数 → 優勝デッキ) */}
+      {/* リーグ区分の一覧(区分名 → 大会ごとに、開催日・入賞数 → 優勝デッキ) */}
       <ul className="flex flex-col divide-y divide-default-100 overflow-hidden rounded-2xl border border-default-100 bg-content1">
-        {Array.from({ length: LEAGUE_ROW_COUNT }).map((_, index) => (
+        {leagueDays.map((dayCount, index) => (
           <li key={index} className="flex items-center justify-between gap-2 px-3 py-3">
             <span className="flex min-w-0 flex-col gap-0.5">
               <span className="flex h-5 items-center">
                 <Skeleton className="h-4 w-28 rounded-md" />
               </span>
-              <span className="flex h-4 items-center">
-                <Skeleton className="h-3 w-36 rounded-md" />
-              </span>
-              <span className="flex h-4 items-center">
-                <Skeleton className="h-3 w-56 rounded-md" />
+              <span className="flex min-w-0 flex-col gap-1.5">
+                {Array.from({ length: dayCount }, (_, dayIndex) => (
+                  <span key={dayIndex} className="flex min-w-0 flex-col gap-0.5">
+                    <span className="flex h-4 items-center">
+                      <Skeleton className="h-3 w-36 rounded-md" />
+                    </span>
+                    <span className="flex h-4 items-center">
+                      <Skeleton className="h-3 w-56 rounded-md" />
+                    </span>
+                  </span>
+                ))}
               </span>
             </span>
-            <Skeleton className="h-4 w-4 shrink-0 rounded-md" />
+            <LuChevronRight className="shrink-0 text-default-300" />
           </li>
         ))}
       </ul>

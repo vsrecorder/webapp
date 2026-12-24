@@ -6,6 +6,7 @@ import ScrollUpFloating from "@app/components/atoms/Floating/ScrollUpFloating";
 import BackLink from "@app/components/molecules/BackLink";
 import PinnedBar from "@app/components/molecules/PinnedBar";
 import { CHAMPIONSLEAGUE_RESULT_BAR_CLASS } from "@app/components/organisms/Championsleague/championsleagueResultBar";
+import CityleagueHubLinkMemory from "@app/components/organisms/Cityleague/CityleagueHubLinkMemory";
 import CityleagueResultCard from "@app/components/organisms/Cityleague/CityleagueResultCard";
 
 import {
@@ -180,6 +181,7 @@ export default function ChampionsleagueResultByLeague({
   relatedSection,
 }: Props) {
   const scheduleTitle = schedule.title.trim();
+  const schedulePath = `/cityleague_results/championsleagues/${schedule.id}`;
   const leagueTitle = championsleagueLeagueTitle(leagueType);
 
   // デッキの種類が付く大会か。デッキコードの無い入賞にも unknown の 2 枠と「デッキコード未掲載」を
@@ -230,7 +232,13 @@ export default function ChampionsleagueResultByLeague({
         中の BackLink はサーバコンポーネントのまま(next/link)HTML に載る。
       */}
       <PinnedBar className={CHAMPIONSLEAGUE_RESULT_BAR_CLASS}>
-        <BackLink href={`/cityleague_results/championsleagues/${schedule.id}`} label={scheduleTitle} />
+        {/* 大会ページの骨格へ、大会名と会期を引き継ぐ */}
+        <CityleagueHubLinkMemory
+          hubs={{ [schedulePath]: { title: scheduleTitle, subtitle: formatTermRange(schedule) } }}
+          className="min-w-0"
+        >
+          <BackLink href={schedulePath} label={scheduleTitle} />
+        </CityleagueHubLinkMemory>
       </PinnedBar>
 
       <Card className="w-full">

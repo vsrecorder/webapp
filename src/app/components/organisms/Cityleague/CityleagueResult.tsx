@@ -31,6 +31,7 @@ import {
 import { isCityleagueListRank } from "@app/utils/cityleagueRank";
 import { isDeckArchetypeSeason } from "@app/utils/deckArchetype";
 import { rememberCityleagueResult } from "@app/utils/cityleagueResultSkeletonHint";
+import { cityleagueShopLabel } from "@app/utils/cityleagueShopName";
 import { formatJSTDateWithWeekday } from "@app/utils/date";
 import { useClientValue } from "@app/hooks/useClientValue";
 import { useHydrated } from "@app/hooks/useHydrated";
@@ -263,7 +264,7 @@ export default function CityleagueResult({
 
   // 受け取ったイベント情報は書き換えない。CityleagueResults が日単位でまとめて取得した
   // 一覧をカード間で共有しているため、書き換えると共有しているオブジェクトを壊す。
-  const shopName = event.shop_name.replace(/ポケモンカードステーション・/g, "");
+  const shopName = cityleagueShopLabel(event.shop_name);
 
   return (
     <div className="" ref={cardRef}>

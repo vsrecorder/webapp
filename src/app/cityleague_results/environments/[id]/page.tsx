@@ -5,6 +5,7 @@ import ReturnPositionArea from "@app/components/molecules/ReturnPositionArea";
 import CityleagueHubShareButtons from "@app/components/molecules/CityleagueHubShareButtons";
 import CityleagueEventLinkList from "@app/components/organisms/Cityleague/CityleagueEventLinkList";
 import CityleagueHubHeader from "@app/components/organisms/Cityleague/CityleagueHubHeader";
+import EnvironmentTitleLine from "@app/components/organisms/Cityleague/EnvironmentTitleLine";
 
 import { buildBreadcrumbJsonLd, JsonLd } from "@app/utils/breadcrumb";
 import {
@@ -14,8 +15,8 @@ import {
   getEnvironments,
   toTermKey,
 } from "@app/utils/cityleague";
+import { getCityleagueDateHints } from "@app/utils/cityleagueSkeletonHintServer";
 import { OG_SIZE, renderCityleagueTermOgImage } from "@app/utils/ogImage";
-import { splitAtBreakPoints } from "@app/utils/titleBreak";
 import { ogImageUrlFor } from "@app/utils/ogStorage";
 
 type Props = {
@@ -28,36 +29,6 @@ async function findEnvironment(id: string): Promise<CityleagueTerm | undefined> 
   const environments = await getEnvironments();
 
   return environments.find((environment) => environment.id === id);
-}
-
-/*
- * 見出しの1行目「『環境名』環境の」。環境名が長いと1行に収まらない(26件中5件)。
- *   - 「環境の」は改行しないまとまりにする(「…環 / 境の」と語の途中で切れないように)
- *   - 「スカーレットex/バイオレットex」「スタートデッキ100 バトルコレクション」のように
- *     「/」や空白を含む名前はその後ろで改行し、各部分の途中では切らない
- *     (「サイバージャッ / ジ』」「コレクシ / ョン』」のようにならないように)
- */
-function EnvironmentTitleLine({ title }: { title: string }) {
-  // 改行してよい所(「/」の後ろ・空白)で区切る(区切り方は splitAtBreakPoints)。
-  // 区切りの無い名前はまとまりにしない(1行に収まらないとはみ出してしまうため、幅に任せる)
-  const segments = splitAtBreakPoints(title);
-  const hasBreakPoints = segments.length > 1;
-
-  return (
-    <>
-      『
-      {segments.map((segment, index) =>
-        typeof segment === "string" ? (
-          segment
-        ) : (
-          <span key={index} className={hasBreakPoints ? "whitespace-nowrap" : undefined}>
-            {segment.text}
-          </span>
-        ),
-      )}
-      』<span className="whitespace-nowrap">環境の</span>
-    </>
-  );
 }
 
 // 見出しは「の」の後ろで改行して見せる(CityleagueHubHeader の titleLines)。
@@ -125,6 +96,8 @@ export default async function Page({ params }: Props) {
     environment.to_date,
   );
 
+  const dateHints = await getCityleagueDateHints(events);
+
   const jsonLd = buildBreadcrumbJsonLd([
     { name: "バトレコ", path: "/" },
     { name: "シティリーグ結果", path: "/cityleague_results" },
@@ -163,7 +136,7 @@ export default async function Page({ params }: Props) {
             }
           />
 
-          <CityleagueEventLinkList events={events} />
+          <CityleagueEventLinkList events={events} dateHints={dateHints} />
         </div>
       </ReturnPositionArea>
     </>

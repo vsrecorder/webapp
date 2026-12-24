@@ -2,8 +2,14 @@ import Link from "next/link";
 
 import { LuChevronRight, LuTrophy } from "react-icons/lu";
 
+import ChampionsleagueDescriptionHints from "@app/components/organisms/Championsleague/ChampionsleagueDescriptionHints";
+import CityleagueHubLinkMemory from "@app/components/organisms/Cityleague/CityleagueHubLinkMemory";
+
 import { ChampionsleagueScheduleType } from "@app/types/championsleague_schedule";
-import { getChampionsleagueScheduleSummaries } from "@app/utils/championsleague";
+import {
+  championsleagueHubHints,
+  getChampionsleagueScheduleSummaries,
+} from "@app/utils/championsleague";
 import { formatEventDate } from "@app/utils/cityleague";
 
 type Props = {
@@ -29,7 +35,10 @@ export default async function ChampionsleagueRelatedSection({ schedule }: Props)
   return (
     <section className="flex flex-col gap-4 pt-6 pb-2">
       {related.length > 0 && (
-        <div className="flex flex-col gap-2">
+        <CityleagueHubLinkMemory
+          hubs={championsleagueHubHints(related)}
+          className="flex flex-col gap-2"
+        >
           <h2 className="px-0.5 font-bold text-small text-default-700">
             他の大型大会の結果
           </h2>
@@ -54,7 +63,11 @@ export default async function ChampionsleagueRelatedSection({ schedule }: Props)
               </li>
             ))}
           </ul>
-        </div>
+
+          <ChampionsleagueDescriptionHints
+            schedules={related.map((summary) => summary.schedule)}
+          />
+        </CityleagueHubLinkMemory>
       )}
 
       <div className="flex flex-col gap-2">

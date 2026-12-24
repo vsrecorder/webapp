@@ -38,6 +38,9 @@ export type CityleagueResultEventType = {
   official_event_id: number;
   league_type: number;
   date: Date;
+  // 会場。同じ日・同じリーグの先頭の2件にだけ付く
+  shop_name?: string;
+  prefecture_name?: string;
 };
 
 // 一覧・ハブで各イベントの優勝者をひと言で示すための要約

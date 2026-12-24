@@ -1,5 +1,6 @@
 import { Skeleton } from "@heroui/react";
 
+import TabLabelsSkeleton from "@app/components/molecules/Skeleton/TabLabelsSkeleton";
 import { TOP_CHROME } from "@app/utils/headerBar";
 
 type Props = {
@@ -8,8 +9,7 @@ type Props = {
   /*
    * タブの文字と、選択中のタブの位置。渡すと棒ではなく実物と同じ見た目を描く。
    * タブの文字はデータに依存しないので、棒に化けて戻るちらつきを無くせる。
-   * HeroUI の Tabs をそのまま置かないのは、選択中の白い背景の位置をブラウザで測るため
-   * (サーバ描画の骨格はハイドレーションされず、背景が出ないままになる)。
+   * (TabLabelsSkeleton)
    */
   labels?: readonly string[];
   selectedIndex?: number;
@@ -51,28 +51,20 @@ export default function FixedTabBarSkeleton({
   barClassName = "bg-default-100",
 }: Props) {
   return (
-    // 文字が入りきらない幅では、実体(横にスクロールする)と同じく枠の端で切る
     <div className={`fixed z-50 ${TOP_CHROME} pl-1 pr-1 ${positionClassName}`}>
-      <div className={`flex w-full gap-2 overflow-hidden rounded-medium p-1 ${barClassName}`}>
-        {labels
-          ? // クラスは HeroUI の tabs(solid / default / md)のテーマに合わせる。w-full は、文字の長さで
-            // 幅が変わる縮み方まで実物とそろえるため
-            labels.map((label, i) => (
-              <div
-                key={label}
-                className={`flex h-8 w-full items-center justify-center rounded-small px-3 text-small font-bold whitespace-nowrap ${
-                  i === selectedIndex
-                    ? "bg-background text-default-foreground shadow-small dark:bg-default"
-                    : "text-default-500"
-                }`}
-              >
-                {label}
-              </div>
-            ))
-          : Array.from({ length: count }).map((_, i) => (
-              <Skeleton key={i} className="h-8 flex-1 rounded-small" />
-            ))}
-      </div>
+      {labels ? (
+        <TabLabelsSkeleton
+          labels={labels}
+          selectedIndex={selectedIndex}
+          barClassName={barClassName}
+        />
+      ) : (
+        <div className={`flex w-full gap-2 overflow-hidden rounded-medium p-1 ${barClassName}`}>
+          {Array.from({ length: count }).map((_, i) => (
+            <Skeleton key={i} className="h-8 flex-1 rounded-small" />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

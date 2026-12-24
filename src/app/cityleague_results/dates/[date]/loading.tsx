@@ -2,9 +2,27 @@
 
 import { useParams } from "next/navigation";
 
-import CityleagueHubHeaderSkeleton from "@app/components/organisms/Cityleague/Skeleton/CityleagueHubHeaderSkeleton";
-import { CityleagueResultSkeletons } from "@app/components/organisms/Cityleague/Skeleton/CityleagueResultSkeleton";
+import TabLabelsSkeleton from "@app/components/molecules/Skeleton/TabLabelsSkeleton";
+import CityleagueMonthLink from "@app/components/organisms/Cityleague/CityleagueMonthLink";
+import CityleagueHubHeaderSkeleton, {
+  TitleBar,
+} from "@app/components/organisms/Cityleague/Skeleton/CityleagueHubHeaderSkeleton";
+import { CityleagueResultSkeleton } from "@app/components/organisms/Cityleague/Skeleton/CityleagueResultSkeleton";
 
+import {
+  cityleagueDateTitleLines,
+  dateParamToMonthKey,
+  formatDateParam,
+  parseDateParam,
+} from "@app/utils/cityleagueDate";
+import {
+  CITYLEAGUE_DATE_SKELETON_CARDS,
+  cityleagueDateSkeletonHint,
+} from "@app/utils/cityleagueDateSkeletonHint";
+import {
+  cityleagueLeagueCountLabel,
+  leagueTitleToLeagueType,
+} from "@app/utils/cityleagueLeagueCount";
 import { isDeckArchetypeDate } from "@app/utils/deckArchetype";
 
 // 開催日ページの Suspense 境界。見出し・リーグのタブ・結果カード(CityleagueDateEventTabs)の枠に合わせる。
@@ -15,22 +33,62 @@ import { isDeckArchetypeDate } from "@app/utils/deckArchetype";
 // 骨格でもその行を取らない(取ると骨格だけに出て、実体に差し替わるとカードが縮む)
 export default function Loading() {
   const { date } = useParams<{ date: string }>();
+  // 日付として読めない URL は 404 になる。それまでの間は、日付の所を棒にしておく
+  const dateParam = parseDateParam(date);
+  const dateText = dateParam ? formatDateParam(dateParam) : undefined;
+  const [dateLine, restLine] = cityleagueDateTitleLines(dateText ?? "");
+
+  // その日の大会数と先頭の会場。開催日へのリンクを押して来たときだけ分かる(URL から直接開くと分からない)
+  const hint = cityleagueDateSkeletonHint(date);
+  const leagueCounts = hint?.counts;
+  // 開いたときに選ばれているのは先頭のタブ
+  const firstLeague = leagueCounts?.[0];
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-3 pt-4 pb-8">
       <CityleagueHubHeaderSkeleton
-        titleLineWidths={["w-48", "w-64"]}
-        backLinkWidthClass="w-36"
+        backHref="/cityleague_results/dates"
+        backLabel="開催日から探す"
+        eyebrow="DATE"
+        titleLines={[dateParam ? dateLine : <TitleBar key="date" className="w-48" />, restLine]}
+        count={leagueCounts?.reduce((total, item) => total + item.count, 0)}
+        withShare
       />
 
       <div className="flex flex-col gap-3">
-        {/* リーグのタブ(HeroUI Tabs size="sm" の列は 36px) */}
-        <div className="h-9 w-full rounded-medium bg-default-100 animate-pulse" />
+        {leagueCounts ? (
+          <TabLabelsSkeleton labels={leagueCounts.map(cityleagueLeagueCountLabel)} size="sm" />
+        ) : (
+          // リーグのタブ(HeroUI Tabs size="sm" の列は 36px)。どのリーグが何件かはまだ分からない
+          <div className="h-9 w-full rounded-medium bg-default-100 animate-pulse" />
+        )}
 
         <div className="flex flex-col w-full gap-3">
-          <CityleagueResultSkeletons withDeckArchetype={isDeckArchetypeDate(date)} />
+          {Array.from(
+            {
+              length: Math.min(
+                firstLeague?.count ?? CITYLEAGUE_DATE_SKELETON_CARDS,
+                CITYLEAGUE_DATE_SKELETON_CARDS,
+              ),
+            },
+            (_, index) => (
+              <CityleagueResultSkeleton
+                key={index}
+                withDeckArchetype={isDeckArchetypeDate(date)}
+                leagueType={firstLeague && leagueTitleToLeagueType(firstLeague.leagueTitle)}
+                dateText={dateText}
+                {...hint?.leads[index]}
+              />
+            ),
+          )}
         </div>
       </div>
+
+      {dateParam && (
+        <div inert>
+          <CityleagueMonthLink monthKey={dateParamToMonthKey(dateParam)} />
+        </div>
+      )}
     </div>
   );
 }

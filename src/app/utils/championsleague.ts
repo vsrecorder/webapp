@@ -9,8 +9,10 @@ import { LIST_REVALIDATE_SECONDS, getJson } from "@app/utils/coreApi";
 import {
   formatEventDate,
   formatEventMonthDay,
+  formatTermRange,
   getOfficialEventById,
 } from "@app/utils/cityleague";
+import { CityleagueHubHint } from "@app/utils/cityleagueHubSkeletonHint";
 import { cityleagueLeagueTitle } from "@app/utils/cityleagueRank";
 
 /*
@@ -93,6 +95,8 @@ export type ChampionsleagueScheduleSummary = {
   schedule: ChampionsleagueScheduleType;
   // 結果が登録されているリーグ区分の数（1日目/2日目に分かれていても1つと数える）
   leagueCount: number;
+  // 大会ページに並ぶ順の、リーグ区分ごとのイベント(1日目・2日目)の数
+  leagueDays: number[];
 };
 
 /**
@@ -109,23 +113,26 @@ export async function getChampionsleagueScheduleSummaries(): Promise<
     getChampionsleagueEventRefs(),
   ]);
 
-  // 区分数はイベント数と一致しない（1日目/2日目が別イベントで登録される区分がある）ため、
-  // league_type の種類数で数える。
-  const leagueTypes = new Map<string, Set<number>>();
+  const eventsBySchedule = new Map<string, ChampionsleagueResultEventType[]>();
   for (const event of events) {
     const id = event.championsleague_schedule_id;
-    const types = leagueTypes.get(id);
-    if (types) types.add(event.league_type);
-    else leagueTypes.set(id, new Set([event.league_type]));
+    const list = eventsBySchedule.get(id);
+    if (list) list.push(event);
+    else eventsBySchedule.set(id, [event]);
   }
 
   return schedules
-    .filter((schedule) => (leagueTypes.get(schedule.id)?.size ?? 0) > 0)
+    .filter((schedule) => eventsBySchedule.has(schedule.id))
     .sort((a, b) => new Date(b.from_date).getTime() - new Date(a.from_date).getTime())
-    .map((schedule) => ({
-      schedule,
-      leagueCount: leagueTypes.get(schedule.id)?.size ?? 0,
-    }));
+    .map((schedule) => {
+      // 区分数はイベント数と一致しない（1日目/2日目が別イベントで登録される区分がある）ため、
+      // league_type ごとにまとめて数える。
+      const leagueDays = groupEventsByLeagueType(eventsBySchedule.get(schedule.id) ?? []).map(
+        (group) => group.events.length,
+      );
+
+      return { schedule, leagueCount: leagueDays.length, leagueDays };
+    });
 }
 
 // 大会ページの各イベントに添える公式イベント情報。
@@ -269,5 +276,22 @@ export async function getChampionsleagueLeagueRefs(): Promise<ChampionsleagueLea
         leagueType: group.leagueType,
         slug: group.slug,
       })),
+  );
+}
+
+// 大会ページの骨格へ引き継ぐ手がかり(utils/cityleagueHubSkeletonHint)。リンク先 → そのページのこと
+export function championsleagueHubHints(
+  summaries: ChampionsleagueScheduleSummary[],
+): Record<string, CityleagueHubHint> {
+  return Object.fromEntries(
+    summaries.map(({ schedule, leagueCount, leagueDays }) => [
+      `/cityleague_results/championsleagues/${schedule.id}`,
+      {
+        title: schedule.title.trim(),
+        subtitle: formatTermRange(schedule),
+        count: leagueCount,
+        leagueDays,
+      },
+    ]),
   );
 }

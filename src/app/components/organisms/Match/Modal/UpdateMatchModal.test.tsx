@@ -12,6 +12,10 @@ vi.mock("next-auth/react", () => ({
 }));
 vi.mock("@next/third-parties/google", () => ({ sendGAEvent: vi.fn() }));
 
+// 取り直しはサーバーアクションを呼ぶので、呼んだことだけを見る
+const { refreshRecordingNow } = vi.hoisted(() => ({ refreshRecordingNow: vi.fn() }));
+vi.mock("@app/utils/recordingNowClient", () => ({ refreshRecordingNow }));
+
 // 完了・失敗の通知(addToast)だけを差し替える。他の HeroUI の部品は本物を使う
 vi.mock("@heroui/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@heroui/react")>()),
@@ -36,6 +40,7 @@ globalThis.IntersectionObserver = class {
 
 afterEach(() => {
   cleanup();
+  refreshRecordingNow.mockClear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -154,6 +159,41 @@ describe("UpdateMatchModal の予選/本戦", () => {
 
     await waitFor(() => expect(body.qualifying_round_flg).toBe(false));
     expect(body.final_tournament_flg).toBe(false);
+  });
+});
+
+// 直さないと、画面下の「続きを記録」バーに直す前の勝敗が残る
+describe("UpdateMatchModal の記録中の取り直し", () => {
+  const update = async (status: number) => {
+    const put = vi.fn();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (String(url) === "/api/matches/m1" && init?.method === "PUT") {
+          put();
+          return new Response(JSON.stringify(bo1Match("m1", {})), { status, headers: json });
+        }
+        return new Response("[]", { headers: json });
+      }),
+    );
+    render(modalElement(bo1Match("m1", { q: true })));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "🎯 予選" }));
+    await waitFor(() => expect(isDisabled(updateButton())).toBe(false));
+    expect(refreshRecordingNow).not.toHaveBeenCalled();
+    fireEvent.click(updateButton());
+    await waitFor(() => expect(put).toHaveBeenCalled());
+  };
+
+  it("更新できたら、記録中の勝敗を取り直す", async () => {
+    await update(200);
+    await waitFor(() => expect(refreshRecordingNow).toHaveBeenCalledTimes(1));
+  });
+
+  it("更新に失敗したら、取り直さない", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await update(500);
+    await waitFor(() => expect(console.error).toHaveBeenCalled());
+    expect(refreshRecordingNow).not.toHaveBeenCalled();
   });
 });
 

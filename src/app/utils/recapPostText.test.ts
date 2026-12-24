@@ -366,14 +366,15 @@ describe("年のレポートのポスト文", () => {
     ).toEqual(["summary", "months", "deck", "opponent"]);
   });
 
-  it("まとめてシェアの文には、思い出の大会を載せるときだけいちばん上の大会を添える", () => {
+  it("まとめてシェアの文では、思い出の大会のページを載せても大会に触れない", () => {
     const picked = pickShareAllKinds(yearKinds);
     const text = buildRecapAllPostText(yearCtx, picked);
+    expect(picked).toContain("memories");
     expect(text.split("\n")[0]).toBe("2026年のバトルレポート");
-    expect(text).toContain("思い出の大会は『シティリーグ シーズン4』");
+    expect(text).not.toContain("思い出の大会");
+    expect(text).not.toContain("シティリーグ シーズン4");
     // 載せていない大会スタンプには触れない
     expect(text).not.toContain("出場した大会");
-    expect(buildRecapAllPostText(yearCtx, ["summary", "months"])).not.toContain("思い出の大会");
   });
 
   // 相性・最長の連勝・入賞のまとめ(年だけのページ)

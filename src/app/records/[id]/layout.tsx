@@ -1,8 +1,9 @@
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 
 import { auth } from "@app/auth";
 
 import RecordSkeletonHintProvider from "@app/components/organisms/Record/Skeleton/RecordSkeletonHintProvider";
+import { isDocumentRequest } from "@app/utils/documentRequest";
 import { getRecordSkeletonHint } from "@app/utils/recordSkeletonServer";
 
 type Props = {
@@ -16,10 +17,9 @@ type Props = {
  *
  * 取るのは、ブラウザがページごと開くとき(URL から直接・再読み込み)だけ。アプリの中の移動で
  * 待つと、押してから骨格が出るまでが遅くなる。そちらは手前の画面で分かっている値を使う。
- * Sec-Fetch-Dest を送らない古いブラウザでは取らず、骨格は既定の形になる。
  */
 export default async function RecordLayout({ children, params }: Props) {
-  const isDocument = (await headers()).get("sec-fetch-dest") === "document";
+  const isDocument = await isDocumentRequest();
   const { id } = await params;
   const session = isDocument ? await auth() : null;
   const cookieStore = session ? await cookies() : null;

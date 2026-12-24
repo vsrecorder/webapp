@@ -1,0 +1,206 @@
+import { cache } from "react";
+
+import { CityleagueResultType } from "@app/types/cityleague_result";
+import { DeckArchetypeMap, DeckArchetypeType } from "@app/types/deck_archetype";
+import { DeckSummaryType } from "@app/types/deckcard";
+import { OfficialEventType } from "@app/types/official_event";
+import {
+  getCityleagueResultByOfficialEventId,
+  getOfficialEventById,
+} from "@app/utils/cityleague";
+import { getRecentDeckArchetypes } from "@app/utils/cityleagueAwaitingServer";
+import { toCityleagueDetailEvent } from "@app/utils/cityleagueResultDetail";
+import {
+  CityleagueResultSkeletonHint,
+  classifiedDeckNames,
+} from "@app/utils/cityleagueResultSkeletonHint";
+import { todayJSTDateString } from "@app/utils/date";
+import {
+  deckDisplayName,
+  isDeckArchetypeSeason,
+  isHiddenWhileAwaiting,
+  isWithinDeckArchetypeWait,
+} from "@app/utils/deckArchetype";
+import { getDeckArchetypesByEvent } from "@app/utils/deckArchetypeServer";
+import { getDeckSummary } from "@app/utils/deckSummaryServer";
+import { withinLimit } from "@app/utils/withinLimit";
+
+/*
+ * シティリーグ結果(個別)のページ本体と、その骨格の手がかりの両方が使う取得。
+ * 同じ URL・オプションの fetch なので、同じ描画の中では1回しか取りに行かない(メモ化)。
+ */
+
+// description と構造化データに載せる優勝者と、その優勝デッキの呼び名。
+// 呼び名はデッキ分類(バトラボ)の名前を優先し、無ければ主なポケモン(deckDisplayName)。
+// 本文の冒頭(CityleagueResultByOfficialEventId)と同じ決め方にして、文言が食い違わないようにする
+// archetype は OGP 画像に優勝デッキを載せるために持ち回る(分類が無ければ undefined)
+export type DescriptionWinner = {
+  playerName: string;
+  deckName: string;
+  // デッキコード → 呼び名。分類のあるデッキと優勝デッキのぶん(本文を待つ間の骨格に使う)
+  deckNames: Record<string, string>;
+  archetype: DeckArchetypeType | undefined;
+  // 分類が付くシーズンの大会で、優勝者がデッキコードを掲載していない(OGP 画像を「デッキコード未掲載」にする)
+  missingDeckCode: boolean;
+};
+
+export async function getDescriptionWinner(
+  officialEventId: number,
+  cityleagueResult: CityleagueResultType | null,
+): Promise<DescriptionWinner | null> {
+  const winner = cityleagueResult?.results.find((result) => result.rank === 1);
+  if (!winner) return null;
+
+  // 本文と同じ URL・オプションの fetch なので、同じ描画の中では1回しか取りに行かない(メモ化)
+  const [summary, archetypes] = await Promise.all([
+    winner.deck_code ? getDeckSummary(winner.deck_code) : Promise.resolve(null),
+    isDeckArchetypeSeason(cityleagueResult?.cityleague_schedule_id)
+      ? getDeckArchetypesByEvent(officialEventId)
+      : Promise.resolve<DeckArchetypeMap>({}),
+  ]);
+
+  const archetype = archetypes[winner.deck_code];
+
+  const deckName = deckDisplayName(archetype, summary ?? undefined);
+
+  return {
+    playerName: winner.player_name,
+    deckName,
+    deckNames: {
+      ...classifiedDeckNames(cityleagueResult?.results ?? [], archetypes),
+      [winner.deck_code]: deckName,
+    },
+    archetype,
+    missingDeckCode:
+      !winner.deck_code && isDeckArchetypeSeason(cityleagueResult?.cityleague_schedule_id),
+  };
+}
+
+/*
+ * 入賞デッキの分類(バトラボ)がまだ揃わない大会か。
+ *
+ * 大会結果はバトラボの索引より 15〜35 分早く入る。その間は一覧・ホームでも出していないので、
+ * ここでも結果の登録前と同じく「無い」ものとして扱う。判定は一覧・ハブと同じサーバの 1 枚
+ * (cityleagueAwaitingServer)を見る(この大会だけを別に照会すると、照会ごとのキャッシュの差で
+ * 一覧と食い違う)。判定を作れなければ出す。開催日が待つ期間(今日・昨日)を過ぎた大会は、
+ * 分類が無くても出す。
+ */
+export async function isEventAwaitingArchetypes(
+  officialEventId: number,
+  cityleagueResult: CityleagueResultType,
+): Promise<boolean> {
+  if (!isDeckArchetypeSeason(cityleagueResult.cityleague_schedule_id)) return false;
+  if (!isWithinDeckArchetypeWait(cityleagueResult.date, todayJSTDateString())) return false;
+
+  return isHiddenWhileAwaiting(
+    officialEventId,
+    cityleagueResult.date,
+    await getRecentDeckArchetypes(),
+  );
+}
+
+/*
+ * 入賞デッキのカード内訳のうち、もう届いているぶん(1回の描画ごと)。
+ *
+ * 分類(バトラボ)の無いデッキは、内訳から選んだ主なポケモンで呼ぶ。内訳は本文が待っているもの
+ * なので、骨格を出す時点では揃っていないが、Data Cache にあるものはすぐ届く。届いたぶんだけでも
+ * 骨格に入れると、情報カードの「順位ごとのデッキ」の行数が実体と同じになる。
+ *
+ * 本文(getDeckSummaries)と同じ URL・オプションの fetch なので、上流への往復は増えない。
+ * layout(URL から直接開いたとき)と page が同じ1枚を見るので、page の fallback で分かっている
+ * 呼び名は、layout が骨格に渡したものより減らない。
+ */
+type DeckSummaryBoard = {
+  arrived: Record<string, DeckSummaryType | null>;
+  all?: Promise<unknown>;
+};
+
+// React の cache は描画をまたがないので、覚えたものが次の閲覧に残ることは無い
+const deckSummaryBoards = cache(() => new Map<number, DeckSummaryBoard>());
+
+export function watchDeckSummaries(
+  officialEventId: number,
+  cityleagueResult: CityleagueResultType,
+): DeckSummaryBoard {
+  const boards = deckSummaryBoards();
+  const board = boards.get(officialEventId) ?? { arrived: {} };
+  boards.set(officialEventId, board);
+
+  board.all ??= Promise.all(
+    [...new Set(cityleagueResult.results.map((result) => result.deck_code))]
+      .filter((code) => !!code)
+      .map(async (code) => {
+        // 取れなかったものは null(呼び名が無いと決まる。本文でも名前は出ない)
+        board.arrived[code] = await getDeckSummary(code).catch(() => null);
+      }),
+  );
+
+  return board;
+}
+
+// 届いているカード内訳から決まる、分類の無いデッキの呼び名(分類のあるデッキは分類名が優先)
+export function arrivedDeckNames(board: DeckSummaryBoard): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(board.arrived).map(([code, summary]) => [
+      code,
+      deckDisplayName(undefined, summary ?? undefined),
+    ]),
+  );
+}
+
+// 大会と入賞が分かった時点での、骨格の手がかり。deckNames は呼び名の決まっているデッキだけ
+export function cityleagueResultHint(
+  event: OfficialEventType,
+  cityleagueResult: CityleagueResultType,
+  deckNames: Record<string, string> | undefined,
+): CityleagueResultSkeletonHint {
+  return {
+    event: toCityleagueDetailEvent(event),
+    results: cityleagueResult.results,
+    deckNames,
+  };
+}
+
+/*
+ * カード内訳を待つ上限。Data Cache にある内訳は数 ms で届くので、それだけを拾う。
+ *
+ * キャッシュに無い内訳は deckcard-api が引きに行き、1件 0.2〜0.4 秒かかる。それを待つと
+ * 最初の表示が遅れるので待たない(呼び名は代わりの長さの棒で描き、本文が届いたときに決まる)。
+ */
+const DECK_SUMMARY_WAIT_MS = 40;
+
+/*
+ * ページを URL から直接開いたときの骨格の手がかり(hintForDirectOpen)。
+ *
+ * 大会・入賞・デッキ分類(どれも速い)は待つ。カード内訳は、すぐ届いたぶんだけを使う。
+ * 404 になる大会(結果が無い・分類待ちで隠している)では何も返さない。
+ */
+export async function getCityleagueResultHint(
+  officialEventId: number,
+): Promise<CityleagueResultSkeletonHint | undefined> {
+  if (!Number.isInteger(officialEventId)) return undefined;
+
+  const [event, cityleagueResult] = await Promise.all([
+    getOfficialEventById(officialEventId),
+    getCityleagueResultByOfficialEventId(officialEventId),
+  ]);
+  if (!event || !cityleagueResult) return undefined;
+
+  // 内訳は先に投げておき、分類を待つあいだに届くぶんも拾う
+  const board = watchDeckSummaries(officialEventId, cityleagueResult);
+
+  const [archetypes, isAwaiting] = await Promise.all([
+    isDeckArchetypeSeason(cityleagueResult.cityleague_schedule_id)
+      ? getDeckArchetypesByEvent(officialEventId)
+      : Promise.resolve<DeckArchetypeMap>({}),
+    isEventAwaitingArchetypes(officialEventId, cityleagueResult),
+  ]);
+  if (isAwaiting) return undefined;
+
+  await withinLimit(board.all ?? Promise.resolve(), AbortSignal.timeout(DECK_SUMMARY_WAIT_MS));
+
+  return cityleagueResultHint(event, cityleagueResult, {
+    ...arrivedDeckNames(board),
+    ...classifiedDeckNames(cityleagueResult.results, archetypes),
+  });
+}

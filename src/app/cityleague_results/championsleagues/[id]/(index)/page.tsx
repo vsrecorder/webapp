@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Card, CardBody, CardHeader, Chip } from "@heroui/react";
 
 import ReturnPositionArea from "@app/components/molecules/ReturnPositionArea";
+import ChampionsleagueLeagueHints from "@app/components/organisms/Championsleague/ChampionsleagueLeagueHints";
 import ChampionsleagueLeagueList, {
   ChampionsleagueLeagueListItem,
 } from "@app/components/organisms/Championsleague/ChampionsleagueLeagueList";
@@ -280,6 +281,8 @@ export default async function Page({ params }: Props) {
           </Card>
 
           <ChampionsleagueLeagueList items={items} />
+          {/* 押した先の区分ページの骨格へ、会場・要約文・入賞の人数などを引き継ぐ */}
+          <ChampionsleagueLeagueHints schedule={schedule} />
 
           <ChampionsleagueRelatedSection schedule={schedule} />
         </div>

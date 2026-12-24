@@ -1,10 +1,11 @@
-import { Card, CardBody, CardHeader, Chip, Link as HeroLink } from "@heroui/react";
-
-import { LuLayers, LuUsers } from "react-icons/lu";
-
 import ScrollUpFloating from "@app/components/atoms/Floating/ScrollUpFloating";
 import BackLink from "@app/components/molecules/BackLink";
 import PinnedBar from "@app/components/molecules/PinnedBar";
+import {
+  ChampionsleagueEventHeadingCard,
+  ChampionsleagueLeagueHeaderCard,
+  ChampionsleagueRankHeading,
+} from "@app/components/organisms/Championsleague/ChampionsleagueLeagueParts";
 import { CHAMPIONSLEAGUE_RESULT_BAR_CLASS } from "@app/components/organisms/Championsleague/championsleagueResultBar";
 import CityleagueHubLinkMemory from "@app/components/organisms/Cityleague/CityleagueHubLinkMemory";
 import CityleagueResultCard from "@app/components/organisms/Cityleague/CityleagueResultCard";
@@ -19,6 +20,7 @@ import { DeckSummaryType } from "@app/types/deckcard";
 import { OfficialEventType } from "@app/types/official_event";
 
 import { championsleagueLeagueTitle } from "@app/utils/championsleague";
+import { ChampionsleagueLeagueView } from "@app/utils/championsleagueLeagueSkeletonHint";
 import { formatEventDate, formatEventMonthDay, formatTermRange } from "@app/utils/cityleague";
 import { buildRankSections } from "@app/utils/cityleagueRank";
 import { deckDisplayName, isDeckArchetypeChampionsleague } from "@app/utils/deckArchetype";
@@ -162,34 +164,18 @@ export function formatHeadlineWinners(
   return winners.length > 0 ? `優勝は${winners.join("")}。` : "";
 }
 
-/**
- * リーグ区分ごとの結果ページ本体。
- *
- * 大会単位で1ページにまとめると入賞者が最大64名になり、マスターだけを見に来た人にも
- * 全区分のデッキ画像を読み込ませることになるため、区分ごとにページを分けている。
- *
- * データはサーバコンポーネント側で取得済みのものを受け取る。ここで fetch しないことで、
- * 検索エンジンに入賞者・デッキの内訳が入ったHTMLがそのまま渡る。
- */
-export default function ChampionsleagueResultByLeague({
-  schedule,
-  leagueType,
-  eventResults,
-  officialEvents,
-  deckSummaries = {},
-  deckArchetypes = {},
-  relatedSection,
-}: Props) {
+// 区分ページに出すもののうち、入賞カード以外。eventResults は開催日の古い順で渡す
+export function buildChampionsleagueLeagueView(
+  schedule: ChampionsleagueScheduleType,
+  leagueType: number,
+  eventResults: ChampionsleagueEventResultType[],
+  officialEvents: Record<number, OfficialEventType>,
+  deckSummaries: Record<string, DeckSummaryType> = {},
+  deckArchetypes: DeckArchetypeMap = {},
+): ChampionsleagueLeagueView {
   const scheduleTitle = schedule.title.trim();
-  const schedulePath = `/cityleague_results/championsleagues/${schedule.id}`;
   const leagueTitle = championsleagueLeagueTitle(leagueType);
-
-  // デッキの種類が付く大会か。デッキコードの無い入賞にも unknown の 2 枠と「デッキコード未掲載」を
-  // 出し、他の入賞と同じ形にする(骨格の loading.tsx と同じ判定)
-  const withDeckArchetype = isDeckArchetypeChampionsleague(schedule.id);
-
-  // 1日目大会/2日目大会のように、別々の大会が1ページに並ぶ区分か。どちらも優勝〜ベスト16の
-  // 同じ並びなので、境目と「今どちらを見ているか」が分かる見せ方に切り替える
+  const term = formatTermRange(schedule);
   const hasMultipleEvents = eventResults.length > 1;
 
   const resultCount = eventResults.reduce(
@@ -209,16 +195,71 @@ export default function ChampionsleagueResultByLeague({
 
   // 検索結果から直接開かれたとき、何のページなのかを冒頭の1文で伝える。
   const summary =
-    `${formatTermRange(schedule)}に${venue ? `${venue}で` : ""}開催された${scheduleTitle}` +
+    `${term}に${venue ? `${venue}で` : ""}開催された${scheduleTitle}` +
     `${leagueTitle ? `（${leagueTitle}リーグ）` : ""}の結果です。` +
-    formatHeadlineWinners(
-      schedule,
-      eventResults,
-      officialEvents,
-      deckSummaries,
-      deckArchetypes,
-    ) +
+    formatHeadlineWinners(schedule, eventResults, officialEvents, deckSummaries, deckArchetypes) +
     `入賞${resultCount}名のうち、${deckCodeCount}名のデッキコードとカードリストを掲載しています。`;
+
+  return {
+    scheduleTitle,
+    leagueName: leagueTitle ? `${leagueTitle}リーグ` : "結果",
+    term,
+    venue: venue || undefined,
+    resultCount,
+    deckCodeCount,
+    summary,
+    events: eventResults.map((eventResult) => {
+      const heading = buildEventHeading(
+        schedule,
+        eventResult,
+        officialEvents[eventResult.official_event_id],
+      );
+
+      return {
+        officialEventId: eventResult.official_event_id,
+        heading,
+        label: hasMultipleEvents ? buildEventLabel(heading, eventResult) : null,
+        dateText: formatEventDate(eventResult.date),
+        ranks: eventResult.results.map((result) => result.rank),
+      };
+    }),
+  };
+}
+
+/**
+ * リーグ区分ごとの結果ページ本体。
+ *
+ * 大会単位で1ページにまとめると入賞者が最大64名になり、マスターだけを見に来た人にも
+ * 全区分のデッキ画像を読み込ませることになるため、区分ごとにページを分けている。
+ *
+ * データはサーバコンポーネント側で取得済みのものを受け取る。ここで fetch しないことで、
+ * 検索エンジンに入賞者・デッキの内訳が入ったHTMLがそのまま渡る。
+ */
+export default function ChampionsleagueResultByLeague({
+  schedule,
+  leagueType,
+  eventResults,
+  officialEvents,
+  deckSummaries = {},
+  deckArchetypes = {},
+  relatedSection,
+}: Props) {
+  const schedulePath = `/cityleague_results/championsleagues/${schedule.id}`;
+  // デッキの種類が付く大会か。デッキコードの無い入賞にも unknown の 2 枠と「デッキコード未掲載」を
+  // 出し、他の入賞と同じ形にする(骨格の loading.tsx と同じ判定)
+  const withDeckArchetype = isDeckArchetypeChampionsleague(schedule.id);
+  // 1日目大会/2日目大会のように、別々の大会が1ページに並ぶ区分か。どちらも優勝〜ベスト16の
+  // 同じ並びなので、境目と「今どちらを見ているか」が分かる見せ方に切り替える
+  const hasMultipleEvents = eventResults.length > 1;
+  // 入賞カード以外に出すもの。骨格も同じものを受け取って、同じ部品で描く
+  const view = buildChampionsleagueLeagueView(
+    schedule,
+    leagueType,
+    eventResults,
+    officialEvents,
+    deckSummaries,
+    deckArchetypes,
+  );
 
   return (
     // 上の余白(旧 pt-1)は先頭の固定バーの中身(pt-3 = 旧 pt-1 + py-2)が持つ
@@ -234,66 +275,17 @@ export default function ChampionsleagueResultByLeague({
       <PinnedBar className={CHAMPIONSLEAGUE_RESULT_BAR_CLASS}>
         {/* 大会ページの骨格へ、大会名と会期を引き継ぐ */}
         <CityleagueHubLinkMemory
-          hubs={{ [schedulePath]: { title: scheduleTitle, subtitle: formatTermRange(schedule) } }}
+          hubs={{ [schedulePath]: { title: view.scheduleTitle, subtitle: view.term } }}
           className="min-w-0"
         >
-          <BackLink href={schedulePath} label={scheduleTitle} />
+          <BackLink href={schedulePath} label={view.scheduleTitle} />
         </CityleagueHubLinkMemory>
       </PinnedBar>
 
-      <Card className="w-full">
-        <CardHeader className="flex-col items-start gap-2 bg-linear-to-br from-indigo-500/10 to-pink-500/10 px-3 py-3">
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="font-bold text-tiny text-primary">CHAMPIONS LEAGUE</span>
-            {/* h1 は大会名＋リーグ区分。区分ごとにページが分かれるため、
-                見出しだけでどの区分の結果かが分かるようにする。 */}
-            <h1 className="flex flex-col gap-0.5">
-              <span className="font-bold text-tiny text-default-400">
-                {scheduleTitle}
-              </span>
-              {/* 見出しの文字列として読んだとき大会名と区分が繋がらないよう空白を挟む(flex では描画されない) */}{" "}
-              <span className="pt-0.5 font-bold text-medium leading-snug">
-                {leagueTitle ? `${leagueTitle}リーグ` : "結果"}
-              </span>
-            </h1>
-            <div className="font-bold text-tiny text-default-500">
-              {formatTermRange(schedule)}
-            </div>
-          </div>
-
-          {venue && (
-            <div className="flex flex-wrap items-start gap-1">
-              <Chip size="sm" radius="md" variant="bordered">
-                <small className="font-bold">{venue}</small>
-              </Chip>
-            </div>
-          )}
-        </CardHeader>
-
-        <CardBody className="gap-2 px-3 py-2.5">
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-1.5 text-default-500">
-              <LuUsers className="shrink-0 text-small" />
-              <span className="font-bold text-tiny">入賞 {resultCount}名</span>
-            </div>
-            <div className="flex items-center gap-1.5 text-default-500">
-              <LuLayers className="shrink-0 text-small" />
-              <span className="font-bold text-tiny">デッキコード {deckCodeCount}件</span>
-            </div>
-          </div>
-
-          <p className="text-tiny leading-relaxed text-default-500">{summary}</p>
-        </CardBody>
-      </Card>
+      <ChampionsleagueLeagueHeaderCard view={view} />
 
       {eventResults.map((eventResult, eventIndex) => {
-        const heading = buildEventHeading(
-          schedule,
-          eventResult,
-          officialEvents[eventResult.official_event_id],
-        );
-        const eventLabel = hasMultipleEvents ? buildEventLabel(heading, eventResult) : null;
-        const sections = buildRankSections(eventResult.results);
+        const event = view.events[eventIndex];
 
         return (
           <section
@@ -301,64 +293,19 @@ export default function ChampionsleagueResultByLeague({
             // 2つ目以降は前のイベントの最後のカードから大きく離し、別の大会だと分かるようにする
             className={`flex flex-col gap-2 ${eventIndex === 0 ? "pt-2" : "pt-10"}`}
           >
-            {/* 開催日と公式サイトへの導線。Day1/Day2 に分かれた区分では
-                どちらのイベントかもここで分かるようにする。
-                そのとき見出しが入賞カードと同じ白いカードだと、16枚並んだカードに埋もれて
-                境目に気づけないので、塗りの帯にする(順位の枠色に無い色)。
-                文字の大きさを変えても行の高さは変えず、骨格(loading.tsx)と高さを揃えておく。
-                クラスは HeroUI の cn で繋がない(text-tiny と text-white/90 を同じ種類とみなして
-                text-tiny を落とし、文字が大きくなる)。 */}
-            <Card
-              shadow="sm"
-              className={`w-full ${hasMultipleEvents ? "bg-indigo-600 text-white" : ""}`}
-            >
-              <CardBody className="gap-1 px-3 py-2.5">
-                <h2
-                  className={`font-bold ${
-                    hasMultipleEvents ? "text-medium leading-5" : "text-small leading-snug"
-                  }`}
-                >
-                  {heading}
-                </h2>
-                <div
-                  className={`text-tiny ${
-                    hasMultipleEvents ? "text-white/90" : "text-default-500"
-                  }`}
-                >
-                  {formatEventDate(eventResult.date)} / 入賞{" "}
-                  {eventResult.results.length}名
-                </div>
-                <HeroLink
-                  isExternal
-                  showAnchorIcon
-                  underline="always"
-                  href={safeExternalUrl(eventResult.event_detail_result_url)}
-                  className={`w-fit text-tiny ${hasMultipleEvents ? "text-white" : ""}`}
-                >
-                  公式サイトの結果ページを見る
-                </HeroLink>
-              </CardBody>
-            </Card>
+            <ChampionsleagueEventHeadingCard
+              event={event}
+              emphasized={hasMultipleEvents}
+              resultUrl={safeExternalUrl(eventResult.event_detail_result_url)}
+            />
 
             {/* 順位ごとに区切ることで、同じ「ベスト16」ラベルが8枚並ぶ冗長さをなくす */}
-            {sections.map((section) => (
+            {buildRankSections(eventResult.results).map((section) => (
               <section
                 key={`${eventResult.official_event_id}-${section.key}`}
                 className="flex flex-col gap-2"
               >
-                <div className="flex items-center gap-2 px-0.5">
-                  <span className={`h-4 w-1 shrink-0 rounded-full ${section.accent}`} />
-                  <h3 className="font-bold text-small">{section.label}</h3>
-                  <span className="text-tiny text-default-400">
-                    {section.results.length}名
-                  </span>
-                  {/* 見出しの帯が画面の外にあっても、どの大会の順位かが分かるようにする */}
-                  {eventLabel && (
-                    <span className="ml-auto truncate rounded-full bg-indigo-600 px-2 py-0.5 font-bold text-[0.6875rem] leading-4 text-white">
-                      {eventLabel}
-                    </span>
-                  )}
-                </div>
+                <ChampionsleagueRankHeading section={section} eventLabel={event.label} />
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
                   {section.results.map((result) => (

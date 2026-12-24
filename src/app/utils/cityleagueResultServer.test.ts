@@ -1,0 +1,153 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { CityleagueResultType } from "@app/types/cityleague_result";
+import { DeckSummaryType } from "@app/types/deckcard";
+import { OfficialEventType } from "@app/types/official_event";
+import {
+  getCityleagueResultByOfficialEventId,
+  getOfficialEventById,
+} from "@app/utils/cityleague";
+import { getRecentDeckArchetypes } from "@app/utils/cityleagueAwaitingServer";
+import {
+  arrivedDeckNames,
+  getCityleagueResultHint,
+  watchDeckSummaries,
+} from "@app/utils/cityleagueResultServer";
+import { getDeckArchetypesByEvent } from "@app/utils/deckArchetypeServer";
+import { getDeckSummary } from "@app/utils/deckSummaryServer";
+
+// テストでは描画の外なので、React の cache を「1回目の値を覚える」だけのものに差し替える
+vi.mock("react", async (original) => ({
+  ...(await original<typeof import("react")>()),
+  cache: <T>(fn: () => T) => {
+    let value: T | undefined;
+    return () => (value ??= fn());
+  },
+}));
+
+vi.mock("@app/utils/cityleague", () => ({
+  getOfficialEventById: vi.fn(),
+  getCityleagueResultByOfficialEventId: vi.fn(),
+}));
+vi.mock("@app/utils/cityleagueAwaitingServer", () => ({ getRecentDeckArchetypes: vi.fn() }));
+vi.mock("@app/utils/deckArchetypeServer", () => ({ getDeckArchetypesByEvent: vi.fn() }));
+vi.mock("@app/utils/deckSummaryServer", () => ({ getDeckSummary: vi.fn() }));
+
+const event = (id: number) =>
+  ({
+    id,
+    title: "シティリーグ2027 シーズン2",
+    shop_name: "テストの店",
+    league_title: "シニア",
+    prefecture_name: "東京都",
+    environment_title: "ハドウシーカー",
+    date: new Date("2026-11-22T00:00:00+09:00"),
+  }) as unknown as OfficialEventType;
+
+const result = (id: number, scheduleId: string, codes: string[]) =>
+  ({
+    official_event_id: id,
+    cityleague_schedule_id: scheduleId,
+    date: new Date("2026-11-22T00:00:00+09:00"),
+    results: codes.map((deck_code, index) => ({
+      rank: index + 1,
+      player_name: `選手${index + 1}`,
+      deck_code,
+    })),
+  }) as unknown as CityleagueResultType;
+
+const summary = (code: string, ...mainPokemon: string[]) =>
+  ({ code, total: 60, mainPokemon, aceSpec: null, groups: [] }) as DeckSummaryType;
+
+const archetype = (deckCode: string, archetypeName: string) => ({
+  deckCode,
+  archetypeName,
+  variantName: null,
+  label: archetypeName,
+  sprites: [],
+});
+
+// いつまでも届かないカード内訳(キャッシュに無く、deckcard-api が引きに行っている)
+const never = new Promise<DeckSummaryType | null>(() => {});
+
+// 波かっこを外すとモックが戻り値になり、vitest が後片付けの関数として呼んでしまう
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(getDeckArchetypesByEvent).mockResolvedValue({});
+});
+
+describe("getCityleagueResultHint", () => {
+  it("大会と入賞の全員を返し、すぐ届いたカード内訳のぶんだけ呼び名を入れる", async () => {
+    vi.mocked(getOfficialEventById).mockResolvedValue(event(1));
+    vi.mocked(getCityleagueResultByOfficialEventId).mockResolvedValue(
+      result(1, "2023s1", ["a", "b", "", "c"]),
+    );
+    vi.mocked(getDeckSummary).mockImplementation(async (code) => {
+      if (code === "a") return summary("a", "ルギアVSTAR", "アーケオス");
+      // 取れなかった内訳は「呼び名が無い」と決まる(本文でも名前は出ない)
+      if (code === "b") return null;
+      return never;
+    });
+
+    const hint = await getCityleagueResultHint(1);
+
+    expect(hint?.event?.shop_name).toBe("テストの店");
+    expect(hint?.results).toHaveLength(4);
+    // まだ届いていない c は載せない(骨格は代わりの長さの棒で描く)
+    expect(hint?.deckNames).toEqual({ a: "ルギアVSTAR・アーケオス", b: "" });
+    // 分類の付かないシーズンでは、分類を引きに行かない
+    expect(getDeckArchetypesByEvent).not.toHaveBeenCalled();
+    // デッキコードの無い入賞は引かない
+    expect(getDeckSummary).toHaveBeenCalledTimes(3);
+  });
+
+  it("分類のあるデッキは、カード内訳が届いていなくても、届いていても分類名で呼ぶ", async () => {
+    vi.mocked(getOfficialEventById).mockResolvedValue(event(2));
+    vi.mocked(getCityleagueResultByOfficialEventId).mockResolvedValue(
+      result(2, "2027s2", ["a", "b", "c"]),
+    );
+    vi.mocked(getRecentDeckArchetypes).mockResolvedValue(null);
+    vi.mocked(getDeckArchetypesByEvent).mockResolvedValue({
+      a: archetype("a", "ドラパルトex"),
+      b: archetype("b", "サーナイトex"),
+    });
+    vi.mocked(getDeckSummary).mockImplementation(async (code) => {
+      if (code === "a") return never;
+      return summary(code, "主なポケモン");
+    });
+
+    const hint = await getCityleagueResultHint(2);
+
+    expect(hint?.deckNames).toEqual({ a: "ドラパルトex", b: "サーナイトex", c: "主なポケモン" });
+  });
+
+  it("結果の無い大会・番号でない ID では何も返さない", async () => {
+    vi.mocked(getOfficialEventById).mockResolvedValue(event(3));
+    vi.mocked(getCityleagueResultByOfficialEventId).mockResolvedValue(null);
+
+    expect(await getCityleagueResultHint(3)).toBeUndefined();
+    expect(await getCityleagueResultHint(Number("abc"))).toBeUndefined();
+    expect(getDeckSummary).not.toHaveBeenCalled();
+  });
+});
+
+describe("watchDeckSummaries", () => {
+  it("同じ描画の中では1回だけ引き、届いたぶんを同じ1枚にためる", async () => {
+    vi.mocked(getDeckSummary).mockImplementation(async (code) =>
+      code === "a" ? summary("a", "ミライドンex") : never,
+    );
+    const cityleagueResult = result(10, "2023s1", ["a", "b", "a"]);
+
+    const first = watchDeckSummaries(10, cityleagueResult);
+    const second = watchDeckSummaries(10, cityleagueResult);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(second).toBe(first);
+    // 同じデッキコードは1回にまとめる
+    expect(getDeckSummary).toHaveBeenCalledTimes(2);
+    expect(arrivedDeckNames(first)).toEqual({ a: "ミライドンex" });
+    // 別の大会とは混ざらない
+    expect(watchDeckSummaries(11, result(11, "2023s1", []))).not.toBe(first);
+  });
+});

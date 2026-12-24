@@ -9,7 +9,6 @@ import CityleagueResultDetailSkeleton from "@app/components/organisms/Cityleague
 import TemplateCityleagueResultByOfficialEventId from "@app/components/templates/CityleagueResultByOfficialEventId";
 
 import { CityleagueResultType } from "@app/types/cityleague_result";
-import { DeckArchetypeMap, DeckArchetypeType } from "@app/types/deck_archetype";
 import { OfficialEventType } from "@app/types/official_event";
 import {
   formatEventDate,
@@ -23,18 +22,17 @@ import {
   eventOgWinner,
   NO_DECK_CODE_OG_WINNER,
 } from "@app/utils/cityleagueEventOg";
-import { toCityleagueDetailEvent } from "@app/utils/cityleagueResultDetail";
-import { classifiedDeckNames } from "@app/utils/cityleagueResultSkeletonHint";
-import { getRecentDeckArchetypes } from "@app/utils/cityleagueAwaitingServer";
-import { todayJSTDateString } from "@app/utils/date";
 import {
-  deckDisplayName,
-  isDeckArchetypeSeason,
-  isHiddenWhileAwaiting,
-  isWithinDeckArchetypeWait,
-} from "@app/utils/deckArchetype";
+  arrivedDeckNames,
+  cityleagueResultHint,
+  DescriptionWinner,
+  getDescriptionWinner,
+  isEventAwaitingArchetypes,
+  watchDeckSummaries,
+} from "@app/utils/cityleagueResultServer";
+import { isDeckArchetypeSeason } from "@app/utils/deckArchetype";
 import { getDeckArchetypesByEvent } from "@app/utils/deckArchetypeServer";
-import { getDeckSummaries, getDeckSummary } from "@app/utils/deckSummaryServer";
+import { getDeckSummaries } from "@app/utils/deckSummaryServer";
 import { ogImageUrlFor } from "@app/utils/ogStorage";
 
 type Props = {
@@ -45,75 +43,6 @@ type Props = {
 
 function buildTitle(event: OfficialEventType): string {
   return `${event.title} ${event.shop_name}(${event.prefecture_name}) 結果・優勝デッキ`;
-}
-
-// description と構造化データに載せる優勝者と、その優勝デッキの呼び名。
-// 呼び名はデッキ分類(バトラボ)の名前を優先し、無ければ主なポケモン(deckDisplayName)。
-// 本文の冒頭(CityleagueResultByOfficialEventId)と同じ決め方にして、文言が食い違わないようにする
-// archetype は OGP 画像に優勝デッキを載せるために持ち回る(分類が無ければ undefined)
-type DescriptionWinner = {
-  playerName: string;
-  deckName: string;
-  // デッキコード → 呼び名。カード内訳を待たずに分かっているぶんだけ(本文を待つ間の骨格に使う)
-  deckNames: Record<string, string>;
-  archetype: DeckArchetypeType | undefined;
-  // 分類が付くシーズンの大会で、優勝者がデッキコードを掲載していない(OGP 画像を「デッキコード未掲載」にする)
-  missingDeckCode: boolean;
-};
-
-async function getDescriptionWinner(
-  officialEventId: number,
-  cityleagueResult: CityleagueResultType | null,
-): Promise<DescriptionWinner | null> {
-  const winner = cityleagueResult?.results.find((result) => result.rank === 1);
-  if (!winner) return null;
-
-  // 本文と同じ URL・オプションの fetch なので、同じ描画の中では1回しか取りに行かない(メモ化)
-  const [summary, archetypes] = await Promise.all([
-    winner.deck_code ? getDeckSummary(winner.deck_code) : Promise.resolve(null),
-    isDeckArchetypeSeason(cityleagueResult?.cityleague_schedule_id)
-      ? getDeckArchetypesByEvent(officialEventId)
-      : Promise.resolve<DeckArchetypeMap>({}),
-  ]);
-
-  const archetype = archetypes[winner.deck_code];
-
-  const deckName = deckDisplayName(archetype, summary ?? undefined);
-
-  return {
-    playerName: winner.player_name,
-    deckName,
-    deckNames: {
-      ...classifiedDeckNames(cityleagueResult?.results ?? [], archetypes),
-      [winner.deck_code]: deckName,
-    },
-    archetype,
-    missingDeckCode:
-      !winner.deck_code && isDeckArchetypeSeason(cityleagueResult?.cityleague_schedule_id),
-  };
-}
-
-/*
- * 入賞デッキの分類(バトラボ)がまだ揃わない大会か。
- *
- * 大会結果はバトラボの索引より 15〜35 分早く入る。その間は一覧・ホームでも出していないので、
- * ここでも結果の登録前と同じく「無い」ものとして扱う。判定は一覧・ハブと同じサーバの 1 枚
- * (cityleagueAwaitingServer)を見る(この大会だけを別に照会すると、照会ごとのキャッシュの差で
- * 一覧と食い違う)。判定を作れなければ出す。開催日が待つ期間(今日・昨日)を過ぎた大会は、
- * 分類が無くても出す。
- */
-async function isEventAwaitingArchetypes(
-  officialEventId: number,
-  cityleagueResult: CityleagueResultType,
-): Promise<boolean> {
-  if (!isDeckArchetypeSeason(cityleagueResult.cityleague_schedule_id)) return false;
-  if (!isWithinDeckArchetypeWait(cityleagueResult.date, todayJSTDateString())) return false;
-
-  return isHiddenWhileAwaiting(
-    officialEventId,
-    cityleagueResult.date,
-    await getRecentDeckArchetypes(),
-  );
 }
 
 function buildDescription(event: OfficialEventType, winner: DescriptionWinner | null): string {
@@ -212,6 +141,9 @@ export default async function Page({ params }: Props) {
    * 上流への往復は増えない。入賞16件のカード内訳を全部待つのとは桁が違う
    * (デッキ分類は大会単位の 1 本で、本文側の取得とも同じ URL なのでまとめられる)。
    */
+  // カード内訳は先に投げておく(本文と同じ fetch)。優勝デッキを待つあいだに届いたぶんは、骨格の呼び名に使う
+  const deckSummaryBoard = watchDeckSummaries(officialEventId, cityleagueResult);
+
   const [winner, isAwaiting] = await Promise.all([
     getDescriptionWinner(officialEventId, cityleagueResult),
     isEventAwaitingArchetypes(officialEventId, cityleagueResult),
@@ -300,14 +232,16 @@ export default async function Page({ params }: Props) {
         <Suspense
           fallback={
             // 大会と入賞はもう分かっているので、骨格にも本当の中身を出す。棒が残るのは入賞カードと、
-            // カード内訳を待たないと呼び名が決まらないデッキ(分類の無いもの)だけ
+            // カード内訳がまだ届いていなくて呼び名が決まらないデッキ(分類の無いもの)だけ
             <CityleagueResultDetailSkeleton
               withDeckArchetype={isDeckArchetypeSeason(cityleagueResult.cityleague_schedule_id)}
-              hint={{
-                event: toCityleagueDetailEvent(event),
-                results: cityleagueResult.results,
-                deckNames: winner?.deckNames,
-              }}
+              hint={cityleagueResultHint(
+                event,
+                cityleagueResult,
+                winner
+                  ? { ...arrivedDeckNames(deckSummaryBoard), ...winner.deckNames }
+                  : undefined,
+              )}
             />
           }
         >

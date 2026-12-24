@@ -23,6 +23,8 @@ import {
   eventOgWinner,
   NO_DECK_CODE_OG_WINNER,
 } from "@app/utils/cityleagueEventOg";
+import { toCityleagueDetailEvent } from "@app/utils/cityleagueResultDetail";
+import { classifiedDeckNames } from "@app/utils/cityleagueResultSkeletonHint";
 import { getRecentDeckArchetypes } from "@app/utils/cityleagueAwaitingServer";
 import { todayJSTDateString } from "@app/utils/date";
 import {
@@ -52,6 +54,8 @@ function buildTitle(event: OfficialEventType): string {
 type DescriptionWinner = {
   playerName: string;
   deckName: string;
+  // デッキコード → 呼び名。カード内訳を待たずに分かっているぶんだけ(本文を待つ間の骨格に使う)
+  deckNames: Record<string, string>;
   archetype: DeckArchetypeType | undefined;
   // 分類が付くシーズンの大会で、優勝者がデッキコードを掲載していない(OGP 画像を「デッキコード未掲載」にする)
   missingDeckCode: boolean;
@@ -74,9 +78,15 @@ async function getDescriptionWinner(
 
   const archetype = archetypes[winner.deck_code];
 
+  const deckName = deckDisplayName(archetype, summary ?? undefined);
+
   return {
     playerName: winner.player_name,
-    deckName: deckDisplayName(archetype, summary ?? undefined),
+    deckName,
+    deckNames: {
+      ...classifiedDeckNames(cityleagueResult?.results ?? [], archetypes),
+      [winner.deck_code]: deckName,
+    },
     archetype,
     missingDeckCode:
       !winner.deck_code && isDeckArchetypeSeason(cityleagueResult?.cityleague_schedule_id),
@@ -289,8 +299,15 @@ export default async function Page({ params }: Props) {
       <ReturnPositionArea>
         <Suspense
           fallback={
+            // 大会と入賞はもう分かっているので、骨格にも本当の中身を出す。棒が残るのは入賞カードと、
+            // カード内訳を待たないと呼び名が決まらないデッキ(分類の無いもの)だけ
             <CityleagueResultDetailSkeleton
               withDeckArchetype={isDeckArchetypeSeason(cityleagueResult.cityleague_schedule_id)}
+              hint={{
+                event: toCityleagueDetailEvent(event),
+                results: cityleagueResult.results,
+                deckNames: winner?.deckNames,
+              }}
             />
           }
         >

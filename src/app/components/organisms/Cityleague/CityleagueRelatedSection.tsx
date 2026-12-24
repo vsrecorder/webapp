@@ -2,6 +2,8 @@ import Link from "next/link";
 
 import { LuCalendar, LuCalendarDays, LuChevronRight, LuLayers, LuTrophy } from "react-icons/lu";
 
+import CityleagueEventLinkMemory from "@app/components/organisms/Cityleague/CityleagueEventLinkMemory";
+
 import { OfficialEventType } from "@app/types/official_event";
 import {
   findTermByDate,
@@ -13,6 +15,7 @@ import {
   toMonthKey,
 } from "@app/utils/cityleague";
 import { formatDateParam, toDateParam } from "@app/utils/cityleagueDate";
+import { packCityleagueEvents } from "@app/utils/cityleagueResultSkeletonHint";
 
 type Props = {
   event: OfficialEventType;
@@ -75,7 +78,10 @@ export default async function CityleagueRelatedSection({ event }: Props) {
   return (
     <section className="flex flex-col gap-4 pt-6 pb-2">
       {relatedEvents.length > 0 && (
-        <div className="flex flex-col gap-2">
+        <CityleagueEventLinkMemory
+          events={packCityleagueEvents(relatedEvents)}
+          className="flex flex-col gap-2"
+        >
           <h2 className="px-0.5 font-bold text-small text-default-700">
             {formatMonthKey(monthKey)}に開催された他のシティリーグ
           </h2>
@@ -101,7 +107,7 @@ export default async function CityleagueRelatedSection({ event }: Props) {
               </li>
             ))}
           </ul>
-        </div>
+        </CityleagueEventLinkMemory>
       )}
 
       <div className="flex flex-col gap-2">

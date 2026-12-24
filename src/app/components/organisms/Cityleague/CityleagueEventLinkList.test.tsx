@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import CityleagueEventLinkList from "@app/components/organisms/Cityleague/CityleagueEventLinkList";
 
 import { OfficialEventType } from "@app/types/official_event";
+import { cityleagueResultSkeletonHint } from "@app/utils/cityleagueResultSkeletonHint";
 
 const EVENTS = [
   {
@@ -66,5 +67,36 @@ describe("CityleagueEventLinkList", () => {
 
     expect(screen.getByText("優勝：ドラパルトex(カーストボム型)（さとりく選手）")).toBeTruthy();
     expect(screen.getByText("優勝：なすほーみ選手")).toBeTruthy();
+  });
+
+  // 個別ページの骨格を、その大会の形にするため
+  it("押したリンクの大会だけを覚える", () => {
+    const seniorEvent = {
+      id: 1115200,
+      title: "シティリーグ2027 シーズン1",
+      date: "2026-09-26T15:00:00Z",
+      shop_name: "シニア会場",
+      prefecture_name: "大阪府",
+      league_title: "シニア",
+      environment_title: "ハドウシーカー",
+    } as unknown as OfficialEventType;
+    render(<CityleagueEventLinkList events={[...EVENTS, seniorEvent]} />);
+
+    // jsdom は画面の移動を実装していないので、既定の動作だけ止める
+    const link = screen.getByRole("link", { name: /シニア会場/ });
+    link.addEventListener("click", (e) => e.preventDefault());
+    fireEvent.click(screen.getByText("シニア会場"));
+
+    expect(cityleagueResultSkeletonHint(1115200)).toEqual({
+      event: {
+        title: "シティリーグ2027 シーズン1",
+        shop_name: "シニア会場",
+        dateText: "2026年9月27日(日)",
+        league_title: "シニア",
+        prefecture_name: "大阪府",
+        environment_title: "ハドウシーカー",
+      },
+    });
+    expect(cityleagueResultSkeletonHint(1115269)).toEqual({});
   });
 });

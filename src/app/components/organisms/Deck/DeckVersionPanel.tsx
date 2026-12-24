@@ -167,9 +167,14 @@ export default function DeckVersionPanel({
   return (
     <PanelCard count={deckcodes?.length}>
       {/* バージョンを選ぶ列。新しい順に左から並べ、多いときは横に送る。
+          スクロールバーを出さないので、続きがある側の端に影を重ねて、送れることを伝える。
           1つしか無いデッキでも出す(一覧が届いてから列が現れると、下がずれるため) */}
       {deckcodes ? (
-        <HScrollRow className="-mx-3 px-3 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] scrollbar-none">
+        <HScrollRow
+          edgeShadows
+          wrapperClassName="-mx-3"
+          className="px-3 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] scrollbar-none"
+        >
           <div role="group" aria-label="バージョンを選ぶ" className="flex min-w-max gap-1.5">
             {deckcodes.map((dc, index) => {
               const versionNo = deckcodes.length - index;

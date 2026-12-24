@@ -86,7 +86,9 @@ describe("DeckDetailSkeleton", () => {
 
   it("戦績の数字や「記録が無い」の文は、骨格では読める形で出さない", () => {
     const { unmount } = renderSkeleton({ usage: STAT, envWinRate: 0.55 });
-    expect(isShown("2勝 1敗")).toBe(false);
+    // 対戦・勝ち・負けの数字は、読み上げにも出さない
+    expect(screen.queryByLabelText("3戦 2勝 1敗")).toBeNull();
+    expect(isShown("3")).toBe(false);
     expect(isShown(/まだ対戦数が少ないので/)).toBe(false);
     unmount();
 

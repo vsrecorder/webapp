@@ -118,40 +118,72 @@ export default function DeckKizunaPanel({ kizuna }: Props) {
             </Button>
           </div>
 
-          {breakdownView === "radar" && (
-            <KizunaRadarChart
-              // このパネルはカードの地色（＝画面のテーマ）の上に置くため、
-              // シェア画像の内訳カード（常に暗い地色）と違い配色をテーマに追従させる
-              tone="adaptive"
-              metrics={kizuna.metrics.map((metric) => ({
-                key: metric.key,
-                label: kizunaMetricLabel(metric.key),
-                value: metric.value,
-              }))}
-            />
-          )}
+          {/*
+            2つの表示を同じ枠に重ね、切り替えてもカードの高さを変えない(以前はレーダーの
+            チャートのぶんだけ高さが変わり、切り替えるたびに下のカードが上下に動いていた)。
+            枠の高さはレーダー表示で決まる。レーダー表示は棒グラフのあいだも見えない形で
+            置いたままにし、棒グラフはその高さいっぱいに6本を並べる。
+          */}
+          <div className="grid">
+            <div
+              className={`col-start-1 row-start-1 flex flex-col gap-1.5 ${
+                breakdownView === "radar" ? "" : "invisible"
+              }`}
+              aria-hidden={breakdownView !== "radar"}
+              inert={breakdownView !== "radar"}
+              data-testid="kizuna-breakdown-radar"
+            >
+              <KizunaRadarChart
+                // このパネルはカードの地色（＝画面のテーマ）の上に置くため、
+                // シェア画像の内訳カード（常に暗い地色）と違い配色をテーマに追従させる
+                tone="adaptive"
+                metrics={kizuna.metrics.map((metric) => ({
+                  key: metric.key,
+                  label: kizunaMetricLabel(metric.key),
+                  value: metric.value,
+                }))}
+              />
 
-          {kizuna.metrics.map((metric) => (
-            <div key={metric.key} className="flex items-center gap-2">
-              <span className="w-28 shrink-0 truncate text-tiny text-default-500">
-                {kizunaMetricLabel(metric.key)}
-              </span>
-              {breakdownView === "bar" && (
-                <div className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-default-200">
-                  <div
-                    className="h-full rounded-full bg-amber-400"
-                    style={{
-                      width: `${Math.min(1, Math.max(0, metric.value)) * 100}%`,
-                    }}
-                  />
+              {kizuna.metrics.map((metric) => (
+                <div key={metric.key} className="flex items-center justify-between gap-2">
+                  <span className="min-w-0 truncate text-tiny text-default-500">
+                    {kizunaMetricLabel(metric.key)}
+                  </span>
+                  <span className="w-7 shrink-0 text-right text-tiny font-bold tabular-nums text-default-600">
+                    {metric.points}
+                  </span>
                 </div>
-              )}
-              {breakdownView === "radar" && <div className="min-w-0 flex-1" />}
-              <span className="w-7 shrink-0 text-right text-tiny font-bold tabular-nums text-default-600">
-                {metric.points}
-              </span>
+              ))}
             </div>
-          ))}
+
+            {breakdownView === "bar" && (
+              <div
+                className="col-start-1 row-start-1 flex flex-col"
+                data-testid="kizuna-breakdown-bar"
+              >
+                {kizuna.metrics.map((metric) => (
+                  <div key={metric.key} className="flex min-h-0 flex-1 flex-col justify-center gap-1.5">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="min-w-0 truncate text-small text-default-600">
+                        {kizunaMetricLabel(metric.key)}
+                      </span>
+                      <span className="shrink-0 text-small font-bold tabular-nums text-default-700">
+                        {metric.points}
+                      </span>
+                    </div>
+                    <div className="h-2 overflow-hidden rounded-full bg-default-200">
+                      <div
+                        className="h-full rounded-full bg-amber-400"
+                        style={{
+                          width: `${Math.min(1, Math.max(0, metric.value)) * 100}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
         <KizunaNote />

@@ -4,6 +4,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 
 import { LuSwords, LuTrophy } from "react-icons/lu";
 
+import HScrollEdgeShadows from "@app/components/atoms/HScrollEdgeShadows";
+
 import { DeckCodeType } from "@app/types/deck_code";
 import { DeckCodeUsageItemType, DeckCodeUsageStatType } from "@app/types/deck_usage_stat";
 import {
@@ -177,18 +179,7 @@ export function DeckVersionWinRateOverview({
             })}
           </ol>
         </div>
-        <div
-          aria-hidden
-          className={`pointer-events-none absolute inset-y-0 left-0 w-10 rounded-l-lg bg-linear-to-r from-black/25 via-black/8 to-transparent transition-opacity duration-200 dark:from-black/75 dark:via-black/30 ${
-            hiddenLeft ? "opacity-100" : "opacity-0"
-          }`}
-        />
-        <div
-          aria-hidden
-          className={`pointer-events-none absolute inset-y-0 right-0 w-10 rounded-r-lg bg-linear-to-l from-black/25 via-black/8 to-transparent transition-opacity duration-200 dark:from-black/75 dark:via-black/30 ${
-            hiddenRight ? "opacity-100" : "opacity-0"
-          }`}
-        />
+        <HScrollEdgeShadows left={hiddenLeft} right={hiddenRight} size="lg" rounded />
       </div>
 
       <p className="text-[0.625rem] text-default-400">

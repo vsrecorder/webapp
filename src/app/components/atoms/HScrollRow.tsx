@@ -2,8 +2,13 @@
 
 import { ReactNode, useRef } from "react";
 
+import HScrollEdgeShadows from "@app/components/atoms/HScrollEdgeShadows";
 import { useHorizontalOverflow } from "@app/hooks/useHorizontalOverflow";
+import { useHorizontalScrollEdges } from "@app/hooks/useHorizontalScrollEdges";
 import { H_SCROLL_ROW } from "@app/utils/hScrollRow";
+
+// 端の影を出さない列で、端の測定(useHorizontalScrollEdges)に渡す空の ref
+const NO_ELEMENT = { current: null };
 
 /*
  * 横スクロール行。中身が実際に横へ溢れているときだけ overflow-x-auto にする。
@@ -19,23 +24,46 @@ import { H_SCROLL_ROW } from "@app/utils/hScrollRow";
  * 溢れているときは H_SCROLL_ROW(縦はスクロールの箱にせず、列の上からの縦の動きを外へ渡す)にする。
  * overflow-x-auto だけだと縦も auto になり、iOS のモーダルでは列の上から本文を縦に送れない
  */
+type Props = {
+  className?: string;
+  children: ReactNode;
+  /*
+   * 左右の端に、隠れた中身がある側だけ影を重ねる(HScrollEdgeShadows)。
+   * スクロールバーを出さない列で、横に送れることに気づけるようにする。
+   * 影はスクロールする箱の外に置くので、箱を relative な要素で包む。箱の外側の余白
+   * (カードの端まで広げる -mx-3 など)は、className ではなく wrapperClassName に書く。
+   */
+  edgeShadows?: boolean;
+  wrapperClassName?: string;
+};
+
 export default function HScrollRow({
   className = "",
   children,
-}: {
-  className?: string;
-  children: ReactNode;
-}) {
+  edgeShadows = false,
+  wrapperClassName = "",
+}: Props) {
   const ref = useRef<HTMLDivElement>(null);
   // 測り方は useHorizontalOverflow(描画の前に毎回測る)
   const isOverflowing = useHorizontalOverflow(ref);
+  // 影を出さない列では測らない(空の ref を渡すと、フックは何も見張らない)
+  const edges = useHorizontalScrollEdges(edgeShadows ? ref : NO_ELEMENT);
 
-  return (
+  const row = (
     <div
       ref={ref}
       className={`${isOverflowing ? H_SCROLL_ROW : "overflow-x-visible"} ${className}`}
     >
       {children}
+    </div>
+  );
+
+  if (!edgeShadows) return row;
+
+  return (
+    <div className={`relative ${wrapperClassName}`}>
+      {row}
+      <HScrollEdgeShadows left={edges.left} right={edges.right} />
     </div>
   );
 }

@@ -17,10 +17,11 @@ import {
 
 import { RecordGetResponseType } from "@app/types/record";
 import { RECORDS_TABS, RECORDS_TAB_TITLES, RecordsTab } from "@app/utils/recordListPrefs";
-import { writeRecordsSelectedTab } from "@app/utils/recordsSelectedTab";
+import { readRecordsSelectedTab, writeRecordsSelectedTab } from "@app/utils/recordsSelectedTab";
 import { TAB_PILL_UNTIL_MEASURED } from "@app/utils/tabPill";
 import { TOP_CHROME } from "@app/utils/headerBar";
 import { EMPTY_RECORD_LIST_FILTER, RecordListFilter, recordListFilterKey } from "@app/utils/recordListFilter";
+import { useClientValue } from "@app/hooks/useClientValue";
 import { useRecordListFilterInUrl } from "@app/hooks/useRecordListFilterInUrl";
 
 // 条件を変えたあと、一覧の先頭へ戻す
@@ -31,7 +32,8 @@ function scrollToTop() {
 type Props = {
   // サーバで取った initialTab のタブの1ページ目。無ければクライアントで取る
   initial?: RecordGetResponseType | null;
-  // サーバが cookie から読んだ選択中タブ(recordListPrefs)。initial はこのタブの一覧
+  // サーバが cookie から読んだ選択中タブ(recordListPrefs)。initial はこのタブの一覧。
+  // 使い回されたサーバ描画では、いま選んでいるタブと違うことがある(下の startTab)
   initialTab?: RecordsTab;
   // URL のクエリから読んだ絞り込みの条件。initial はこの条件での一覧
   initialFilter?: RecordListFilter;
@@ -45,10 +47,17 @@ export default function TemplateRecords({
   initialFilter = EMPTY_RECORD_LIST_FILTER,
   userId,
 }: Props) {
-  // サーバ描画と同じタブから始める(cookie に無ければ「すべて」)。
-  // 以前は sessionStorage からマウント後に復元していたので、別のタブを選んでいた人には
-  // 「すべて」の一覧が一瞬出てから切り替わって見えていた
-  const [selectedKey, setSelectedKey] = useState<RecordsTab>(initialTab);
+  /*
+   * 選択中のタブ。サーバ描画とハイドレーションでは、サーバが cookie から読んだタブ(cookie に
+   * 無ければ「すべて」)から始める。以前は sessionStorage からマウント後に復元していたので、
+   * 別のタブを選んでいた人には「すべて」の一覧が一瞬出てから切り替わって見えていた。
+   *
+   * アプリの中の移動で現れたときは、ブラウザの cookie を読み直したタブから始める。ルーターが
+   * 使い回すサーバ描画では initialTab が古く、離れる前に選んだタブが「すべて」などに戻って
+   * 見えていた(templates/CityleagueResults と同じ)。
+   */
+  const startTab = useClientValue(readRecordsSelectedTab, initialTab);
+  const [selectedKey, setSelectedKey] = useState<RecordsTab>(startTab);
   /*
    * 一度でも選んだタブ。選んだタブの一覧(Records)だけをマウントし、以後は hidden で残す。
    *
@@ -58,12 +67,15 @@ export default function TemplateRecords({
    * (スクロール位置・読み込んだページも保たれる)。
    */
   const [mountedTabs, setMountedTabs] = useState<ReadonlySet<RecordsTab>>(
-    () => new Set([initialTab]),
+    () => new Set([startTab]),
   );
   // 「すべて」タブが空か（null=未判定）。全種別を含むため、これが空＝記録が1件も無い。
   // サーバで取った「すべて」タブの条件なしの1ページ目が空なら、最初から空として描く
   // (マウント後の判定を待つと、記録の無い人にも絞り込みバーが一瞬出て消え、レイアウトがずれる)
+  // 別のタブから始めるときは使わない。「すべて」の一覧をマウントしないので、使い回された描画の
+  // 後に記録を作っていても、空の判定を直すものがいない
   const [allEmpty, setAllEmpty] = useState<boolean | null>(() =>
+    startTab === "all" &&
     initialTab === "all" &&
     recordListFilterKey(initialFilter) === "" &&
     initial != null &&

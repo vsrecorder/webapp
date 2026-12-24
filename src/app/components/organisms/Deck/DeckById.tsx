@@ -168,7 +168,12 @@ export default function DeckById({ id, valueMeterEnabled = false, initial }: Pro
   } = useDisclosure();
 
   // このデッキの全バージョン（デッキコード）。「デッキ」のカードでバージョンを切り替えるのに使う。
-  const { deckcodes } = useDeckCodes(deck?.id, deckcode?.id);
+  const { deckcodes } = useDeckCodes(
+    deck?.id,
+    deckcode?.id,
+    initial?.deckcodes,
+    isInitialFresh,
+  );
 
   // 手元にデッキがあれば(戻る操作で使い回した初期値)、取り直しの間もそれを出す
   if (loading && !deck) {

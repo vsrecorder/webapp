@@ -2,18 +2,23 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  RECORD_HINT_WAIT_LIMIT_MS,
   forgetRecordNextGymCards,
+  pendingRecordSkeletonHint,
+  prefetchRecordSkeletonHint,
   recordShape,
   recordSkeletonHint,
   rememberRecordIfUnknown,
   rememberRecordMatchCount,
   rememberRecordNextCard,
+  rememberRecordNextTries,
   rememberRecordShape,
 } from "@app/utils/recordSkeletonHint";
 import { TagType } from "@app/types/tag";
 
 const base = {
   deck_id: "",
+  deck_code_id: "",
   ignore_stats_flg: false,
   official_event_id: 0,
   tonamel_event_id: "",
@@ -30,6 +35,7 @@ describe("recordShape", () => {
   it("使用デッキ・集計対象外・タグを、記録のとおりに返す", () => {
     expect(recordShape(base)).toEqual({
       hasDeck: false,
+      hasDeckCode: false,
       ignoreStats: false,
       eventKind: "unofficial",
       showsRegulation: false,
@@ -127,5 +133,81 @@ describe("対戦の下に出る案内の手がかり", () => {
 
     expect(recordSkeletonHint("g2")).toEqual({ nextCard: undefined, matchCount: 3 });
     expect(recordSkeletonHint("s1").nextCard).toEqual(step);
+  });
+});
+
+describe("prefetchRecordSkeletonHint: 押した時点で足りない手がかりを取りに行く", () => {
+  const respond = (body: unknown, ok = true) => {
+    const fetchMock = vi.fn(async () => ({ ok, json: async () => body }) as Response);
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  };
+
+  it("届くまで待たせ、届いたら覚えて待ちを解く。取りに行っている最中は重ねて取らない", async () => {
+    const fetchMock = respond({ hint: { hasDeck: false, matchCount: 2, nextTries: [], nextCard: null } });
+    prefetchRecordSkeletonHint("p1");
+    prefetchRecordSkeletonHint("p1");
+
+    const pending = pendingRecordSkeletonHint("p1");
+    expect(pending).toBeDefined();
+    // use に渡すので、待っているあいだは同じものを返す
+    expect(pendingRecordSkeletonHint("p1")).toBe(pending);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await pending;
+    expect(pendingRecordSkeletonHint("p1")).toBeUndefined();
+    expect(recordSkeletonHint("p1")).toMatchObject({ hasDeck: false, matchCount: 2, nextCard: null });
+
+    // すべて分かったので、次に押しても取りに行かない
+    prefetchRecordSkeletonHint("p1");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("手前の画面ですべて分かっていれば、取りに行かず待たせない", () => {
+    const fetchMock = respond({ hint: {} });
+    rememberRecordShape({ ...base, id: "p2" });
+    rememberRecordMatchCount("p2", 1);
+    rememberRecordNextTries("p2", []);
+    rememberRecordNextCard("p2", null);
+    prefetchRecordSkeletonHint("p2");
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(pendingRecordSkeletonHint("p2")).toBeUndefined();
+  });
+
+  it("知らない項目だけを足し、覚えていることは上書きしない", async () => {
+    respond({ hint: { hasDeck: true, matchCount: 1, nextTries: [], nextCard: null } });
+    rememberRecordMatchCount("p3", 4);
+    prefetchRecordSkeletonHint("p3");
+    await pendingRecordSkeletonHint("p3");
+
+    expect(recordSkeletonHint("p3")).toMatchObject({ hasDeck: true, matchCount: 4 });
+  });
+
+  it("失敗しても待ちは解け、次に押したときに取り直す", async () => {
+    const fetchMock = respond(null, false);
+    prefetchRecordSkeletonHint("p4");
+    await pendingRecordSkeletonHint("p4");
+    expect(recordSkeletonHint("p4")).toEqual({});
+
+    fetchMock.mockRejectedValueOnce(new Error("offline"));
+    prefetchRecordSkeletonHint("p4");
+    await pendingRecordSkeletonHint("p4");
+    expect(pendingRecordSkeletonHint("p4")).toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("応答が返らなくても、上限で待ちを解く", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+      prefetchRecordSkeletonHint("p5");
+      await vi.advanceTimersByTimeAsync(RECORD_HINT_WAIT_LIMIT_MS - 1);
+      expect(pendingRecordSkeletonHint("p5")).toBeDefined();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(pendingRecordSkeletonHint("p5")).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

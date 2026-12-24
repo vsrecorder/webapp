@@ -243,6 +243,13 @@ describe("OpponentDecks(相手のデッキの一括編集)", () => {
       "/api/matches/opponent_decks/matches?opponents_deck_info=%E3%83%89%E3%83%A9%E3%83%91",
     );
     expect(cityLink?.getAttribute("href")).toBe("/records/rec-city");
+
+    // 押した時点で、記録詳細の骨格の手がかりを取りに行く(触れたときに始め、離したときは重ねない)
+    fireEvent.pointerDown(cityLink!);
+    fireEvent.click(cityLink!);
+    expect(
+      vi.mocked(fetch).mock.calls.filter(([url]) => url === "/api/records/rec-city/skeleton_hint"),
+    ).toHaveLength(1);
     expect(within(cityLink as HTMLElement).getByText("2026/8/1")).toBeTruthy();
     expect(within(cityLink as HTMLElement).getByText("勝ち")).toBeTruthy();
     expect(within(cityLink as HTMLElement).getByText("先攻")).toBeTruthy();

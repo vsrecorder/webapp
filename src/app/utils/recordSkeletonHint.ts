@@ -24,6 +24,8 @@ import { NextStepView } from "@app/utils/nextStepView";
 export type RecordShape = {
   // 使用デッキが登録されているか
   hasDeck: boolean;
+  // 使用したバージョン(デッキコード)が登録されているか。無いと、画像の代わりに案内が出る
+  hasDeckCode: boolean;
   // 集計対象外か(最上部に帯が出る)
   ignoreStats: boolean;
   // イベントの種別。補足行の本数と、種別のチップの有無が変わる
@@ -53,6 +55,7 @@ export function recordShape(
   record: Pick<
     RecordGetByIdResponseType,
     | "deck_id"
+    | "deck_code_id"
     | "ignore_stats_flg"
     | "official_event_id"
     | "tonamel_event_id"
@@ -62,6 +65,7 @@ export function recordShape(
 ): RecordShape {
   return {
     hasDeck: !!record.deck_id,
+    hasDeckCode: !!record.deck_code_id,
     ignoreStats: !!record.ignore_stats_flg,
     eventKind: record.official_event_id
       ? "official"
@@ -134,4 +138,66 @@ export function recordSkeletonHint(recordId: string | null | undefined): RecordS
   }
 
   return hint;
+}
+
+// /api/records/[id]/skeleton_hint の応答
+export type RecordSkeletonHintResponse = { hint: RecordSkeletonHint };
+
+/*
+ * 取りに行っている最中の手がかり。骨格と、記録詳細の本体(記録が届くまで同じ骨格を出す)は、
+ * これが片づくまで出るのを待つ(useAwaitedRecordSkeletonHint)。待っているあいだは押す前の画面のまま。
+ *
+ * 待つ上限は RECORD_HINT_WAIT_LIMIT_MS。通信が切れている・極端に遅いときに、押したのに何も
+ * 起きない時間を延ばさないため。過ぎたら、覚えていることだけで骨格を出す。
+ */
+export const RECORD_HINT_WAIT_LIMIT_MS = 1000;
+
+const pendingHintByRecordId = new Map<string, Promise<void>>();
+
+function knowsWholeShape(recordId: string): boolean {
+  const { hasDeck, matchCount, nextTries, nextCard } = recordSkeletonHint(recordId);
+
+  // 記録だけから決まる形(RecordShape)はまとめて覚えるので、1つ見れば足りる。
+  // nextCard の null は「出ないと分かっている」なので、覚えているうちに入る
+  return (
+    hasDeck !== undefined &&
+    matchCount !== undefined &&
+    nextTries !== undefined &&
+    nextCard !== undefined
+  );
+}
+
+/*
+ * 記録詳細へ進む直前に呼ぶ。骨格の形で知らないことが残っていれば、サーバへ取りに行く。
+ *
+ * 記録の形を知らないリンク(対戦相手のデッキの対戦一覧)や、知るための取得が終わる前に押せる入口
+ * (記録情報モーダル)で使う。すべて分かっているなら何もしない(待たせない)。
+ * 覚えていることのほうが新しいかもしれないので、知らない項目だけを足す。
+ */
+export function prefetchRecordSkeletonHint(recordId: string): void {
+  if (typeof window === "undefined" || !recordId) return;
+  if (pendingHintByRecordId.has(recordId) || knowsWholeShape(recordId)) return;
+
+  const arrived = fetch(`/api/records/${encodeURIComponent(recordId)}/skeleton_hint`, {
+    cache: "no-store",
+    headers: { Accept: "application/json" },
+    priority: "high",
+  })
+    .then((response) => (response.ok ? response.json() : null))
+    .then((body: RecordSkeletonHintResponse | null) => {
+      if (body?.hint) rememberRecordIfUnknown(recordId, body.hint);
+    })
+    // 取れなくても、待ちが解けるだけ
+    .catch(() => undefined);
+
+  const limit = new Promise<void>((resolve) => setTimeout(resolve, RECORD_HINT_WAIT_LIMIT_MS));
+  const pending = Promise.race([arrived, limit]).then(() => {
+    pendingHintByRecordId.delete(recordId);
+  });
+  pendingHintByRecordId.set(recordId, pending);
+}
+
+// 骨格が出るのを待つべき相手(描画の中で呼ぶ)。待たなくてよければ undefined
+export function pendingRecordSkeletonHint(recordId: string): Promise<void> | undefined {
+  return pendingHintByRecordId.get(recordId);
 }

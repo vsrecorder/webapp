@@ -119,3 +119,34 @@ describe("getDeckSkeletonHint: 骨格の手がかり", () => {
     }
   });
 });
+
+describe("getDeckDetailInitialData: 全バージョンの一覧", () => {
+  const codes = [{ id: "c2" }, { id: "c1" }];
+  const respond = (deck: unknown, deckcodes: () => unknown) =>
+    fetchUpstream.mockImplementation(async (url: string) => {
+      if (url.endsWith("/deckcodes")) return deckcodes();
+      if (url.includes("/decks/")) return deck;
+      return { decks: [] };
+    });
+
+  it("デッキと一緒に取って渡す", async () => {
+    respond(DECK, () => codes);
+    expect((await getDeckDetailInitialData("u1", "d1", false)).deckcodes).toEqual(codes);
+  });
+
+  it("他人のデッキのバージョンは渡さない", async () => {
+    respond({ ...DECK, user_id: "someone-else" }, () => codes);
+    expect((await getDeckDetailInitialData("u1", "d1", false)).deckcodes).toBeNull();
+  });
+
+  it("一覧だけ取れなくても、デッキは出す", async () => {
+    respond(DECK, () => {
+      throw new UpstreamError(500, { message: "x" });
+    });
+    const data = await getDeckDetailInitialData("u1", "d1", false);
+
+    expect(data.deckcodes).toBeNull();
+    expect(data.deck?.id).toBe("d1");
+    expect(consoleError).toHaveBeenCalled();
+  });
+});

@@ -244,3 +244,47 @@ describe("getDeckCodeVersionNumber", () => {
     expect(getDeckCodeVersionNumber(makeDeckCodes(3), null)).toBeNull();
   });
 });
+
+describe("useDeckCodes: サーバの描画で取った一覧", () => {
+  it("いま取られたものなら、最初の描画から出し、取り直さない", async () => {
+    const server = stubFetch(5);
+    const initial = makeDeckCodes(2);
+    const { result } = renderHook(() => useDeckCodes("deck1", "dc2", initial, true), { wrapper });
+
+    expect(result.current.deckcodes).toEqual(initial);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(server.calls).toHaveLength(0);
+  });
+
+  it("戻る操作で使い回されたものなら、先に出して裏で取り直す", async () => {
+    stubFetch(5);
+    const initial = makeDeckCodes(2);
+    const { result } = renderHook(() => useDeckCodes("deck1", "dc2", initial, false), { wrapper });
+
+    expect(result.current.deckcodes).toHaveLength(2);
+    await waitFor(() => expect(result.current.deckcodes).toHaveLength(5));
+  });
+
+  it("サーバで取れなかったときは、今までどおり取りに行く", async () => {
+    stubFetch(3);
+    const { result } = renderHook(() => useDeckCodes("deck1", "dc3", null, true), { wrapper });
+
+    expect(result.current.deckcodes).toBeUndefined();
+    await waitFor(() => expect(result.current.deckcodes).toHaveLength(3));
+  });
+
+  it("取り直さなくても、バージョンを作ったら取り直す", async () => {
+    const server = stubFetch(3);
+    const initial = makeDeckCodes(2);
+    const { result, rerender } = renderHook(
+      ({ watch }) => useDeckCodes("deck1", watch, initial, true),
+      { wrapper, initialProps: { watch: "dc2" } },
+    );
+    rerender({ watch: "dc3" });
+
+    await waitFor(() => expect(result.current.deckcodes).toHaveLength(3));
+    expect(server.calls).toHaveLength(1);
+  });
+});

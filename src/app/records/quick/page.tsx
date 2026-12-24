@@ -2,12 +2,8 @@ import { auth } from "@app/auth";
 import { redirect } from "next/navigation";
 
 import TemplateQuickRecordCreate from "@app/components/templates/QuickRecordCreate";
-import { DeckData } from "@app/types/deck";
-import { RecordGetResponseType } from "@app/types/record";
 import { isEnvReturnEnabled } from "@app/utils/featureFlags";
-import { upstreamUrl } from "@app/utils/upstream";
-import { fetchCoreApi } from "@app/utils/coreApiFetch";
-import { signUpstreamToken } from "@app/utils/upstreamToken";
+import { getQuickRecordDecks, hasAnyRecord } from "@app/utils/quickRecordServer";
 import { redirectToSignIn } from "@app/utils/signInReturnServer";
 
 type Props = {
@@ -18,61 +14,6 @@ type Props = {
     pd?: string;
   }>;
 };
-
-// 「使用デッキ」の選択肢を先に取ってから描画する。クライアントで取りに行くと、
-// デッキを持つユーザーでは欄が後から現れる(ポップイン)ため、初回描画に間に合わせる。
-// upstream の /decks/all はアーカイブ済みを除外し、作成日の新しい順で返す。
-//
-// 一覧はトークンの uid 基準(要認証)のため、webapp の /api routes と同じ方式で
-// 短命 JWT を署名して呼ぶ。直前に作ったデッキを必ず含めたいのでキャッシュしない。
-// 失敗時は null を返し、クライアント側の取得に委ねる(「デッキ0件」と区別する)。
-async function getDecks(userId: string): Promise<DeckData[] | null> {
-  const token = signUpstreamToken(userId);
-
-  const res = await fetchCoreApi(upstreamUrl`/api/v1beta/decks/all`, {
-    cache: "no-store",
-    method: "GET",
-    headers: {
-      Authorization: "Bearer " + token,
-      Accept: "application/json",
-    },
-  });
-
-  if (res.status !== 200) return null;
-
-  const data = await res.json();
-  return Array.isArray(data) ? data : [];
-}
-
-// 対戦記録が1件でもあるかを判定する。
-// 「最初の1件」を作るための簡素化フォームなので、既に記録があるユーザーは対象外。
-//
-// 注意: user_stat の total_records は使えない。`/users/:id/stats` はクエリ無しだと
-// 「当月」の集計を返すため（全期間ではない）、月初に履歴のあるユーザーを 0 件と誤判定する。
-// records 一覧を limit=1 で引き、返ってきた件数で判定する（Dashboard.tsx と同じ方式）。
-//
-// 一覧はトークンの uid 基準（要認証）のため、webapp の /api routes と同じ方式で短命 JWT を
-// 署名して呼ぶ。直前に作った記録も必ず数えたいのでキャッシュしない。
-// 失敗時は null を返し、呼び出し側は「リダイレクトしない」側に倒す
-// （このページは記録0件ユーザーがW0＝最初の1件へ到達する主導線であり、
-// 判定できないことを理由に塞ぐ損失のほうが、簡素化フォームを使えてしまう損失より大きい）。
-async function hasAnyRecord(userId: string): Promise<boolean | null> {
-  const token = signUpstreamToken(userId);
-
-  const res = await fetchCoreApi(upstreamUrl`/api/v1beta/records?limit=1`, {
-    cache: "no-store",
-    method: "GET",
-    headers: {
-      Authorization: "Bearer " + token,
-      Accept: "application/json",
-    },
-  });
-
-  if (res.status !== 200) return null;
-
-  const data: RecordGetResponseType = await res.json();
-  return data.records.length > 0;
-}
 
 // 施策A-3: 記録＋対戦を1画面で入力する簡素化フォームのページ。
 // 施策A-2 クイックスタートからは deck_id / deck_code_id / deck_name を引き継いで
@@ -90,7 +31,7 @@ export default async function Page({ searchParams }: Props) {
   // decks はリダイレクトしない場合にだけ必要だが、記録件数の判定を待ってから取りに行くと
   // 往復が直列になり、本来の対象である記録0件ユーザーの初回描画が遅くなる。
   // 先に走らせておき、リダイレクトする場合は待たずに捨てる。
-  const decksPromise = getDecks(session.user.id).catch(() => null);
+  const decksPromise = getQuickRecordDecks(session.user.id).catch(() => null);
 
   const [{ deck_id, deck_code_id, deck_name, pd }, hasRecord] = await Promise.all([
     searchParams,

@@ -11,8 +11,6 @@ import {
   Button,
   Input,
   Textarea,
-  Accordion,
-  AccordionItem,
   Skeleton,
   Spinner,
   useDisclosure,
@@ -20,7 +18,7 @@ import {
   closeToast,
 } from "@heroui/react";
 import HydratedDatePicker from "@app/components/molecules/HydratedDatePicker";
-import { LuFilePen, LuSlidersHorizontal, LuCircleSlash, LuStar } from "react-icons/lu";
+import { LuFilePen, LuCircleSlash, LuStar } from "react-icons/lu";
 import { sendGAEvent } from "@next/third-parties/google";
 import { CalendarDate, today } from "@internationalized/date";
 
@@ -33,6 +31,16 @@ import { preloadRecordNextGymPrompt } from "@app/components/organisms/NextGym/Re
 import { forgetRecordLists } from "@app/utils/recordListShape";
 import { rememberRecordShape, rememberRecordMatchCount } from "@app/utils/recordSkeletonHint";
 import { MATCH_MEMO_MIN_ROWS, MATCH_MEMO_PLACEHOLDER } from "@app/utils/matchMemoTemplate";
+import DeckCandidateRowSkeleton from "@app/components/molecules/Skeleton/DeckCandidateRowSkeleton";
+import {
+  QuickRecordDetailAccordion,
+  QuickRecordFootnote,
+  QuickRecordHeading,
+  RequiredLabel,
+  SELECTED_DECK_BOX_CLASS,
+  SpriteSelectNote,
+  UsedDeckLabel,
+} from "@app/components/organisms/Record/QuickRecordParts";
 import OfficialEventGuideNote from "@app/components/molecules/OfficialEventGuideNote";
 import PokemonSpriteSelectButton from "@app/components/molecules/PokemonSpriteSelectButton";
 import PrizeCardsStepper from "@app/components/molecules/PrizeCardsStepper";
@@ -72,7 +80,6 @@ import {
 import { useOfficialEventGuide } from "@app/hooks/useOfficialEventGuide";
 import { fetchOpponentMatchup, OpponentMatchup } from "@app/utils/deckMatchup";
 import { JST_TIME_ZONE } from "@app/utils/date";
-import { ACCORDION_MOTION_PROPS } from "@app/utils/accordionMotion";
 import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
 import { markRecordFormSubmitted, useRecordFormSteps } from "@app/hooks/useRecordFormSteps";
 
@@ -646,14 +653,7 @@ export default function TemplateQuickRecordCreate({
     <div className="max-w-3xl mx-auto w-full py-3">
       <Card className="shadow-md">
         <CardBody className="px-3 py-4 flex flex-col gap-2">
-          <div className="flex flex-col gap-1">
-            <h1 className="text-lg font-bold">1戦目を記録しよう</h1>
-            <p className="text-sm text-default-500">
-              相手のデッキ名・先攻/後攻・勝敗だけで
-              <br />
-              作成できます。
-            </p>
-          </div>
+          <QuickRecordHeading />
 
           {/*
             使用デッキ(任意)。クイックスタート(A-2)から来た場合は選択済みの状態で開き、
@@ -666,16 +666,13 @@ export default function TemplateQuickRecordCreate({
           */}
           {(deckOptions.length > 0 || selectedDeckId) && (
             <div className="flex flex-col gap-2">
-              <span className="text-sm font-medium text-default-700">
-                使用デッキ
-                <span className="text-tiny text-default-400 ml-1">（任意）</span>
-              </span>
+              <UsedDeckLabel />
 
               {/* 選択中のデッキ。記録情報モーダルの使用デッキ(KizunaDeckSprites・size48・
                   2枠gap-0)に合わせる。デッキの情報がまだ無い(一覧の取得待ち)ときだけ、
                   同寸(48px×2)のスケルトンを出す。 */}
               {selectedDeckId && (
-                <div className="flex items-center gap-3 rounded-xl border border-success-200 bg-success-50 px-3 py-2.5">
+                <div className={SELECTED_DECK_BOX_CLASS}>
                   {!selectedDeck && isDecksLoading ? (
                     <div className="flex items-center gap-0 shrink-0">
                       <Skeleton className="w-12 h-12 rounded-lg" />
@@ -700,17 +697,7 @@ export default function TemplateQuickRecordCreate({
                   持っていても isLoading を立てるため、ロード判定を先に見るとサーバー描画が
                   スケルトンになってしまう。スケルトンは一覧がまだ無いときだけ。 */}
               {deckOptions.length === 0 && isDecksLoading ? (
-                <HScrollRow className="flex gap-2 py-1">
-                  {[...Array(3)].map((_, i) => (
-                    <div
-                      key={i}
-                      className="shrink-0 w-24 rounded-xl border-2 border-default-200 bg-default-50 py-2 px-2 flex flex-col items-center gap-1"
-                    >
-                      <Skeleton className="w-full h-9 rounded-lg" />
-                      <Skeleton className="w-full h-3 rounded-md" />
-                    </div>
-                  ))}
-                </HScrollRow>
+                <DeckCandidateRowSkeleton count={3} />
               ) : deckOptions.length > 0 ? (
                 <HScrollRow className="flex gap-2 py-1">
                   {/* 「指定しない」= デッキ未指定。選択中のデッキをもう一度押しても解除できる。 */}
@@ -777,13 +764,8 @@ export default function TemplateQuickRecordCreate({
 
           {/* ① 相手のデッキ(必須) スプライト2枠 + 自由入力 + 履歴候補 */}
           <div className="flex flex-col gap-2">
-            <span className="text-sm font-medium text-default-700">
-              相手のデッキ<span className="text-danger ml-0.5">*</span>
-            </span>
-            {/* アイコン枠がタップできることに気づかれにくいため、常に案内を出す */}
-            <span className="text-tiny text-default-400 -mt-1">
-              アイコン枠をタップするとポケモンを選べます（任意）
-            </span>
+            <RequiredLabel>相手のデッキ</RequiredLabel>
+            <SpriteSelectNote />
             <div className="flex items-center gap-1.5 w-full">
               <PokemonSpriteSelectButton
                 sprite1={pokemonSprite1}
@@ -808,17 +790,7 @@ export default function TemplateQuickRecordCreate({
 
             {/* 履歴候補（入力でフィルタ） */}
             {isCandidatesLoading ? (
-              <HScrollRow className="flex gap-2 py-1">
-                {[...Array(4)].map((_, i) => (
-                  <div
-                    key={i}
-                    className="shrink-0 w-24 rounded-xl border-2 border-default-200 bg-default-50 py-2 px-2 flex flex-col items-center gap-1"
-                  >
-                    <Skeleton className="w-full h-9 rounded-lg" />
-                    <Skeleton className="w-full h-3 rounded-md" />
-                  </div>
-                ))}
-              </HScrollRow>
+              <DeckCandidateRowSkeleton count={4} />
             ) : activeCandidates.length > 0 ? (
               <HScrollRow className="flex gap-2 py-1">
                 {filteredHistories.length > 0 ? (
@@ -864,9 +836,7 @@ export default function TemplateQuickRecordCreate({
 
           {/* ② 先攻 / 後攻(必須) */}
           <div className="flex flex-col gap-2">
-            <span className="text-sm font-medium text-default-700">
-              先攻 / 後攻<span className="text-danger ml-0.5">*</span>
-            </span>
+            <RequiredLabel>先攻 / 後攻</RequiredLabel>
             <ChoiceButtonGroup
               value={goFirst}
               onChange={setGoFirst}
@@ -879,9 +849,7 @@ export default function TemplateQuickRecordCreate({
 
           {/* ③ 勝ち / 負け(必須) */}
           <div className="flex flex-col gap-2">
-            <span className="text-sm font-medium text-default-700">
-              勝ち / 負け<span className="text-danger ml-0.5">*</span>
-            </span>
+            <RequiredLabel>勝ち / 負け</RequiredLabel>
             <ChoiceButtonGroup
               value={victory}
               onChange={setVictory}
@@ -893,23 +861,7 @@ export default function TemplateQuickRecordCreate({
           </div>
 
           {/* 詳細(任意)。アコーディオンだと分かるよう splitted のカード＋開閉インジケータで表示 */}
-          <Accordion variant="splitted" className="px-0">
-            <AccordionItem
-              key="detail"
-              aria-label="詳細を追加"
-              motionProps={ACCORDION_MOTION_PROPS}
-              startContent={<LuSlidersHorizontal className="w-5 h-5 text-primary" />}
-              title={<span className="text-sm font-bold">詳細を追加</span>}
-              subtitle={
-                <span className="text-xs text-default-400">
-                  イベント種別・サイド数・メモ（任意）
-                </span>
-              }
-              classNames={{
-                base: "px-3 shadow-sm border border-default-200",
-                trigger: "py-3",
-              }}
-            >
+          <QuickRecordDetailAccordion>
               <div className="flex flex-col gap-4 pb-2">
                 {/* イベント種別 */}
                 <div className="flex flex-col gap-2">
@@ -1069,8 +1021,7 @@ export default function TemplateQuickRecordCreate({
                   />
                 </div>
               </div>
-            </AccordionItem>
-          </Accordion>
+          </QuickRecordDetailAccordion>
 
           <Button
             color="primary"
@@ -1094,9 +1045,7 @@ export default function TemplateQuickRecordCreate({
               有効なTonamelイベントIDを入力してください
             </p>
           )}
-          <p className="text-xs text-default-400 text-center">
-            サイド数などはあとから記録の詳細ページで変更できます
-          </p>
+          <QuickRecordFootnote />
         </CardBody>
       </Card>
 

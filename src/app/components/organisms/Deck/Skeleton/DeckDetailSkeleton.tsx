@@ -34,8 +34,18 @@ export default function DeckDetailSkeleton({
 }: {
   valueMeterEnabled?: boolean;
 }) {
-  const { name, createdAt, isArchived, hasDeckCode, usage, kizunaLevel, envWinRate } =
-    useDeckSkeletonHint();
+  const {
+    name,
+    createdAt,
+    isArchived,
+    hasDeckCode,
+    versionMemo,
+    versionTags,
+    previousVersionNo,
+    usage,
+    kizunaLevel,
+    envWinRate,
+  } = useDeckSkeletonHint();
 
   return (
     <div
@@ -89,7 +99,13 @@ export default function DeckDetailSkeleton({
       {/* きずなの付いていないデッキでは、欄ごと出ない */}
       {kizunaLevel !== null && <DeckKizunaPanelSkeleton level={kizunaLevel} />}
 
-      <DeckVersionPanelSkeleton hasDeckCode={hasDeckCode} isArchived={isArchived ?? false} />
+      <DeckVersionPanelSkeleton
+        hasDeckCode={hasDeckCode}
+        isArchived={isArchived ?? false}
+        memo={versionMemo}
+        tags={versionTags}
+        previousVersionNo={previousVersionNo}
+      />
     </div>
   );
 }

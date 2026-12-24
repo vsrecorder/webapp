@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { Suspense } from "react";
+
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import RecordSkeletonHintProvider, {
+  useAwaitedRecordSkeletonHint,
   useRecordSkeletonHint,
 } from "@app/components/organisms/Record/Skeleton/RecordSkeletonHintProvider";
 import {
   RecordSkeletonHint,
+  prefetchRecordSkeletonHint,
   recordSkeletonHint,
   rememberRecordIfUnknown,
   rememberRecordMatchCount,
@@ -46,5 +50,44 @@ describe("RecordSkeletonHintProvider", () => {
   it("手がかりが無ければ、どちらも undefined", () => {
     expect(show("p-3")).toBe("undefined undefined");
     expect(recordSkeletonHint("p-3").hasDeck).toBeUndefined();
+  });
+});
+
+describe("useAwaitedRecordSkeletonHint", () => {
+  function ShowAwaited({ id }: { id: string }) {
+    const { hasDeck, matchCount } = useAwaitedRecordSkeletonHint(id);
+    return <span data-testid="awaited">{`${hasDeck} ${matchCount}`}</span>;
+  }
+
+  it("取りに行った手がかりが届くまで描かず、届いたらその形で描く。ほかの読み手は待たせない", async () => {
+    let respond: (body: unknown) => void = () => {};
+    const body = new Promise((resolve) => (respond = resolve));
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: () => body }) as Response));
+
+    try {
+      prefetchRecordSkeletonHint("w-1");
+      await act(async () => {
+        render(
+          <>
+            <Suspense fallback="待ち">
+              <ShowAwaited id="w-1" />
+            </Suspense>
+            <Show id="w-1" />
+          </>,
+        );
+      });
+      expect(screen.queryByTestId("awaited")).toBeNull();
+      expect(screen.getByTestId("hint")).toBeTruthy();
+
+      await act(async () => respond({ hint: { hasDeck: false, matchCount: 2 } }));
+      expect((await screen.findByTestId("awaited")).textContent).toBe("false 2");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("取りに行っていなければ、待たずに描く", () => {
+    render(<ShowAwaited id="w-2" />);
+    expect(screen.getByTestId("awaited").textContent).toBe("undefined undefined");
   });
 });

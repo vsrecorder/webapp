@@ -7,12 +7,13 @@ import { LuCalendar, LuLayers, LuTrophy } from "react-icons/lu";
 
 import HScrollRow from "@app/components/atoms/HScrollRow";
 import PulseBar from "@app/components/atoms/PulseBar";
+import TextSkeleton from "@app/components/atoms/TextSkeleton";
 import DeckSprites from "@app/components/molecules/DeckSprites";
 import TagChips from "@app/components/molecules/TagChips";
 import DeckCardDetailRow, {
   DeckCardDetailRowSkeleton,
 } from "@app/components/organisms/Deck/DeckCardDetailRow";
-import DeckCardDiff from "@app/components/organisms/Deck/DeckCardDiff";
+import DeckCardDiff, { DeckCardDiffSkeleton } from "@app/components/organisms/Deck/DeckCardDiff";
 import DeckCodeCard from "@app/components/organisms/Deck/DeckCodeCard";
 import { DeckVersionRecordStrip } from "@app/components/organisms/Deck/DeckVersionStats";
 import DeckCodeCardSkeleton, {
@@ -25,8 +26,10 @@ import { useTagResolver } from "@app/hooks/useTagResolver";
 
 import { DeckCodeType } from "@app/types/deck_code";
 import { DeckPokemonSpriteType } from "@app/types/pokemon_sprite";
+import { TagType } from "@app/types/tag";
 
 import { formatJSTDateWithWeekday } from "@app/utils/date";
+import { previousDeckCode } from "@app/utils/deckSkeletonHint";
 import { resolveVersionSprites, sameSprites } from "@app/utils/deckSprite";
 import { pickBestVersionId } from "@app/utils/deckVersionStats";
 
@@ -75,6 +78,11 @@ function VersionChipsPlaceholder() {
     </div>
   );
 }
+
+// メモと、1つ前のバージョンからの変更の箱。骨格も同じ箱に入れる
+const MEMO_BOX_CLASS = "flex flex-col gap-1 rounded-xl bg-default-100 px-3 py-2";
+const MEMO_TEXT_CLASS = "whitespace-pre-wrap wrap-break-word text-tiny text-default-600";
+const DIFF_BOX_CLASS = "flex flex-col gap-2 rounded-xl border border-default-200 px-3 py-2.5";
 
 function PanelCard({
   count,
@@ -144,9 +152,8 @@ export default function DeckVersionPanel({
   }
 
   const selected = deckcodes?.find((dc) => dc.id === selectedId) ?? latest;
-  const selectedIndex = deckcodes?.findIndex((dc) => dc.id === selected.id) ?? -1;
   // 1つ前(古い側)のバージョン。一覧が届くまでと、最初のバージョンでは無い
-  const previous = selectedIndex >= 0 ? (deckcodes?.[selectedIndex + 1] ?? null) : null;
+  const previous = (deckcodes && previousDeckCode(deckcodes, selected.id)) ?? null;
   const previousNo = previous && deckcodes ? getDeckCodeVersionNumber(deckcodes, previous.id) : null;
 
   const bestId =
@@ -235,9 +242,9 @@ export default function DeckVersionPanel({
         <DeckCodeCard deckcode={selected} />
 
         {selected.memo && (
-          <div className="flex flex-col gap-1 rounded-xl bg-default-100 px-3 py-2">
+          <div className={MEMO_BOX_CLASS}>
             <div className="text-tiny font-bold text-default-600">メモ</div>
-            <p className="whitespace-pre-wrap wrap-break-word text-tiny text-default-600">
+            <p className={MEMO_TEXT_CLASS}>
               {selected.memo}
             </p>
           </div>
@@ -247,7 +254,7 @@ export default function DeckVersionPanel({
 
         {/* 1つ前のバージョンから入れ替えたカード */}
         {previous?.code && (
-          <div className="flex flex-col gap-2 rounded-xl border border-default-200 px-3 py-2.5">
+          <div className={DIFF_BOX_CLASS}>
             <div className="text-tiny font-bold text-default-600">
               Ver.{previousNo ?? "-"} からの変更
             </div>
@@ -265,16 +272,22 @@ export default function DeckVersionPanel({
 
 /*
  * 「デッキ」のカードの骨格。バージョンのあるデッキでは、最新バージョンを出しているときの形にする。
- * メモ・タグ・差分はバージョンによって有無が変わるので置かない(画面のずっと下で、届いたときに
- * 見えている範囲は動かない)。
+ * メモ・タグ・差分はバージョンによって有無が変わるので、あると分かっているときだけ置く。
  */
 export function DeckVersionPanelSkeleton({
   hasDeckCode,
   isArchived,
+  memo,
+  tags,
+  previousVersionNo,
 }: {
   // 最新バージョンにデッキコードがあるか。分からなければ(undefined)、ある形にする
   hasDeckCode?: boolean;
   isArchived: boolean;
+  // 最新バージョンのメモ・タグと、1つ前のバージョンの番号。分からなければ、無い形にする
+  memo?: string;
+  tags?: TagType[];
+  previousVersionNo?: number | null;
 }) {
   if (hasDeckCode === false) {
     return (
@@ -292,6 +305,23 @@ export function DeckVersionPanelSkeleton({
       </div>
       <RecordStripPlaceholder />
       <DeckCodeCardSkeleton />
+      {memo && (
+        <div className={MEMO_BOX_CLASS}>
+          <div className="text-tiny font-bold text-default-600">メモ</div>
+          <p aria-hidden className={MEMO_TEXT_CLASS}>
+            <TextSkeleton>{memo}</TextSkeleton>
+          </p>
+        </div>
+      )}
+      {!!tags?.length && <TagChips tags={tags} skeleton />}
+      {!!previousVersionNo && (
+        <div className={DIFF_BOX_CLASS}>
+          <div className="text-tiny font-bold text-default-600">
+            Ver.{previousVersionNo} からの変更
+          </div>
+          <DeckCardDiffSkeleton />
+        </div>
+      )}
       <div className="rounded-xl bg-default-100 p-2">
         <DeckCardDetailRowSkeleton />
       </div>

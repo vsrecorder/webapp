@@ -1,61 +1,28 @@
-import { Card, CardBody, Skeleton } from "@heroui/react";
+"use client";
 
-// /records/quick の Suspense 境界。実ページ(TemplateQuickRecordCreate)と同じ
-// カード枠と入力レイアウト（相手のデッキ→先攻/後攻→結果→詳細→保存ボタン）に骨格を揃え、
-// サーバレンダリング待ちの間に画面が固まって見えるのを防ぐ。
+import { useSearchParams } from "next/navigation";
+
+import QuickRecordSkeleton from "@app/components/organisms/Record/Skeleton/QuickRecordSkeleton";
+import { useQuickRecordSkeletonHint } from "@app/components/organisms/Record/Skeleton/QuickRecordSkeletonHintProvider";
+import RecordCreatePageSkeleton from "@app/components/organisms/Record/Skeleton/RecordCreatePageSkeleton";
+
+/*
+ * /records/quick の Suspense 境界。サーバレンダリング待ちの間に画面が固まって見えるのを防ぐ。
+ *
+ * すでに記録のある人は、page が記録作成(/records/create)へ送る。クイック記録の骨格を先に出すと、
+ * 別の形の画面が一瞬はさまるので、はじめから行き先の骨格を出す。
+ */
 export default function Loading() {
+  const { hint, savedTab } = useQuickRecordSkeletonHint();
+  const searchParams = useSearchParams();
+
+  if (hint.hasRecord) return <RecordCreatePageSkeleton savedTab={savedTab} />;
+
   return (
-    <div className="max-w-3xl mx-auto w-full py-3" aria-hidden="true">
-      <Card className="shadow-md">
-        <CardBody className="px-3 py-4 flex flex-col gap-5">
-          {/* タイトル */}
-          <div className="flex flex-col gap-2">
-            <Skeleton className="h-6 w-40 rounded-md" />
-            <Skeleton className="h-4 w-64 rounded-md" />
-          </div>
-
-          {/* 相手のデッキ(スプライト2枠＋入力＋履歴候補) */}
-          <div className="flex flex-col gap-2">
-            <Skeleton className="h-4 w-24 rounded-md" />
-            <div className="flex items-center gap-1.5 w-full">
-              <div className="flex gap-0 shrink-0">
-                <Skeleton className="h-12 w-12 rounded-lg" />
-                <Skeleton className="h-12 w-12 rounded-lg" />
-              </div>
-              <Skeleton className="h-10 flex-1 rounded-lg" />
-            </div>
-            <div className="flex gap-2 py-1 overflow-hidden">
-              {[...Array(4)].map((_, i) => (
-                <Skeleton key={i} className="h-16 w-24 rounded-xl shrink-0" />
-              ))}
-            </div>
-          </div>
-
-          {/* 先攻 / 後攻 */}
-          <div className="flex flex-col gap-2">
-            <Skeleton className="h-4 w-20 rounded-md" />
-            <div className="flex gap-2">
-              <Skeleton className="h-10 flex-1 rounded-lg" />
-              <Skeleton className="h-10 flex-1 rounded-lg" />
-            </div>
-          </div>
-
-          {/* 結果 */}
-          <div className="flex flex-col gap-2">
-            <Skeleton className="h-4 w-12 rounded-md" />
-            <div className="flex gap-2">
-              <Skeleton className="h-10 flex-1 rounded-lg" />
-              <Skeleton className="h-10 flex-1 rounded-lg" />
-            </div>
-          </div>
-
-          {/* 詳細アコーディオン */}
-          <Skeleton className="h-14 w-full rounded-xl" />
-
-          {/* 保存ボタン */}
-          <Skeleton className="h-12 w-full rounded-full" />
-        </CardBody>
-      </Card>
-    </div>
+    <QuickRecordSkeleton
+      hasDeck={hint.hasDeck}
+      selectsDeck={!!searchParams.get("deck_id")}
+      deckName={searchParams.get("deck_name") ?? undefined}
+    />
   );
 }

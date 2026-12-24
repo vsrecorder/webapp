@@ -5,6 +5,7 @@ import PulseBar from "@app/components/atoms/PulseBar";
 import { RECORD_ACTIONS_POSITION_CLASS } from "@app/components/molecules/Floating/recordActionsPosition";
 import RegulationSegmentedControlSkeleton from "@app/components/molecules/Skeleton/RegulationSegmentedControlSkeleton";
 import { DeckCardSkeleton } from "@app/components/organisms/Deck/Skeleton/DeckCardSkeleton";
+import { UsedDeckEmptySkeleton } from "@app/components/organisms/Deck/Skeleton/DeckCodeCardSkeleton";
 import { NextTryNotesCard } from "@app/components/organisms/Match/NextTryNotes";
 import NextGymPromptCardSkeleton from "@app/components/organisms/NextGym/NextGymPromptCardSkeleton";
 import { NextStepCardSkeleton } from "@app/components/organisms/NextStep/NextStepCard";
@@ -29,7 +30,7 @@ import { RecordSkeletonHint } from "@app/utils/recordSkeletonHint";
  */
 export default function RecordDetailSkeleton(hint: RecordSkeletonHint) {
   // 未登録の実体は「デッキ情報」の区画ごと出さない
-  const { hasDeck = true, tags, nextTries = [], nextCard } = hint;
+  const { hasDeck = true, hasDeckCode = true, tags, nextTries = [], nextCard } = hint;
 
   return (
     <>
@@ -51,7 +52,11 @@ export default function RecordDetailSkeleton(hint: RecordSkeletonHint) {
           <Card shadow="sm" className="w-full overflow-hidden">
             <CardBody className="p-0">
               <BoardPanel icon={<LuLayers />} label="デッキ情報">
-                <DeckCardSkeleton compact enableCardList />
+                {hasDeckCode ? (
+                  <DeckCardSkeleton compact enableCardList />
+                ) : (
+                  <UsedDeckEmptySkeleton />
+                )}
               </BoardPanel>
             </CardBody>
           </Card>

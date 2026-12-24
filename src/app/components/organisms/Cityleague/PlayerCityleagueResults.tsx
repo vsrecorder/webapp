@@ -29,6 +29,8 @@ import {
   cityleagueRankBorderClass,
   cityleagueRankLabel,
 } from "@app/utils/cityleagueRank";
+import { toCityleagueDetailEvent } from "@app/utils/cityleagueResultDetail";
+import { rememberCityleagueEvent } from "@app/utils/cityleagueResultSkeletonHint";
 import { formatJSTDateWithWeekday } from "@app/utils/date";
 import { useSeededResource } from "@app/hooks/useSeededResource";
 
@@ -68,6 +70,29 @@ type Props = {
 // 単一クラスで当てており、Tailwind の負マージンと詳細度が並ぶため打ち消されて
 // 右へ16pxはみ出す(実測済み)。素の div で包んでそちらに掛ける。
 const BLEED = "-mx-4";
+
+/*
+ * 個別ページの骨格を、押した大会の形(店舗名・リーグなど)に合わせる。
+ *
+ * この応答には本人の入賞しか無いので、入賞の人数やほかのデッキは引き継げない。
+ * official_events を引けなかった入賞は大会名などが空になる。空のまま覚えると、骨格に空白の行が
+ * 出てしまうので、そのときは覚えない(既定の形で出る)。
+ */
+function rememberEvent(result: UserPlayerCityleagueResultType): void {
+  const event = {
+    title: result.event_title,
+    shop_name: result.shop_name,
+    league_title: cityleagueLeagueTitle(result.league_type),
+    prefecture_name: result.prefecture_name,
+    environment_title: result.environment_title,
+  };
+  if (Object.values(event).some((text) => !text)) return;
+
+  rememberCityleagueEvent(
+    result.official_event_id,
+    toCityleagueDetailEvent({ ...event, date: result.date }),
+  );
+}
 
 function ResultCard({ result }: { result: UserPlayerCityleagueResultType }) {
   const date = formatJSTDateWithWeekday(result.date);
@@ -152,6 +177,7 @@ function ResultCard({ result }: { result: UserPlayerCityleagueResultType }) {
             underline="always"
             href={`/cityleague_results/${result.official_event_id}`}
             className="text-tiny"
+            onPress={() => rememberEvent(result)}
           >
             このイベントの結果を見る
           </HeroLink>

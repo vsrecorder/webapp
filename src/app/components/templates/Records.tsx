@@ -18,20 +18,10 @@ import {
 import { RecordGetResponseType } from "@app/types/record";
 import { RECORDS_TABS, RECORDS_TAB_TITLES, RecordsTab } from "@app/utils/recordListPrefs";
 import { writeRecordsSelectedTab } from "@app/utils/recordsSelectedTab";
+import { TAB_PILL_UNTIL_MEASURED } from "@app/utils/tabPill";
 import { TOP_CHROME } from "@app/utils/headerBar";
 import { EMPTY_RECORD_LIST_FILTER, RecordListFilter, recordListFilterKey } from "@app/utils/recordListFilter";
 import { useRecordListFilterInUrl } from "@app/hooks/useRecordListFilterInUrl";
-
-/*
- * 選択中のタブの白い背景(HeroUI の cursor)は、ブラウザで位置を測り終えるまで出ない。骨格の
- * タブには背景があるので、そのままだと切り替わる瞬間に一度消えて見える。測り終える
- * (data-initialized が付く)までは、選択中のタブ自身に同じ背景を付けておく。
- */
-const TAB_PILL_UNTIL_MEASURED = [
-  "[:has(>[data-slot=cursor]:not([data-initialized=true]))>&[data-selected=true]]:bg-background",
-  "dark:[:has(>[data-slot=cursor]:not([data-initialized=true]))>&[data-selected=true]]:bg-default",
-  "[:has(>[data-slot=cursor]:not([data-initialized=true]))>&[data-selected=true]]:shadow-small",
-].join(" ");
 
 // 条件を変えたあと、一覧の先頭へ戻す
 function scrollToTop() {

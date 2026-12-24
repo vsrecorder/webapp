@@ -138,3 +138,22 @@ describe("CityleagueResult の withDeckArchetype", () => {
     expect(slideFlags()).toEqual(["false", "false", "false"]);
   });
 });
+
+describe("CityleagueResult の New の印", () => {
+  const eventAt = (date: Date) => ({ ...EVENT, date }) as OfficialEventListItemType;
+  const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000);
+
+  it("開催から 36 時間以内なら、開催日と同じ行に出す(チップの列に置くと折り返してカードが伸びる)", () => {
+    render(<CityleagueResult event_result={EVENT_RESULT} official_event={eventAt(hoursAgo(10))} />);
+
+    const mark = screen.getByText("New");
+    expect(mark.closest(".flex-wrap")).toBeNull();
+    expect(mark.closest(".text-default-500")?.textContent).toMatch(/^\d{4}年.+New$/);
+  });
+
+  it("36 時間を過ぎたら出さない", () => {
+    render(<CityleagueResult event_result={EVENT_RESULT} official_event={eventAt(hoursAgo(37))} />);
+
+    expect(screen.queryByText("New")).toBeNull();
+  });
+});

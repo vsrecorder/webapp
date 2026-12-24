@@ -7,7 +7,6 @@ import NextLink from "next/link";
 import { Card, CardHeader, CardBody, CardFooter } from "@heroui/react";
 import { Chip } from "@heroui/react";
 import { Link as HeroLink } from "@heroui/react";
-import { Image } from "@heroui/react";
 
 //import { A11y, Autoplay, Navigation, Pagination, Scrollbar } from "swiper/modules";
 import { A11y, Pagination } from "swiper/modules";
@@ -17,6 +16,8 @@ import "swiper/css/navigation";
 import "swiper/css/pagination";
 import "swiper/css/scrollbar";
 
+import CityleagueInfoChip from "@app/components/organisms/Cityleague/CityleagueInfoChip";
+import CityleagueLogo from "@app/components/organisms/Cityleague/CityleagueLogo";
 import CityleagueResultCard from "@app/components/organisms/Cityleague/CityleagueResultCard";
 import { CityleagueResultSkeleton } from "@app/components/organisms/Cityleague/Skeleton/CityleagueResultSkeleton";
 import FetchErrorBox from "@app/components/molecules/FetchErrorBox";
@@ -127,6 +128,10 @@ function currentTimeMs(): number {
  * 古いまま描かれる経路もある)。不一致になると React は DOM を直さないので、出るはずの
  * しるしが出ないまま固まる。
  *
+ * 開催日の右に置く。以前はリーグ区分などのチップの末尾に置いていたので、幅 360px 前後では
+ * 2行目へ折り返し、ハイドレーション後に付いた瞬間、表示済みのカードが 28px 下へ動いていた。
+ * 開催日の行(16px)に収まる大きさにしてあり、有無でカードの高さが変わらない(骨格とも揃う)。
+ *
  * 判定ごとカードから切り出しているのは、ハイドレーション後の描き直しをこの小さな部品だけに
  * 留めるため。カード側に置くと、結果一覧(実測で21枚)の Swiper ごと描き直すことになる。
  */
@@ -145,12 +150,12 @@ function NewChip({ date }: { date: Date }) {
       size="sm"
       radius="md"
       classNames={{
-        base: "bg-linear-to-br from-indigo-500 to-pink-500 border-small border-white/50 ",
-        content: "drop-shadow-xs shadow-black text-white",
+        base: "h-4 min-w-0 px-1 bg-linear-to-br from-indigo-500 to-pink-500 border-small border-white/50",
+        content: "px-0.5 text-[0.625rem] font-bold leading-none drop-shadow-xs shadow-black text-white",
       }}
-      variant="shadow"
+      variant="solid"
     >
-      <small className="font-bold">New</small>
+      New
     </Chip>
   );
 }
@@ -220,15 +225,21 @@ export default function CityleagueResult({
   // (unknown の 2 枠＋「デッキコード未掲載」)を出すかの判定にも使う
   const withDeckArchetype = isDeckArchetypeSeason(event_result.cityleague_schedule_id);
 
-  if (loading) {
-    return <CityleagueResultSkeleton withDeckArchetype={withDeckArchetype} />;
-  }
+  // 読み込み中の骨格。失敗したときの高さの型枠にも使う
+  const skeleton = (
+    <CityleagueResultSkeleton
+      withDeckArchetype={withDeckArchetype}
+      leagueType={event_result.league_type}
+    />
+  );
+
+  if (loading) return skeleton;
 
   if (error) {
     // 骨格・実体と同じ高さで出す(一覧に並ぶので、欠けると下の行がずれる)
     return (
       <FetchErrorBox
-        sizer={<CityleagueResultSkeleton withDeckArchetype={withDeckArchetype} />}
+        sizer={skeleton}
         onRetry={loadEvent}
         compact
       />
@@ -261,20 +272,16 @@ export default function CityleagueResult({
           <div className="flex items-center justify-between w-full">
             <div>
               <small className="font-bold text-default-400">{event.title}</small>
-              <div className="font-bold text-tiny text-default-500">{date}</div>
+              <div className="flex items-center gap-1.5 font-bold text-tiny text-default-500">
+                <span>{date}</span>
+                <NewChip date={event.date} />
+              </div>
               <div className="pt-1 pb-1 font-bold text-[0.8125rem]">{shopName}</div>
               <div>
                 <div className="flex flex-wrap items-start gap-1 pt-0.5">
-                  <Chip size="sm" radius="md" variant="bordered">
-                    <small className="font-bold">{event.league_title}リーグ</small>
-                  </Chip>
-                  <Chip size="sm" radius="md" variant="bordered">
-                    <small className="font-bold">{event.prefecture_name}</small>
-                  </Chip>
-                  <Chip size="sm" radius="md" variant="bordered">
-                    <small className="font-bold">『{event.environment_title}』</small>
-                  </Chip>
-                  <NewChip date={event.date} />
+                  <CityleagueInfoChip>{event.league_title}リーグ</CityleagueInfoChip>
+                  <CityleagueInfoChip>{event.prefecture_name}</CityleagueInfoChip>
+                  <CityleagueInfoChip>『{event.environment_title}』</CityleagueInfoChip>
                 </div>
               </div>
             </div>
@@ -284,12 +291,7 @@ export default function CityleagueResult({
                 isExternal
                 href={`https://players.pokemon-card.com/event/detail/${event.id}/result`}
               >
-                <Image
-                  alt="シティリーグ"
-                  src="https://xx8nnpgt.user.webaccel.jp/images/icons/city.png"
-                  radius="none"
-                  className="h-9 w-9 object-contain"
-                />
+                <CityleagueLogo alt="シティリーグ" />
               </HeroLink>
             </div>
           </div>

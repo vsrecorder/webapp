@@ -26,6 +26,13 @@ export const CITYLEAGUE_TABS: readonly CityleagueTab[] = [
   "league_type_2",
 ];
 
+// タブの文字。骨格も同じものを出す。大会カードのリーグ区分のチップとも同じ文字になる
+export const CITYLEAGUE_TAB_TITLES: Record<CityleagueTab, string> = {
+  league_type_1: "オープンリーグ",
+  league_type_3: "シニアリーグ",
+  league_type_2: "ジュニアリーグ",
+};
+
 export const DEFAULT_CITYLEAGUE_TAB: CityleagueTab = "league_type_1";
 
 // cookie の値は誰でも書き換えられるので、既知の値以外は無視する

@@ -15,6 +15,7 @@ import { useSearchParams } from "next/navigation";
 import { Card, CardBody } from "@heroui/react";
 import { LuChartSpline, LuLayers } from "react-icons/lu";
 
+import HScrollEdgeShadows from "@app/components/atoms/HScrollEdgeShadows";
 import PokemonSprite from "@app/components/atoms/PokemonSprite";
 import FetchError from "@app/components/molecules/FetchError";
 import WeeklyDeckUsageTrendMembersSheet from "@app/components/organisms/DeckMeta/WeeklyDeckUsageTrendMembersSheet";
@@ -614,18 +615,7 @@ export default function WeeklyDeckUsageTrendPanel() {
                     ))}
                   </div>
                 </div>
-                <div
-                  aria-hidden
-                  className={`pointer-events-none absolute inset-y-0 left-0 w-8 rounded-l-lg bg-linear-to-r from-black/25 via-black/8 to-transparent transition-opacity duration-200 dark:from-black/75 dark:via-black/30 ${
-                    detailHiddenLeft ? "opacity-100" : "opacity-0"
-                  }`}
-                />
-                <div
-                  aria-hidden
-                  className={`pointer-events-none absolute inset-y-0 right-0 w-8 rounded-r-lg bg-linear-to-l from-black/25 via-black/8 to-transparent transition-opacity duration-200 dark:from-black/75 dark:via-black/30 ${
-                    detailHiddenRight ? "opacity-100" : "opacity-0"
-                  }`}
-                />
+                <HScrollEdgeShadows left={detailHiddenLeft} right={detailHiddenRight} rounded />
               </div>
               {/* タップで選んでいるときだけ、組み合わせの内訳を開ける
                   (マウスを載せているだけの強調では出さない。載せ替えるたびに出入りしてしまう) */}

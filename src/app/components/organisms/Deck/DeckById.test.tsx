@@ -192,7 +192,7 @@ describe("DeckById の対戦成績", () => {
 
     await respondUsage(Response.json(USAGE));
 
-    await screen.findByText("11勝 9敗");
+    await screen.findByLabelText("20戦 11勝 9敗");
     expect(screen.queryByText(NO_RECORDS)).toBeNull();
     expect(
       screen.getByRole("button", { name: "このデッキをシェアする" }),
@@ -241,7 +241,7 @@ describe("DeckById の対戦成績", () => {
     });
     await respondUsage(Response.json(USAGE));
 
-    await screen.findByText("11勝 9敗");
+    await screen.findByLabelText("20戦 11勝 9敗");
     expect(screen.queryByText(USAGE_ERROR)).toBeNull();
   });
 
@@ -315,7 +315,7 @@ describe("DeckById の対戦成績", () => {
     );
 
     // 残っていた戦績はすぐ出す(読み込み中にはしない)
-    await screen.findByText("5勝 3敗");
+    await screen.findByLabelText("8戦 5勝 3敗");
     expect(screen.queryByText("対戦成績を読み込み中")).toBeNull();
     await screen.findByText("価値メーター");
     // まだ取り直し中なので送らない(送ると 8 戦・meter で記録されてしまう)
@@ -330,7 +330,7 @@ describe("DeckById の対戦成績", () => {
 
     await respondUsage(Response.json(USAGE));
 
-    await screen.findByText("11勝 9敗");
+    await screen.findByLabelText("20戦 11勝 9敗");
     await waitFor(() => expect(sendGAEvent).toHaveBeenCalledTimes(1));
     expect(sendGAEvent).toHaveBeenCalledWith(
       "event",
@@ -355,7 +355,7 @@ describe("DeckById の対戦成績", () => {
 
       // 待たずに出ている(読み込み中の形を挟まない)
       expect(screen.getByText("テストのデッキ")).toBeTruthy();
-      expect(screen.getByText("11勝 9敗")).toBeTruthy();
+      expect(screen.getByLabelText("20戦 11勝 9敗")).toBeTruthy();
       expect(screen.getByText("同デッキの環境平均勝率より")).toBeTruthy();
       expect(screen.queryByText("対戦成績を読み込み中")).toBeNull();
       expect(screen.queryByText(NO_RECORDS)).toBeNull();
@@ -406,7 +406,7 @@ describe("DeckById の対戦成績", () => {
       );
       await screen.findByText("名前を変えたデッキ");
       // 戦績は使い回しの値を先に出し、裏で取り直す。済むまで計測は送らない
-      expect(screen.getByText("11勝 9敗")).toBeTruthy();
+      expect(screen.getByLabelText("20戦 11勝 9敗")).toBeTruthy();
       expect(sendGAEvent).not.toHaveBeenCalled();
 
       // 手元に値があるとき、SWR は取り直しを次のフレームまで遅らせる。要求が出るのを待つ
@@ -421,7 +421,7 @@ describe("DeckById の対戦成績", () => {
         Response.json({ decks: [{ ...USAGE.decks[0], count: 23, wins: 13, losses: 10 }] }),
       );
 
-      await screen.findByText("13勝 10敗");
+      await screen.findByLabelText("23戦 13勝 10敗");
       await waitFor(() => expect(sendGAEvent).toHaveBeenCalledTimes(1));
       expect(sendGAEvent).toHaveBeenCalledWith(
         "event",
@@ -489,7 +489,7 @@ describe("DeckById の並び", () => {
     renderDeck();
     await screen.findByText("テストのデッキ");
     await respondUsage(Response.json(USAGE));
-    await screen.findByText("11勝 9敗");
+    await screen.findByLabelText("20戦 11勝 9敗");
 
     for (const label of ["記録する", "新バージョン", "編集", "その他"]) {
       expect(screen.queryByRole("button", { name: label })).toBeNull();
@@ -503,7 +503,7 @@ describe("DeckById の並び", () => {
     renderDeck();
     const name = await screen.findByRole("heading", { level: 1, name: "テストのデッキ" });
     await respondUsage(Response.json(USAGE));
-    const record = await screen.findByText("11勝 9敗");
+    const record = await screen.findByLabelText("20戦 11勝 9敗");
 
     // デッキ名と戦績は同じカードの中にある
     const card = name.closest("[data-testid='deck-summary-card']");

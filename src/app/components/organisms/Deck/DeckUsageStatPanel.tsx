@@ -88,6 +88,28 @@ function WinRateRing({ winRate, skeleton }: { winRate: number; skeleton: boolean
   );
 }
 
+// 対戦数・勝ち・負けの1枠。数字は 0 でも出す(「負け 0」は全勝を伝える)
+function CountTile({
+  label,
+  value,
+  valueClass = "",
+  skeleton,
+}: {
+  label: string;
+  value: number;
+  valueClass?: string;
+  skeleton: boolean;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-lg bg-default-100 px-1 py-2">
+      <dt className="text-[0.6875rem] font-bold leading-none text-default-500">{label}</dt>
+      <dd className={`text-2xl font-black leading-none tabular-nums ${valueClass}`}>
+        <Text skeleton={skeleton}>{value}</Text>
+      </dd>
+    </div>
+  );
+}
+
 // 先攻・後攻の1枠。幅 320px の端末では、割合の件数や「全体差」が次の行へ折り返す
 function TurnOrderBox({
   label,
@@ -207,20 +229,29 @@ export default function DeckUsageStatPanel({ stat, skeleton = false }: Props) {
 
     return (
       <>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3">
           <WinRateRing winRate={stat.win_rate} skeleton={skeleton} />
 
-          <div className="flex flex-col gap-0.5">
-            <span className="text-2xl font-black tabular-nums leading-none">
-              <Text skeleton={skeleton}>
-                {stat.count}
-                <span className="ml-0.5 text-sm font-bold text-default-400">戦</span>
-              </Text>
-            </span>
-            <span className="text-tiny tabular-nums text-default-500">
-              <Text skeleton={skeleton}>{`${stat.wins}勝 ${stat.losses}敗`}</Text>
-            </span>
-          </div>
+          {/* 対戦数・勝ち・負け。勝率リングの右を横いっぱいに使い、下の先攻/後攻の枠と同じ地で並べる。
+              読み上げには「20戦 11勝 9敗」とまとめて伝える(骨格では数字を伝えない) */}
+          <dl
+            aria-label={skeleton ? undefined : `${stat.count}戦 ${stat.wins}勝 ${stat.losses}敗`}
+            className="grid min-w-0 flex-1 grid-cols-3 gap-2 self-stretch"
+          >
+            <CountTile label="対戦" value={stat.count} skeleton={skeleton} />
+            <CountTile
+              label="勝ち"
+              value={stat.wins}
+              valueClass="text-success"
+              skeleton={skeleton}
+            />
+            <CountTile
+              label="負け"
+              value={stat.losses}
+              valueClass="text-danger"
+              skeleton={skeleton}
+            />
+          </dl>
         </div>
 
         {/* 先攻/後攻の内訳 */}

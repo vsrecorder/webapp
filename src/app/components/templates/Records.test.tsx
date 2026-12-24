@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import TemplateRecords from "@app/components/templates/Records";
@@ -100,6 +102,55 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  document.cookie = "recordsSelectedTab=; path=/; max-age=0";
+});
+
+describe("TemplateRecords の最初のタブ", () => {
+  const selectedTab = () => document.querySelector("[role=tab][aria-selected=true]")?.textContent;
+  const page = (tab: "all" | "official") => (
+    <TemplateRecords
+      initial={initial}
+      initialTab={tab}
+      initialFilter={EMPTY_RECORD_LIST_FILTER}
+      userId="u"
+    />
+  );
+
+  beforeEach(() => window.history.replaceState(null, "", "/records"));
+
+  it("使い回された古い描画で開いても、いま選んでいるタブを出す", () => {
+    document.cookie = "recordsSelectedTab=official; path=/";
+    render(page("all"));
+
+    expect(selectedTab()).toBe("公式イベント");
+    expect(screen.queryByTestId("records-all")).toBeNull();
+    // サーバの1ページ目は「すべて」のぶんなので渡さない
+    expect(screen.getByTestId("records-official").textContent).toContain("no-initial");
+    // 使い回された「すべて」が空でも、今も空とは限らないので絞り込みバーは出す
+    expect(screen.getByRole("button", { name: /絞り込み/ })).toBeTruthy();
+  });
+
+  it("サーバのタブと同じなら、サーバの1ページ目をそのまま使う", () => {
+    document.cookie = "recordsSelectedTab=official; path=/";
+    render(page("official"));
+
+    expect(screen.getByTestId("records-official").textContent).not.toContain("no-initial");
+  });
+
+  it("ハイドレーションではサーバ描画と同じタブから始め、食い違わない", async () => {
+    document.cookie = "recordsSelectedTab=official; path=/";
+    const root = document.createElement("div");
+    document.body.append(root);
+    root.innerHTML = renderToString(page("official"));
+
+    const onRecoverableError = vi.fn();
+    const app = await act(async () => hydrateRoot(root, page("official"), { onRecoverableError }));
+
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    expect(selectedTab()).toBe("公式イベント");
+    await act(async () => app.unmount());
+    root.remove();
+  });
 });
 
 describe("TemplateRecords の絞り込み", () => {

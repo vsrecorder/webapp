@@ -4,6 +4,7 @@ import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RecordingNowBarType } from "@app/types/recording_now";
+import { MatchNextTryType } from "@app/types/match_next_try";
 import { TagType } from "@app/types/tag";
 import { OPEN_CREATE_MATCH_RECORD_ID } from "@app/utils/createMatchIntent";
 import {
@@ -290,6 +291,16 @@ describe("RecordingNowBar", () => {
     fireEvent.click(await screen.findByText("対戦追加"));
 
     expect(recordSkeletonHint("bar-hint-8")).toMatchObject({ ignoreStats: true, tags: [tag] });
+  });
+
+  it("前回の「次に試すこと」も、骨格のために覚える", async () => {
+    const nextTries = [{ match_id: "m1", text: "ベンチを1枠あけておく" }] as MatchNextTryType[];
+    mockFetch({ recording: { ...recording, recordId: "bar-hint-9", nextTries } });
+    renderBar();
+
+    fireEvent.click(await screen.findByText("対戦追加"));
+
+    expect(recordSkeletonHint("bar-hint-9").nextTries).toEqual(nextTries);
   });
 
   it("使用デッキの取得に失敗しただけなら、未登録とは覚えない", async () => {

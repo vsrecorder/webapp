@@ -77,6 +77,18 @@ describe("GET /api/recording_now", () => {
     expect(body.recording.shape.hasDeck).toBe(true);
   });
 
+  // バーを開いた先(記録詳細)の骨格に使う
+  it("前回の「次に試すこと」を取って渡す。デッキが取れなければ「分からない」にする", async () => {
+    auth.mockResolvedValue({ user: { id: "u1" } });
+    const nextTries = [{ match_id: "m1", text: "ベンチを1枠あけておく" }];
+    getRecordingNow.mockResolvedValue({ ...data, nextTries });
+    expect((await (await GET()).json()).recording.nextTries).toEqual(nextTries);
+    expect(getRecordingNow).toHaveBeenCalledWith("u1", undefined, { withNextTry: true });
+
+    getRecordingNow.mockResolvedValue({ ...data, deck: null, nextTries: [] });
+    expect((await (await GET()).json()).recording.nextTries).toBeUndefined();
+  });
+
   it("未ログインなら記録中なし", async () => {
     auth.mockResolvedValue(null);
 

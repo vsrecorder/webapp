@@ -1,4 +1,5 @@
 import { EventKind } from "@app/components/molecules/EventIcon";
+import { MatchNextTryType } from "@app/types/match_next_try";
 import { RecordCardDeckType } from "@app/types/record";
 import { RecordShape } from "@app/utils/recordSkeletonHint";
 
@@ -26,6 +27,8 @@ export type RecordingNowBarType = {
   hasSummary: boolean;
   // 遷移先(記録詳細)の骨格を合わせるための、記録の形。バーの表示には使わない
   shape: RecordShape;
+  // 同じく骨格のための、前回の「次に試すこと」。分からなければ入らない
+  nextTries?: MatchNextTryType[];
   // 使用デッキ(名前とスプライト)。未登録・取得失敗なら null(バーはデッキを出さない)
   deck: Pick<RecordCardDeckType, "name" | "pokemon_sprites"> | null;
 };

@@ -21,6 +21,7 @@ import { DeckCodeType } from "@app/types/deck_code";
 import { MatchNextTryType, parseMatchNextTries } from "@app/types/match_next_try";
 import { resolveVersionSprites } from "@app/utils/deckSprite";
 import { todayJSTDateString } from "@app/utils/date";
+import { NEXT_TRIES_LIMIT, nextTriesQuery } from "@app/utils/nextTries";
 import {
   isRecordingDismissed,
   isWithinRecordingWindow,
@@ -251,7 +252,8 @@ async function fetchCardDeck(
 export async function getRecordingNow(
   userId: string,
   dismissed: string | null | undefined,
-  // ホームのカードだけが使う。画面下のバー(/api/recording_now)は見せないので取らない
+  // ホームのカードが見せる。画面下のバー(/api/recording_now)は見せないが、開いた先の
+  // 記録詳細の骨格に使うので取る
   { withNextTry = false }: { withNextTry?: boolean } = {},
 ): Promise<RecordingNowType | null> {
   const records = await getHomeRecordsHead(userId);
@@ -288,9 +290,6 @@ export async function getRecordingNow(
   };
 }
 
-// 記録中カードでスライドして見せる件数の上限
-const RECORDING_NOW_NEXT_TRIES_LIMIT = 3;
-
 /*
  * 同じデッキで前に書いた「次に試すこと：」を新しい順に取る。いま記録中の記録の分は除く
  * (今日書いたばかりの行を「前回の」として見せない)。
@@ -300,15 +299,10 @@ async function fetchNextTries(
   deckId: string,
   recordId: string,
 ): Promise<MatchNextTryType[]> {
-  const params = new URLSearchParams({
-    deck_id: deckId,
-    exclude_record_id: recordId,
-    limit: String(RECORDING_NOW_NEXT_TRIES_LIMIT),
-  });
   const json = await getOptional<unknown>(
     "next try",
-    upstreamUrl`/api/v1beta/matches/next_tries?${params}`,
+    upstreamUrl`/api/v1beta/matches/next_tries?${nextTriesQuery(deckId, recordId)}`,
     authHeaders(userId),
   );
-  return (parseMatchNextTries(json) ?? []).slice(0, RECORDING_NOW_NEXT_TRIES_LIMIT);
+  return (parseMatchNextTries(json) ?? []).slice(0, NEXT_TRIES_LIMIT);
 }

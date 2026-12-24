@@ -10,6 +10,8 @@ import { sendGAEvent } from "@next/third-parties/google";
 
 import NextTryNotes from "@app/components/organisms/Match/NextTryNotes";
 import { todayJSTDateString } from "@app/utils/date";
+import { recordSkeletonHint, rememberRecordNextTries } from "@app/utils/recordSkeletonHint";
+import { MatchNextTryType } from "@app/types/match_next_try";
 
 const items = [
   {
@@ -55,10 +57,14 @@ function eventDateFromToday(days: number): string {
   return d.toISOString().replace(".000Z", "Z");
 }
 
-function renderNotes({ deckId = DECK, eventDate = eventDateFromToday(0) } = {}) {
+function renderNotes({
+  deckId = DECK,
+  eventDate = eventDateFromToday(0),
+  recordId = RECORD,
+} = {}) {
   return render(
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-      <NextTryNotes recordId={RECORD} deckId={deckId} eventDate={eventDate} />
+      <NextTryNotes recordId={recordId} deckId={deckId} eventDate={eventDate} />
     </SWRConfig>,
   );
 }
@@ -151,5 +157,45 @@ describe("NextTryNotes", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(container.textContent).toBe("");
+  });
+
+  // 覚えた内容はテストをまたいで残るので、記録IDをテストごとに変える
+  const known = (deckId: string): MatchNextTryType[] => [{ ...items[0], deck_id: deckId }];
+
+  // 空で待つと、骨格にあったカードがいったん消えて、届いてからまた出る
+  it("骨格で分かっていた分は、取り直しを待たずに出す", () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    rememberRecordNextTries("r-known", known(DECK));
+
+    renderNotes({ recordId: "r-known" });
+
+    expect(screen.getByText("ベンチを1枠あけておく")).toBeTruthy();
+  });
+
+  it("使用デッキを変えたあとは、前のデッキの分を出さない", () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    rememberRecordNextTries("r-changed", known("01DECK00000000000000000009"));
+
+    const { container } = renderNotes({ recordId: "r-changed" });
+
+    expect(container.textContent).toBe("");
+  });
+
+  it("取り直して無くなっていれば消し、骨格の手がかりも「無い」にする", async () => {
+    stubFetch({ next_tries: [] });
+    rememberRecordNextTries("r-gone", known(DECK));
+
+    const { container } = renderNotes({ recordId: "r-gone" });
+
+    await waitFor(() => expect(container.textContent).toBe(""));
+    expect(recordSkeletonHint("r-gone").nextTries).toEqual([]);
+  });
+
+  it("取れた分を、次に開くときの骨格の手がかりとして覚える", async () => {
+    stubFetch({ next_tries: items });
+
+    renderNotes({ recordId: "r-remember" });
+
+    await waitFor(() => expect(recordSkeletonHint("r-remember").nextTries).toHaveLength(2));
   });
 });

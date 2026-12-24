@@ -1,5 +1,8 @@
 import { MatchSummariesGetResponseType } from "@app/types/match";
+import { parseMatchNextTries } from "@app/types/match_next_try";
 import { RecordGetByIdResponseType } from "@app/types/record";
+import { todayJSTDateString } from "@app/utils/date";
+import { nextTriesQuery, showsNextTries } from "@app/utils/nextTries";
 import { RecordSkeletonHint, recordShape } from "@app/utils/recordSkeletonHint";
 import { fetchUpstream, upstreamUrl } from "@app/utils/upstream";
 import { signUpstreamToken } from "@app/utils/upstreamToken";
@@ -15,13 +18,13 @@ import { signUpstreamToken } from "@app/utils/upstreamToken";
  */
 export const RECORD_SKELETON_TIMEOUT_MS = 500;
 
-async function getOrNull<T>(url: string, headers: HeadersInit): Promise<T | null> {
+async function getOrNull<T>(
+  url: string,
+  headers: HeadersInit,
+  signal: AbortSignal,
+): Promise<T | null> {
   try {
-    return await fetchUpstream<T>(url, {
-      method: "GET",
-      headers,
-      signal: AbortSignal.timeout(RECORD_SKELETON_TIMEOUT_MS),
-    });
+    return await fetchUpstream<T>(url, { method: "GET", headers, signal });
   } catch {
     // 他人の記録・消した記録・時間切れなど。見た目を寄せるためだけの取得なのでログにも残さない
     return null;
@@ -37,19 +40,43 @@ export async function getRecordSkeletonHint(
     Authorization: "Bearer " + signUpstreamToken(userId),
   };
 
+  // 続けて取るものがあっても、待つのは全部あわせて上限まで
+  const signal = AbortSignal.timeout(RECORD_SKELETON_TIMEOUT_MS);
+
   const [record, summaries] = await Promise.all([
-    getOrNull<RecordGetByIdResponseType>(upstreamUrl`/api/v1beta/records/${recordId}`, headers),
+    getOrNull<RecordGetByIdResponseType>(
+      upstreamUrl`/api/v1beta/records/${recordId}`,
+      headers,
+      signal,
+    ),
     getOrNull<MatchSummariesGetResponseType>(
       upstreamUrl`/api/v1beta/matches/summary?${new URLSearchParams({ record_ids: recordId })}`,
       headers,
+      signal,
     ),
   ]);
 
   // 他人の記録は中身を出さない(RecordById が「非公開」と出す)ので、手がかりも渡さない
   if (!record || record.user_id !== userId) return {};
 
+  // 前回の「次に試すこと」は使用デッキが分からないと取れないので、記録のあとに取る。
+  // カードを出す記録(使用デッキがあり、開催日が今日以降)だけなので、ほかの記録は待たない
+  const nextTries = showsNextTries(
+    { deckId: record.deck_id, eventDate: record.event_date },
+    todayJSTDateString(),
+  )
+    ? (parseMatchNextTries(
+        await getOrNull<unknown>(
+          upstreamUrl`/api/v1beta/matches/next_tries?${nextTriesQuery(record.deck_id, recordId)}`,
+          headers,
+          signal,
+        ),
+      ) ?? undefined)
+    : [];
+
   return {
     ...recordShape(record),
+    nextTries,
     matchCount: summaries?.summaries?.find((s) => s.record_id === recordId)?.total,
   };
 }

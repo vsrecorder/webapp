@@ -29,7 +29,7 @@ export async function GET() {
     const store = await cookies();
     const dismissed = store.get(RECORDING_DISMISSED_COOKIE)?.value;
 
-    const data = await getRecordingNow(session.user.id, dismissed);
+    const data = await getRecordingNow(session.user.id, dismissed, { withNextTry: true });
     if (!data) return NextResponse.json({ recording: null }, { status: 200 });
 
     const record = data.record;
@@ -49,6 +49,8 @@ export async function GET() {
       // 集計が取れなかったときは勝敗を出さない(0勝0敗と誤解させない)。カードと同じ扱い
       hasSummary: data.summary !== null,
       shape,
+      // デッキが取れなかったときは「次に試すこと」も空で返ってくるが、無いとは限らない
+      nextTries: data.deck ? data.nextTries : undefined,
       // 使用デッキはカード用に getRecordingNow が取り済み。ここでは詰め替えるだけで往復は増えない
       deck: data.deck ? { name: data.deck.name, pokemon_sprites: data.deck.pokemon_sprites } : null,
     };

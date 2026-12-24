@@ -37,7 +37,9 @@ import {
   reactSelectTheme,
 } from "@app/components/molecules/Select/reactSelectStyles";
 import { useTonamelEventCheck } from "@app/hooks/useTonamelEventCheck";
-import { rememberRecordShape } from "@app/utils/recordSkeletonHint";
+import { rememberRecordIfUnknown, rememberRecordShape } from "@app/utils/recordSkeletonHint";
+import { MatchNextTryType } from "@app/types/match_next_try";
+import { fetchNextTries, nextTriesQuery, showsNextTries } from "@app/utils/nextTries";
 import {
   TONAMEL_EVENT_INVALID_MESSAGE,
   TONAMEL_EVENT_UNAVAILABLE_MESSAGE,
@@ -64,7 +66,12 @@ import { triggerNotificationsRefresh } from "@app/utils/notificationEvents";
 import { refreshRecordingNow } from "@app/utils/recordingNowClient";
 import { refreshKizuna } from "@app/utils/kizunaClient";
 import { markRecordCreatedForPushPrompt } from "@app/utils/pushPrompt";
-import { JST_TIME_ZONE, formatJSTDateWithWeekday, toJSTDateString } from "@app/utils/date";
+import {
+  JST_TIME_ZONE,
+  formatJSTDateWithWeekday,
+  toJSTDateString,
+  todayJSTDateString,
+} from "@app/utils/date";
 import { calendarDateToYmd, isRecordableEventDate } from "@app/utils/eventDate";
 import { toOfficialEventDateKey } from "@app/utils/officialEventList";
 import { katakanaToHiragana } from "@app/utils/kana";
@@ -118,6 +125,23 @@ type DeckCodeOption = {
   // このバージョンに設定したスプライト(未設定なら空＝デッキのスプライトで表示)
   pokemon_sprites: DeckPokemonSpriteType[];
 };
+
+/*
+ * 作った記録の詳細ページに出る、前回の「次に試すこと」を先に取る。
+ *
+ * 骨格にもそのカードを出すためだけのもの。記録の作成と同時に始め、画面を移るのは待たせない
+ * (間に合わなければ、カードは今までどおり届いてから出る)。取れなければ null。
+ */
+async function prefetchNextTries(
+  record: RecordCreateRequestType,
+): Promise<MatchNextTryType[] | null> {
+  const target = { deckId: record.deck_id, eventDate: record.event_date };
+  if (!showsNextTries(target, todayJSTDateString())) return [];
+
+  return fetchNextTries(`/api/matches/next_tries?${nextTriesQuery(record.deck_id)}`).catch(
+    () => null,
+  );
+}
 
 async function fetcherForDeck(url: string) {
   const res = await fetch(url, {
@@ -849,9 +873,11 @@ export default function TemplateRecordCreate({
     });
 
     let record: RecordCreateRequestType;
+    let nextTries: ReturnType<typeof prefetchNextTries>;
     let res: Response;
     try {
       record = await prepare();
+      nextTries = prefetchNextTries(record);
 
       res = await fetch("/api/records", {
         method: "POST",
@@ -913,6 +939,9 @@ export default function TemplateRecordCreate({
       createdId = ret.id;
       // 遷移先の骨格を、この記録の形に合わせる
       rememberRecordShape(ret);
+      void nextTries.then((items) => {
+        if (items) rememberRecordIfUnknown(ret.id, { nextTries: items });
+      });
 
       // 記録作成のベースライン計測。導線(通常フォーム/クイック記録)を問わず
       // 「記録が作られた」ことを1つのイベントで追えるようにしておく。

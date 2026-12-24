@@ -253,6 +253,17 @@ describe("RecordingNowCard", () => {
     expect(recordSkeletonHint("hint-1").matchCount).toBe(4);
   });
 
+  it("遷移先の骨格のために、前回の「次に試すこと」も覚える。デッキが取れなければ覚えない", () => {
+    renderCard({ record: { ...record, id: "hint-3" }, nextTries: [nextTryFixture] });
+    fireEvent.click(screen.getByText("対戦結果を追加する"));
+    expect(recordSkeletonHint("hint-3").nextTries).toEqual([nextTryFixture]);
+    cleanup();
+
+    renderCard({ record: { ...record, id: "hint-4" }, deck: null, nextTries: [] });
+    fireEvent.click(screen.getByText("対戦結果を追加する"));
+    expect(recordSkeletonHint("hint-4").nextTries).toBeUndefined();
+  });
+
   it("集計が取れなかったときは、対戦の件数を覚えない（0件と混ぜない）", () => {
     renderCard({ record: { ...record, id: "hint-2" }, summary: null });
     fireEvent.click(screen.getByText("対戦結果を追加する"));

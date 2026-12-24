@@ -1,4 +1,5 @@
 import { EventKind } from "@app/components/molecules/EventIcon";
+import { MatchNextTryType } from "@app/types/match_next_try";
 import { RecordGetByIdResponseType } from "@app/types/record";
 import { REGULATION_ID_STANDARD } from "@app/types/regulation";
 import { TagType } from "@app/types/tag";
@@ -33,6 +34,8 @@ export type RecordShape = {
 export type RecordSkeletonHint = Partial<RecordShape> & {
   // 対戦の件数
   matchCount?: number;
+  // 前回の「次に試すこと」。空なら、カードが出ないと分かっている
+  nextTries?: MatchNextTryType[];
 };
 
 export function recordShape(
@@ -74,6 +77,10 @@ export function rememberRecordShape(
 
 export function rememberRecordMatchCount(recordId: string, count: number): void {
   remember(recordId, { matchCount: count });
+}
+
+export function rememberRecordNextTries(recordId: string, nextTries: MatchNextTryType[]): void {
+  remember(recordId, { nextTries });
 }
 
 /*

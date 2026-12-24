@@ -1,5 +1,3 @@
-import { headers } from "next/headers";
-
 import { OfficialEventType } from "@app/types/official_event";
 import {
   CityleagueEventRef,
@@ -24,6 +22,7 @@ import {
   unpackCityleagueDate,
 } from "@app/utils/cityleagueDateSkeletonHint";
 import { CityleagueHubHint, summarizeCityleagueHub } from "@app/utils/cityleagueHubSkeletonHint";
+import { isDocumentRequest } from "@app/utils/documentRequest";
 import { withinLimit } from "@app/utils/withinLimit";
 
 // 骨格の手がかり(cityleagueDateSkeletonHint・cityleagueHubSkeletonHint)を作るための形にする
@@ -105,8 +104,8 @@ export function cityleagueMonthHint(refs: DateRefs, monthKey: string): Cityleagu
 export const DIRECT_OPEN_HINT_TIMEOUT_MS = 500;
 
 /*
- * 取るのは、ブラウザがページごと開くときだけ。画面の中の移動や先読みで取ると、骨格が出るのが遅くなる。
- * Sec-Fetch-Dest を送らない古いブラウザやクローラでは取らず、骨格は既定の形になる。
+ * 取るのは、ブラウザがページごと開くときだけ(isDocumentRequest)。画面の中の移動や先読みで取ると、
+ * 骨格が出るのが遅くなる。
  *
  * 取り終えるまで最初の表示が待つので、上限を短くする。どれも page が使うのと同じ応答から
  * 作れるので、上流への問い合わせは増えない。
@@ -114,7 +113,7 @@ export const DIRECT_OPEN_HINT_TIMEOUT_MS = 500;
 export async function hintForDirectOpen<T>(
   getHint: () => Promise<T | undefined>,
 ): Promise<T | undefined> {
-  if ((await headers()).get("sec-fetch-dest") !== "document") return undefined;
+  if (!(await isDocumentRequest())) return undefined;
 
   return withinLimit(getHint(), AbortSignal.timeout(DIRECT_OPEN_HINT_TIMEOUT_MS));
 }

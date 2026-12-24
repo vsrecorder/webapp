@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildChampionsleagueLeagueView,
   buildEventHeading,
   buildEventLabel,
   formatChampionsleagueWinner,
@@ -171,5 +172,84 @@ describe("formatHeadlineWinners", () => {
   it("優勝が無ければ空文字", () => {
     expect(formatHeadlineWinners(schedule, [], {}, {})).toBe("");
     expect(formatHeadlineWinners(schedule, [event(1, 3, "2026-11-22")], senior, {})).toBe("");
+  });
+});
+
+describe("buildChampionsleagueLeagueView", () => {
+  const schedule = {
+    id: "cl2025_tokyo",
+    title: "チャンピオンズリーグ2025 東京 ",
+    from_date: "2025-03-08T00:00:00+09:00",
+    to_date: "2025-03-09T00:00:00+09:00",
+  } as unknown as ChampionsleagueScheduleType;
+
+  const eventResult = (id: number, day: string, ranks: number[], codes: string[]) =>
+    ({
+      official_event_id: id,
+      league_type: 4,
+      date: new Date(`${day}T00:00:00+09:00`),
+      results: ranks.map((rank, index) => ({
+        player_id: "",
+        player_name: `選手${id}-${index + 1}`,
+        rank,
+        deck_code: codes[index] ?? "",
+      })),
+    }) as unknown as ChampionsleagueEventResultType;
+
+  const officialEvent = (title: string, venue: string) =>
+    ({ title, venue }) as unknown as OfficialEventType;
+
+  it("1日目大会と2日目大会に分かれた区分は、大会ごとの見出し・呼び名・順位の並びを持つ", () => {
+    const view = buildChampionsleagueLeagueView(
+      schedule,
+      4,
+      [
+        eventResult(1, "2025-03-08", [1, 2, 3, 3], ["a", "b", "", "d"]),
+        eventResult(2, "2025-03-09", [1, 2], ["e", ""]),
+      ],
+      {
+        1: officialEvent("チャンピオンズリーグ2025 東京 マスターリーグ 1日目大会", ""),
+        2: officialEvent("チャンピオンズリーグ2025 東京 マスターリーグ 2日目大会", "幕張メッセ"),
+      },
+    );
+
+    expect(view.scheduleTitle).toBe("チャンピオンズリーグ2025 東京");
+    expect(view.leagueName).toBe("マスターリーグ");
+    // 会場は、引けた最初のもの
+    expect(view.venue).toBe("幕張メッセ");
+    expect(view.resultCount).toBe(6);
+    expect(view.deckCodeCount).toBe(4);
+    expect(view.summary).toContain("幕張メッセで開催されたチャンピオンズリーグ2025 東京（マスターリーグ）の結果です。");
+    expect(view.summary).toContain("入賞6名のうち、4名のデッキコードとカードリストを掲載しています。");
+    expect(view.events).toEqual([
+      {
+        officialEventId: 1,
+        heading: "マスターリーグ 1日目大会",
+        label: "1日目大会",
+        dateText: expect.stringContaining("3月8日"),
+        ranks: [1, 2, 3, 3],
+      },
+      {
+        officialEventId: 2,
+        heading: "マスターリーグ 2日目大会",
+        label: "2日目大会",
+        dateText: expect.stringContaining("3月9日"),
+        ranks: [1, 2],
+      },
+    ]);
+  });
+
+  it("大会が1つだけの区分には呼び名を付けず、会場が引けなければ会場を持たない", () => {
+    const view = buildChampionsleagueLeagueView(
+      schedule,
+      3,
+      [{ ...eventResult(5, "2025-03-08", [1], ["a"]), league_type: 3 }],
+      {},
+    );
+
+    expect(view.leagueName).toBe("シニアリーグ");
+    expect(view.venue).toBeUndefined();
+    expect(view.events[0].label).toBeNull();
+    expect(view.summary).not.toContain("で開催された");
   });
 });

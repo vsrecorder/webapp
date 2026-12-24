@@ -52,7 +52,7 @@ const hintByEventId = new Map<number, CityleagueResultSkeletonHint>();
  * 一覧から個別ページへ進む直前に、一覧で分かっていることを覚えておく。読むのは loading.tsx。
  *
  * 見た目を寄せるためだけの手がかりなので、永続化はしない(画面を開いているあいだだけ)。
- * 読み込み直した直後は何も覚えておらず、サーバの描画とも食い違わない。
+ * 読み込み直した直後は何も覚えていないので、サーバが取ったものを使う(CityleagueSkeletonHintProvider)。
  */
 export function rememberCityleagueResult(
   event: Parameters<typeof toCityleagueDetailEvent>[0],
@@ -141,6 +141,16 @@ export function findPackedCityleagueEvent(
   }
 
   return undefined;
+}
+
+// サーバが取った手がかり。入賞の全員が入っているので、一覧で覚えたもの(9位以下は人数だけ)より優先する
+export function rememberCityleagueResultHint(
+  officialEventId: number,
+  hint: CityleagueResultSkeletonHint,
+): void {
+  if (typeof window === "undefined") return;
+
+  hintByEventId.set(officialEventId, { ...hintByEventId.get(officialEventId), ...hint });
 }
 
 export function cityleagueResultSkeletonHint(

@@ -52,6 +52,27 @@ describe("/records/[id] の layout", () => {
     expect(element.props.hint).toBeUndefined();
   });
 
+  // iOS Safari 16.4 より前などは Sec-Fetch-Dest を送らない
+  it("Sec-Fetch-Dest を送らないブラウザでも、ページごと開いたときは取る", async () => {
+    headerValues.set("accept", "text/html,application/xhtml+xml");
+    auth.mockResolvedValue({ user: { id: "u1" } });
+    getRecordSkeletonHint.mockResolvedValue({ hasDeck: true, matchCount: 2 });
+
+    const element = await render();
+
+    expect(element.props.hint).toEqual({ hasDeck: true, matchCount: 2 });
+  });
+
+  it("Sec-Fetch-Dest を送らないブラウザの、アプリの中の移動では取らない", async () => {
+    headerValues.set("accept", "*/*");
+    auth.mockResolvedValue({ user: { id: "u1" } });
+
+    const element = await render();
+
+    expect(getRecordSkeletonHint).not.toHaveBeenCalled();
+    expect(element.props.hint).toBeUndefined();
+  });
+
   it("未ログインでは取らない(ログイン画面へ送るのは page)", async () => {
     headerValues.set("sec-fetch-dest", "document");
     auth.mockResolvedValue(null);

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { LuChevronRight, LuCrown, LuTrophy } from "react-icons/lu";
 
 import ChampionsleagueDescriptionHints from "@app/components/organisms/Championsleague/ChampionsleagueDescriptionHints";
+import ChampionsleagueLeagueHints from "@app/components/organisms/Championsleague/ChampionsleagueLeagueHints";
 import CityleagueHubHintLoader from "@app/components/organisms/Cityleague/CityleagueHubHintLoader";
 
 import { ChampionsleagueScheduleType } from "@app/types/championsleague_schedule";
@@ -54,6 +55,8 @@ export default async function ChampionsleagueLeagueRelatedSection({
         />
       )}
       <ChampionsleagueDescriptionHints schedules={[schedule]} />
+      {/* 「他のリーグ区分」から進む先の骨格の手がかり */}
+      {siblings.length > 0 && <ChampionsleagueLeagueHints schedule={schedule} />}
 
       {siblings.length > 0 && (
         <div className="flex flex-col gap-2">

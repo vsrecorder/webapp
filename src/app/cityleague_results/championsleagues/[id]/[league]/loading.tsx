@@ -1,12 +1,14 @@
 "use client";
 
-import { useParams } from "next/navigation";
+import { useParams, usePathname } from "next/navigation";
 
 import { Card, CardBody, CardHeader, Skeleton } from "@heroui/react";
 
 import PinnedBar from "@app/components/molecules/PinnedBar";
+import { useChampionsleagueLeagueHint } from "@app/components/organisms/Championsleague/ChampionsleagueLeagueHintProvider";
 import { CHAMPIONSLEAGUE_RESULT_BAR_CLASS } from "@app/components/organisms/Championsleague/championsleagueResultBar";
 import { championsleagueSummarySkeletonLines } from "@app/components/organisms/Championsleague/championsleagueSummarySkeleton";
+import ChampionsleagueLeagueSkeleton from "@app/components/organisms/Championsleague/Skeleton/ChampionsleagueLeagueSkeleton";
 
 import CityleagueResultCardSkeleton from "@app/components/organisms/Cityleague/Skeleton/CityleagueResultCardSkeleton";
 
@@ -24,21 +26,34 @@ const RANK_SECTION_CARD_COUNTS = [1, 1, 2, 4];
 // 画面が前のページのまま固まる。
 //
 // loading.tsx は props を受け取らないので、大会の ID と区分はクライアント側で URL から読む(useParams)。
+//
+// 区分のこと(会場・要約文・大会の数・入賞の人数)は、押した画面か layout.tsx(URL から直接開いたとき)から
+// 届く(useChampionsleagueLeagueHint)。届いていれば実体と同じ部品で組み、無ければ下の棒の形で出す。
 export default function Loading() {
   const { id, league } = useParams<{ id: string; league: string }>();
   // 2027 シーズン以降の大会(ID に年が入っている)だけ、入賞カードにデッキの種類の行を取る。
   // 旧シーズン(『30th CELEBRATION』環境より前)の大会には種類が無く、取ると骨格にだけ出る
   const withDeckArchetype = isDeckArchetypeChampionsleague(id);
   const summaryLines = championsleagueSummarySkeletonLines(id, league);
+  const view = useChampionsleagueLeagueHint(usePathname());
+
+  if (view) {
+    return (
+      <ChampionsleagueLeagueSkeleton
+        schedulePath={`/cityleague_results/championsleagues/${id}`}
+        view={view}
+        withDeckArchetype={withDeckArchetype}
+      />
+    );
+  }
 
   return (
     // 上の余白(旧 pt-1)は実体と同じく先頭の固定バーの中身が持つ
     <div className="flex flex-col gap-3 pb-3">
       {/* 一覧への戻り導線（実体と同じ固定バー・同じクラス） */}
       <PinnedBar className={CHAMPIONSLEAGUE_RESULT_BAR_CLASS}>
-        {/* 実体の戻るリンク(BackLink、ピル型)と同じ大きさ */}
-        {/* 実測 34px */}
-        <Skeleton className="h-[2.125rem] w-32 rounded-full" />
+        {/* 実体の戻るリンク(BackLink、ピル型)と同じ高さ(文字の行 20px + 上下の余白 12px) */}
+        <Skeleton className="h-8 w-32 rounded-full" />
       </PinnedBar>
 
       {/* 大会名＋リーグ区分のヘッダー */}

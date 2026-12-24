@@ -3,8 +3,8 @@
 import { useParams } from "next/navigation";
 
 import CityleagueResultDetailSkeleton from "@app/components/organisms/Cityleague/Skeleton/CityleagueResultDetailSkeleton";
+import { useCityleagueResultHint } from "@app/components/organisms/Cityleague/Skeleton/CityleagueSkeletonHintProvider";
 
-import { cityleagueResultSkeletonHint } from "@app/utils/cityleagueResultSkeletonHint";
 import { isDeckArchetypeEventId } from "@app/utils/deckArchetype";
 
 /*
@@ -24,17 +24,18 @@ import { isDeckArchetypeEventId } from "@app/utils/deckArchetype";
  * loading.tsx は props を受け取らないので、ID はクライアント側で URL から読む(useParams)。
  *
  * 一覧から来たときは、一覧で分かっていた大会名・入賞の人数などを引き継ぐ。
- * URL から直接開いたときは何も覚えておらず、サーバの描画と同じ既定の形になる。
+ * URL から直接開いたときは、layout.tsx がサーバで取ったものが届く(間に合わなければ既定の形)。
  */
 export default function Loading() {
   const { id } = useParams<{ id: string }>();
 
   const officialEventId = Number(id);
+  const hint = useCityleagueResultHint(officialEventId);
 
   return (
     <CityleagueResultDetailSkeleton
       withDeckArchetype={isDeckArchetypeEventId(officialEventId)}
-      hint={cityleagueResultSkeletonHint(officialEventId)}
+      hint={hint}
     />
   );
 }

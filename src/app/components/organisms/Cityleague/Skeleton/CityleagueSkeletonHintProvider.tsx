@@ -8,6 +8,11 @@ import {
   rememberCityleagueDate,
 } from "@app/utils/cityleagueDateSkeletonHint";
 import {
+  CityleagueResultSkeletonHint,
+  cityleagueResultSkeletonHint,
+  rememberCityleagueResultHint,
+} from "@app/utils/cityleagueResultSkeletonHint";
+import {
   CityleagueHubHint,
   cityleagueHubSkeletonHint,
   rememberCityleagueHub,
@@ -21,6 +26,7 @@ import {
  */
 const DateHintContext = createContext<CityleagueDateHint | undefined>(undefined);
 const HubHintContext = createContext<CityleagueHubHint | undefined>(undefined);
+const ResultHintContext = createContext<CityleagueResultSkeletonHint | undefined>(undefined);
 
 type DateProps = {
   dateParam: string;
@@ -51,6 +57,20 @@ export function CityleagueHubHintProvider({ href, hint, children }: HubProps) {
   return <HubHintContext.Provider value={hint}>{children}</HubHintContext.Provider>;
 }
 
+type ResultProps = {
+  officialEventId: number;
+  hint: CityleagueResultSkeletonHint | undefined;
+  children: React.ReactNode;
+};
+
+export function CityleagueResultHintProvider({ officialEventId, hint, children }: ResultProps) {
+  useEffect(() => {
+    if (hint) rememberCityleagueResultHint(officialEventId, hint);
+  }, [officialEventId, hint]);
+
+  return <ResultHintContext.Provider value={hint}>{children}</ResultHintContext.Provider>;
+}
+
 // 画面で覚えていることを優先する。どちらにも無ければ、骨格は既定の形で描く
 export function useCityleagueDateHint(dateParam: string): CityleagueDateHint | undefined {
   const serverHint = useContext(DateHintContext);
@@ -62,4 +82,11 @@ export function useCityleagueHubHint(href: string | null): CityleagueHubHint {
   const serverHint = useContext(HubHintContext);
 
   return { ...serverHint, ...cityleagueHubSkeletonHint(href) };
+}
+
+// 個別ページ。サーバが取ったものは入賞の全員が入っているので、そちらを優先する
+export function useCityleagueResultHint(officialEventId: number): CityleagueResultSkeletonHint {
+  const serverHint = useContext(ResultHintContext);
+
+  return { ...cityleagueResultSkeletonHint(officialEventId), ...serverHint };
 }

@@ -6,8 +6,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   CityleagueDateHintProvider,
   CityleagueHubHintProvider,
+  CityleagueResultHintProvider,
   useCityleagueDateHint,
   useCityleagueHubHint,
+  useCityleagueResultHint,
 } from "@app/components/organisms/Cityleague/Skeleton/CityleagueSkeletonHintProvider";
 
 import {
@@ -18,6 +20,11 @@ import {
   cityleagueHubSkeletonHint,
   rememberCityleagueHub,
 } from "@app/utils/cityleagueHubSkeletonHint";
+
+import {
+  cityleagueResultSkeletonHint,
+  rememberCityleagueEvent,
+} from "@app/utils/cityleagueResultSkeletonHint";
 
 afterEach(cleanup);
 
@@ -75,5 +82,57 @@ describe("CityleagueHubHintProvider", () => {
 
     expect(container.textContent).toBe("シーズン2/10");
     expect(cityleagueHubSkeletonHint(href)).toEqual({ title: "シーズン2", count: 10 });
+  });
+});
+
+describe("CityleagueResultHintProvider", () => {
+  const event = {
+    title: "シティリーグ2027 シーズン2",
+    shop_name: "一覧で覚えた店",
+    dateText: "2026年11月22日(日)",
+    league_title: "シニア",
+    prefecture_name: "東京都",
+    environment_title: "ハドウシーカー",
+  };
+  const results = [
+    { rank: 1, player_name: "優勝", deck_code: "a" },
+    { rank: 2, player_name: "準優勝", deck_code: "" },
+  ];
+
+  function ResultProbe({ id }: { id: number }) {
+    const hint = useCityleagueResultHint(id);
+    return <p>{`${hint.event?.shop_name ?? "?"}/${hint.results?.length ?? "?"}`}</p>;
+  }
+
+  it("サーバが取った入賞(全員ぶん)を優先し、画面の記憶にも写す", () => {
+    // リンクの一覧から来たときは、大会のことしか覚えていない
+    rememberCityleagueEvent(501, event);
+
+    const page = (
+      <CityleagueResultHintProvider
+        officialEventId={501}
+        hint={{ event: { ...event, shop_name: "サーバが取った店" }, results }}
+      >
+        <ResultProbe id={501} />
+      </CityleagueResultHintProvider>
+    );
+
+    expect(renderToString(page)).toContain("サーバが取った店/2");
+
+    render(page);
+    expect(cityleagueResultSkeletonHint(501).results).toEqual(results);
+    expect(cityleagueResultSkeletonHint(501).event?.shop_name).toBe("サーバが取った店");
+  });
+
+  it("サーバの手がかりが無ければ、画面で覚えたことを使う", () => {
+    rememberCityleagueEvent(502, event);
+
+    const { container } = render(
+      <CityleagueResultHintProvider officialEventId={502} hint={undefined}>
+        <ResultProbe id={502} />
+      </CityleagueResultHintProvider>,
+    );
+
+    expect(container.textContent).toBe("一覧で覚えた店/?");
   });
 });

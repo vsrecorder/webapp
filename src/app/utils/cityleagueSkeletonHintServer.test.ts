@@ -152,4 +152,16 @@ describe("URL から直接開いたときの手がかり", () => {
     request.headers = new Headers({ "sec-fetch-dest": "document" });
     expect(await hintForDirectOpen(getHint)).toBe("手がかり");
   });
+
+  // iOS Safari 16.4 より前などは Sec-Fetch-Dest を送らない
+  it("Sec-Fetch-Dest を送らないブラウザは、Accept で見分ける", async () => {
+    const getHint = vi.fn(async () => "手がかり");
+
+    request.headers = new Headers({ accept: "*/*" });
+    expect(await hintForDirectOpen(getHint)).toBeUndefined();
+    expect(getHint).not.toHaveBeenCalled();
+
+    request.headers = new Headers({ accept: "text/html,application/xhtml+xml" });
+    expect(await hintForDirectOpen(getHint)).toBe("手がかり");
+  });
 });

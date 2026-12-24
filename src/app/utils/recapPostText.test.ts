@@ -7,6 +7,7 @@ import {
   buildRecapAllPostText,
   buildRecapPostText,
   buildShareAllDescription,
+  pickShareAllImageKinds,
   pickShareAllKinds,
   SHARE_ALL_MAX_IMAGES,
   shareAllLimit,
@@ -308,7 +309,7 @@ describe("年のレポートのポスト文", () => {
     expect(pickShareAllKinds(yearKinds)).toEqual(["summary", "deck", "decklist1", "memories"]);
   });
 
-  it("年のレポートの画像は、全部のページを画面の順のまま載せる", () => {
+  it("年のレポートの画像は、締めのほかの全部のページを画面の順のまま載せる", () => {
     const allKinds: RecapCardKind[] = [
       "summary",
       "months",
@@ -325,18 +326,38 @@ describe("年のレポートのポスト文", () => {
       "streak",
       "outro",
     ];
-    const picked = pickShareAllKinds(allKinds, shareAllLimit({ kind: "year", year: "2026" }));
+    const picked = pickShareAllImageKinds(allKinds, { kind: "year", year: "2026" });
 
-    expect(picked).toEqual(allKinds);
+    expect(picked).toEqual(allKinds.slice(0, -1));
+    expect(picked).not.toContain("outro");
     expect(allKinds.length).toBeLessThanOrEqual(X_MAX_IMAGES);
     expect(buildShareAllDescription(allKinds, picked)).toBe(
-      "14枚すべてを画像にして、ポスト文と一緒にシェアできます。" +
+      "13枚を画像にして、ポスト文と一緒にシェアできます。" +
+        "締めのページは含めていません（1枚ずつのシェアから出せます）。" +
         "X に5枚以上を付けるには、最新版の X アプリが必要です。",
     );
   });
 
+  it("年のレポートは、ページが4枚以内でも締めを載せない", () => {
+    expect(
+      pickShareAllImageKinds(["summary", "months", "deck", "outro"], {
+        kind: "year",
+        year: "2026",
+      }),
+    ).toEqual(["summary", "months", "deck"]);
+  });
+
   it("年のほかのレポートは、これまでどおり4枚に絞る", () => {
-    expect(shareAllLimit({ kind: "month", yearMonth: "2026-08" })).toBe(SHARE_ALL_MAX_IMAGES);
+    const month = { kind: "month", yearMonth: "2026-08" } as const;
+    expect(shareAllLimit(month)).toBe(SHARE_ALL_MAX_IMAGES);
+    expect(
+      pickShareAllImageKinds(["summary", "deck", "opponent", "events", "outro"], month),
+    ).toEqual(["summary", "deck", "opponent", "events"]);
+    expect(pickShareAllImageKinds(["summary", "deck", "outro"], month)).toEqual([
+      "summary",
+      "deck",
+      "outro",
+    ]);
   });
 
   it("思い出の大会やレシピが無い年は、月ごとの対戦数・相手のデッキの順に繰り上げる", () => {

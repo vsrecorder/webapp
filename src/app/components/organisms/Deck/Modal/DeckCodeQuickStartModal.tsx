@@ -26,6 +26,7 @@ import PokemonSpriteModal from "@app/components/organisms/Match/Modal/PokemonSpr
 import { DeckCreateRequestType, DeckCreateResponseType } from "@app/types/deck";
 import { PokemonSpriteType, DeckPokemonSpriteType } from "@app/types/pokemon_sprite";
 import { forgetInUseDeckList } from "@app/utils/deckListShape";
+import { forgetDeckOptions } from "@app/utils/deckOptionsClient";
 import { triggerNotificationsRefresh } from "@app/utils/notificationEvents";
 import { refreshPrefetchedPages } from "@app/utils/routerCacheClient";
 import { MAX_DECK_NAME_LENGTH, countTextLength } from "@app/utils/textLength";
@@ -200,6 +201,8 @@ export default function DeckCodeQuickStartModal({ isOpen, onOpenChange }: Props)
       sendGAEvent("event", "deck_created", { entry_point: "quickstart" });
       triggerNotificationsRefresh();
       forgetInUseDeckList();
+      // このあと開く記録の作成の選択肢に、登録する前の一覧を残さない
+      forgetDeckOptions();
       // 先読みしたホームには登録する前の描画(相棒デッキ・初デッキのバッジが無い)が残っているので捨てる。
       // 続けて記録まで保存すればそこでも捨てられるが、記録せずにホームへ戻る人もいる
       refreshPrefetchedPages();

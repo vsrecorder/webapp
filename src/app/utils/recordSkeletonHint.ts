@@ -115,6 +115,18 @@ export function forgetRecordNextGymCards(): void {
 }
 
 /*
+ * 相手のデッキをまとめて変えたら、覚えている「次に試すこと」の相手の表記・スプライトは古い。
+ * 件数が変わるわけではないが、古い表記を一度出さないよう「知らない」に戻す。
+ */
+export function forgetRecordNextTries(): void {
+  for (const [recordId, hint] of hintByRecordId) {
+    if (hint.nextTries !== undefined) {
+      hintByRecordId.set(recordId, { ...hint, nextTries: undefined });
+    }
+  }
+}
+
+/*
  * まだ覚えていないことだけを覚える。覚えていることのほうが新しいかもしれない画面で使う
  * (「続きを記録」バー。対戦や使用デッキを変えた直後は、取り直しが終わるまで古い)。
  * 分からないことは undefined で渡す(覚えない)。

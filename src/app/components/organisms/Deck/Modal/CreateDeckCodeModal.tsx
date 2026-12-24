@@ -24,6 +24,7 @@ import { scrollIntoViewAfterKeyboard } from "@app/utils/keyboard";
 import { normalizeDeckCode } from "@app/utils/deckCode";
 import { refreshKizuna } from "@app/utils/kizunaClient";
 import { refreshPrefetchedPages } from "@app/utils/routerCacheClient";
+import { forgetDeckOptions } from "@app/utils/deckOptionsClient";
 import { useSyncOnChange } from "@app/hooks/useSyncOnChange";
 import { useAddDeckCodeToCache } from "@app/hooks/useDeckCodes";
 import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
@@ -240,6 +241,8 @@ export default function CreateDeckCodeModal({
       refreshKizuna();
       // 先読みしたホームの相棒デッキ(スプライト・きずなLv.)・バッジには作る前の描画が残っているので捨てる
       refreshPrefetchedPages();
+      // 記録の作成の使用デッキの選択肢は、最新バージョンを持っている
+      forgetDeckOptions();
 
       onClose();
     } catch (error) {

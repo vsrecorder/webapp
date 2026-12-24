@@ -26,6 +26,7 @@ import { RecordUpdateRequestType, RecordUpdateResponseType } from "@app/types/re
 import { DeckGetAllType, DeckData, isFavoritedDeck } from "@app/types/deck";
 import { DeckCodeType } from "@app/types/deck_code";
 import { DeckPokemonSpriteType } from "@app/types/pokemon_sprite";
+import { DECK_OPTIONS_SWR_KEY } from "@app/utils/deckOptionsClient";
 import { deckSelectionSprites } from "@app/utils/deckSprite";
 
 import { triggerNotificationsRefresh } from "@app/utils/notificationEvents";
@@ -263,7 +264,7 @@ export default function UpdateUsedDeckModal({
   let deckOptionsMessage = "デッキがありません";
   {
     const { data, error, isLoading } = useSWR<DeckGetAllType, Error>(
-      `/api/decks/all`,
+      DECK_OPTIONS_SWR_KEY,
       fetcherForDeck,
     );
 

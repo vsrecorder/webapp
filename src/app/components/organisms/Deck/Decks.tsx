@@ -45,6 +45,7 @@ import {
 } from "@app/utils/deckModalReopen";
 import { ZERO_DATE } from "@app/utils/date";
 import { refreshPrefetchedPages } from "@app/utils/routerCacheClient";
+import { forgetDeckOptions } from "@app/utils/deckOptionsClient";
 import { writeSessionStorage } from "@app/utils/sessionStorageStore";
 import { useReturnTargetItem } from "@app/hooks/useReturnTargetItem";
 import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
@@ -204,6 +205,8 @@ export default function Decks({
     setItems((prev) => prev.filter((d) => d.data.id !== id));
     // 利用中のデッキが変わると、ホームの相棒デッキも変わる
     refreshPrefetchedPages();
+    // 記録の作成の使用デッキの選択肢からも外す・戻す
+    forgetDeckOptions();
   };
 
   /*
@@ -247,6 +250,8 @@ export default function Decks({
 
       // ホームの相棒デッキはお気に入りのデッキを出す。先読みしたホームを捨てないと、変える前のデッキが残る
       refreshPrefetchedPages();
+      // 記録の作成の使用デッキの選択肢は、お気に入りを先頭に出す
+      forgetDeckOptions();
 
       addToast({
         title: next ? "お気に入りに設定しました" : "お気に入りを解除しました",

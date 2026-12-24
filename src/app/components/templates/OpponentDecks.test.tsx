@@ -19,6 +19,10 @@ vi.mock("@heroui/react", async (importOriginal) => ({
   addToast,
 }));
 
+// 先読みした画面を捨てる呼び出し(サーバーアクション)は、呼ばれたことだけを見る
+const { refreshPrefetchedPages } = vi.hoisted(() => ({ refreshPrefetchedPages: vi.fn() }));
+vi.mock("@app/utils/routerCacheClient", () => ({ refreshPrefetchedPages }));
+
 /*
  * 相手のデッキの一括編集の流れ: 一覧 → 組み合わせを選ぶ → 変更後を入力 → 確認 → 置き換え。
  * 置き換えの指定(from / to)が一覧の組み合わせと入力どおりに送られることを確かめる
@@ -117,6 +121,7 @@ window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
 
 afterEach(() => {
   cleanup();
+  refreshPrefetchedPages.mockClear();
   // 編集中は URL に ?edit= が付く。次のテストへ持ち越さない
   window.history.replaceState(null, "", "/");
   // 対戦の一覧の開閉を次のテストへ持ち越さない
@@ -219,6 +224,8 @@ describe("OpponentDecks(相手のデッキの一括編集)", () => {
     );
     expect(await screen.findByLabelText("相手のデッキを検索")).toBeTruthy();
     expect(window.location.search).toBe("");
+    // ホーム・記録の画面に残っている、変更前の表記の描画を捨てる
+    expect(refreshPrefetchedPages).toHaveBeenCalledTimes(1);
   });
 
   it("どの記録でどんな結果の対戦に付けたかを、開いたときに取得して記録へのリンクつきで並べる", async () => {
@@ -319,6 +326,8 @@ describe("OpponentDecks(相手のデッキの一括編集)", () => {
         expect.objectContaining({ title: "変更する対戦が見つかりませんでした" }),
       ),
     );
+    // 何も変わっていないので、残っている描画も捨てない
+    expect(refreshPrefetchedPages).not.toHaveBeenCalled();
   });
 
   describe("ブラウザの履歴", () => {

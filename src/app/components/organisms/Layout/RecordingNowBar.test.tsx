@@ -10,6 +10,7 @@ import {
   RECORDING_BAR_HIDDEN_MS,
   recordingBarHiddenValue,
 } from "@app/utils/recordingNow";
+import { recordMatchCountHint, rememberRecordMatchCount } from "@app/utils/recordSkeletonHint";
 
 const RECORD_ID = "01M2J6M2XH8JVG6VZT4RF889TE";
 
@@ -223,6 +224,49 @@ describe("RecordingNowBar", () => {
 
     expect(sessionStorage.getItem(OPEN_CREATE_MATCH_RECORD_ID)).toBe(RECORD_ID);
     expect(push).toHaveBeenCalledWith(`/records/${RECORD_ID}`);
+  });
+
+  // 覚えた件数はテストをまたいで残るので、記録IDをテストごとに変える
+  it("「対戦追加」で、遷移先の骨格のために対戦の件数を覚える", async () => {
+    mockFetch({ recording: { ...recording, recordId: "bar-hint-1" } });
+    renderBar();
+
+    fireEvent.click(await screen.findByText("対戦追加"));
+
+    expect(recordMatchCountHint("bar-hint-1")).toBe(4);
+  });
+
+  it("イベント名のリンクでも、対戦の件数を覚える", async () => {
+    mockFetch({ recording: { ...recording, recordId: "bar-hint-2" } });
+    renderBar();
+
+    const link = await screen.findByRole("link", { name: "ジムバトルの記録を開く" });
+    expect(recordMatchCountHint("bar-hint-2")).toBeUndefined();
+    fireEvent.click(link);
+
+    expect(recordMatchCountHint("bar-hint-2")).toBe(4);
+  });
+
+  it("集計が取れなかったときは、対戦の件数を覚えない（0件と混ぜない）", async () => {
+    mockFetch({
+      recording: { ...recording, recordId: "bar-hint-3", total: 0, hasSummary: false },
+    });
+    renderBar();
+
+    fireEvent.click(await screen.findByText("対戦追加"));
+
+    expect(recordMatchCountHint("bar-hint-3")).toBeUndefined();
+  });
+
+  // 対戦を消したときバーは取り直さないので、詳細ページで覚えた件数のほうが新しい
+  it("このタブで覚えている件数があれば、バーの件数で上書きしない", async () => {
+    rememberRecordMatchCount("bar-hint-4", 3);
+    mockFetch({ recording: { ...recording, recordId: "bar-hint-4" } });
+    renderBar();
+
+    fireEvent.click(await screen.findByText("対戦追加"));
+
+    expect(recordMatchCountHint("bar-hint-4")).toBe(3);
   });
 
   /*

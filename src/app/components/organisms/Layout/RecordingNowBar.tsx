@@ -30,6 +30,7 @@ import {
   dropRecordingNowFromStoredLayout,
   refreshRecordingNow,
 } from "@app/utils/recordingNowClient";
+import { recordMatchCountHint, rememberRecordMatchCount } from "@app/utils/recordSkeletonHint";
 import { writeSessionStorage } from "@app/utils/sessionStorageStore";
 import { useSessionStorageItem } from "@app/hooks/useSessionStorageItem";
 import { isFetchedOnAnotherDay, useRecordingNow } from "@app/hooks/useRecordingNow";
@@ -211,10 +212,29 @@ export default function RecordingNowBar() {
     </button>
   );
 
+  /*
+   * 遷移先の骨格を、対戦の件数に合わせる(集計が取れていなければ件数は渡さない)。
+   *
+   * このタブで一度開いた記録は、そのときの件数を優先する。対戦を消したときバーは取り直さない
+   * ので、バーの件数のほうが古いことがある。
+   */
+  function rememberMatchCount() {
+    if (recording === null || !recording.hasSummary) return;
+    if (recordMatchCountHint(recording.recordId) !== undefined) return;
+
+    rememberRecordMatchCount(recording.recordId, recording.total);
+  }
+
+  function handleOpenRecord() {
+    sendGAEvent("event", "recording_bar_open_record_click");
+    rememberMatchCount();
+  }
+
   function handleAddMatch() {
     if (recording === null) return;
 
     sendGAEvent("event", "recording_bar_add_match_click");
+    rememberMatchCount();
     // 着いた先で対戦追加モーダルを開いてもらう(ホームのカードと同じ仕組み)
     writeSessionStorage(OPEN_CREATE_MATCH_RECORD_ID, recording.recordId);
     router.push(`/records/${recording.recordId}`);
@@ -287,7 +307,7 @@ export default function RecordingNowBar() {
             */}
             <Link
               href={`/records/${recording.recordId}`}
-              onClick={() => sendGAEvent("event", "recording_bar_open_record_click")}
+              onClick={handleOpenRecord}
               aria-label={`${recording.eventTitle || "無題のイベント"}の記録を開く`}
               className="flex min-w-0 flex-1 flex-col gap-1 rounded-xl transition-opacity active:opacity-60"
             >

@@ -94,7 +94,7 @@ export const SHARE_ALL_MAX_IMAGES = 4;
 
 /*
  * X の1ポストに付けられる画像の上限。2026-11-12 に4枚から20枚へ増えた。
- * 年のレポートは全部のページ(最大14枚)を載せる。
+ * 年のレポートは、締めのほかの全部のページ(最大13枚)を載せる。
  */
 export const X_MAX_IMAGES = 20;
 
@@ -143,6 +143,19 @@ export function pickShareAllKinds(
   return kinds.filter((kind) => keep.has(kind));
 }
 
+/*
+ * まとめてシェアで画像にするページ。週・月・環境のレポートは4枚に絞る。
+ * 年のレポートは枚数では絞らないが、締めは他のページの要約なので、枚数によらず外す。
+ */
+export function pickShareAllImageKinds(
+  kinds: RecapCardKind[],
+  period: RecapPeriod,
+): RecapCardKind[] {
+  const candidates =
+    period.kind === "year" ? kinds.filter((kind) => kind !== "outro") : kinds;
+  return pickShareAllKinds(candidates, shareAllLimit(period));
+}
+
 // まとめてシェアの説明で、外したページを呼ぶ名前
 export const RECAP_CARD_LABEL: Record<RecapCardKind, string> = {
   summary: "まとめ",
@@ -168,17 +181,15 @@ export function buildShareAllDescription(
 ): string {
   const n = pickedKinds.length;
   const omitted = allKinds.filter((kind) => !pickedKinds.includes(kind));
+  // 5枚以上は、上限が増えたあとの版のアプリでないと付けられない
+  const appNote = n > 4 ? "X に5枚以上を付けるには、最新版の X アプリが必要です。" : "";
   if (omitted.length === 0) {
-    return (
-      `${n}枚すべてを画像にして、ポスト文と一緒にシェアできます。` +
-      // 5枚以上は、上限が増えたあとの版のアプリでないと付けられない
-      (n > 4 ? "X に5枚以上を付けるには、最新版の X アプリが必要です。" : "")
-    );
+    return `${n}枚すべてを画像にして、ポスト文と一緒にシェアできます。${appNote}`;
   }
   return (
     `${n}枚を画像にして、ポスト文と一緒にシェアできます。` +
     `${omitted.map((kind) => RECAP_CARD_LABEL[kind]).join("・")}のページは含めていません` +
-    `（1枚ずつのシェアから出せます）。`
+    `（1枚ずつのシェアから出せます）。${appNote}`
   );
 }
 
@@ -188,7 +199,7 @@ export function buildShareAllDescription(
  * 画像を1枚ずつ説明すると長くなるので、レポート全体の要点だけを並べる。
  * 相棒・相手・大会スタンプ・連続記録は、そのページを画像に載せるときだけ触れる
  * （画像に無いページの文が載ると、画像と食い違う）。触れるページは kinds で渡す
- * (pickShareAllKinds で4つに絞ったもの)。年のレポートは画像には全部のページを載せるが、
+ * (pickShareAllKinds で4つに絞ったもの)。年のレポートは画像には締めのほかの全部のページを載せるが、
  * 文まで全部に触れると X の文字数に収まらないので、同じ4つに絞って渡す。
  */
 export function buildRecapAllPostText(

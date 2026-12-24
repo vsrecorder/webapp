@@ -37,6 +37,7 @@ import PanelShareModal from "@app/components/organisms/Share/PanelShareModal";
 import PanelShareButton from "@app/components/organisms/Share/PanelShareButton";
 import UserStatHistoryShareCard from "@app/components/organisms/UserStat/UserStatHistoryShareCard";
 import { buildUserStatHistoryPostText } from "@app/utils/panelPostText";
+import { useStatsRevision } from "@app/utils/statsClient";
 
 ChartJS.register(
   CategoryScale,
@@ -96,6 +97,8 @@ export default function UserStatHistoryChart({
   const [isError, setIsError] = useState(false);
   // 「再読み込み」で取り直すためのキー。増やすと取得のeffectが走り直す
   const [reloadKey, setReloadKey] = useState(0);
+  // 集計に入る記録が変わったら取り直す(この画面の上に開いた記録情報モーダルでの変更。utils/statsClient)
+  const statsRevision = useStatsRevision();
   // シェアモーダルの開閉
   const [shareOpen, setShareOpen] = useState(false);
 
@@ -172,6 +175,7 @@ export default function UserStatHistoryChart({
     regulationId,
     excludeDefaultMatches,
     reloadKey,
+    statsRevision,
   ]);
 
   /*

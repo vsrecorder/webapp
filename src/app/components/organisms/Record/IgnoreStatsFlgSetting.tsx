@@ -11,6 +11,8 @@ import { RecordGetByIdResponseType } from "@app/types/record";
 import { updateIgnoreStatsFlg } from "@app/components/organisms/Record/updateIgnoreStatsFlg";
 import { RECORD_SETTING_DESCRIPTIONS } from "@app/components/organisms/Record/recordSettings";
 import { triggerNotificationsRefresh } from "@app/utils/notificationEvents";
+import { refreshPrefetchedPages } from "@app/utils/routerCacheClient";
+import { refreshStats } from "@app/utils/statsClient";
 import {
   applyWithScrollCompensation,
   findScrollContainer,
@@ -116,6 +118,10 @@ export default function IgnoreStatsFlgSetting({
       // サーバはこのPUTの中で称号獲得・喪失やランクアップ/ランクダウンの通知を作るので、
       // ポーリング(60秒)を待たずその場で通知ベルを再取得させる。
       triggerNotificationsRefresh();
+      // 下に出ている戦績(ホームの各グラフ・デッキの戦績)を取り直させる
+      refreshStats();
+      // 先読みしたホーム(当月の戦績・戦績分析・称号)には切り替える前の描画が残っているので捨てる
+      refreshPrefetchedPages();
     } catch (error) {
       console.error(error);
       if (loadingToastKey) closeToast(loadingToastKey);

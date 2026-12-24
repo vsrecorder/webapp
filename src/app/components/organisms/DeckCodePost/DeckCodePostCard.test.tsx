@@ -10,6 +10,10 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
 }));
 
+// 先読みした画面を捨てる呼び出し(サーバーアクション)は、呼ばれたことだけを見る
+const { refreshPrefetchedPages } = vi.hoisted(() => ({ refreshPrefetchedPages: vi.fn() }));
+vi.mock("@app/utils/routerCacheClient", () => ({ refreshPrefetchedPages }));
+
 const POST: DeckCodePostType = {
   id: "post-1",
   published_at: "2026-09-20T00:00:00Z",
@@ -34,6 +38,7 @@ const POST: DeckCodePostType = {
 };
 
 beforeEach(() => {
+  refreshPrefetchedPages.mockClear();
   vi.stubGlobal(
     "IntersectionObserver",
     class {
@@ -181,5 +186,57 @@ describe("DeckCodePostCard", () => {
     expect(screen.queryByRole("button", { name: "類似している入賞デッキを見る" })).toBeNull();
     // ほかの操作は残る
     expect(screen.getByRole("button", { name: "自分のデッキとして登録する" })).toBeTruthy();
+  });
+
+  /*
+   * いいねは一覧・投稿者のページ・個別ページのどこからでも押せる。ほかのページに残っている描画
+   * (ブラウザの「戻る」でそのまま出る)は押す前のままなので、成功したら捨てる。
+   */
+  describe("いいねのあと、ほかのページに残っている描画を捨てる", () => {
+    const stubLike = (response: () => Response) =>
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string) =>
+          String(url).endsWith("/like")
+            ? response()
+            : new Response("[]", { headers: { "content-type": "application/json" } }),
+        ),
+      );
+
+    it("成功したら捨てる", async () => {
+      const liked = { ...POST, liked_by_me: true, like_count: 1 };
+      stubLike(
+        () => new Response(JSON.stringify(liked), { headers: { "content-type": "application/json" } }),
+      );
+      const onChange = vi.fn();
+      render(<DeckCodePostCard post={POST} viewerId="u2" onChange={onChange} />);
+
+      fireEvent.click(screen.getByRole("button", { name: "いいね" }));
+
+      await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(liked));
+      expect(refreshPrefetchedPages).toHaveBeenCalledTimes(1);
+    });
+
+    it("失敗したら捨てない(何も変わっていない)", async () => {
+      stubLike(() => new Response("", { status: 500 }));
+      const onChange = vi.fn();
+      render(<DeckCodePostCard post={POST} viewerId="u2" onChange={onChange} />);
+
+      fireEvent.click(screen.getByRole("button", { name: "いいね" }));
+
+      // 先に切り替えた表示を元に戻す
+      await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(POST));
+      expect(refreshPrefetchedPages).not.toHaveBeenCalled();
+    });
+
+    it("未ログインなら、送らず捨てもしない", () => {
+      const onRequireLogin = vi.fn();
+      render(<DeckCodePostCard post={POST} viewerId={null} onRequireLogin={onRequireLogin} />);
+
+      fireEvent.click(screen.getByRole("button", { name: "いいね" }));
+
+      expect(onRequireLogin).toHaveBeenCalled();
+      expect(refreshPrefetchedPages).not.toHaveBeenCalled();
+    });
   });
 });

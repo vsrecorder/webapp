@@ -29,6 +29,7 @@ import {
 } from "@app/utils/season";
 import ExcludeDefaultMatchesToggle from "@app/components/molecules/ExcludeDefaultMatchesToggle";
 import { useExcludeDefaultMatches } from "@app/hooks/useExcludeDefaultMatches";
+import { useStatsRevision } from "@app/utils/statsClient";
 import {
   DEFAULT_EXCLUDE_DEFAULT_MATCHES,
   excludeDefaultMatchesParam,
@@ -141,6 +142,7 @@ export default function UserStatPanel({
     [userId],
   );
 
+  const statsRevision = useStatsRevision();
   // サーバ値が使えるのは「初期表示の絞り込みのまま」のときだけ。
   // 対戦環境で絞り、レギュレーションが既定で、環境がサーバの取得時と同じ場合に限る。
   // 不戦勝・不戦敗の扱いも同様で、サーバが取ったときの条件(cookie 由来)と一致するときだけ使う。
@@ -157,7 +159,10 @@ export default function UserStatPanel({
     loading: isLoading,
     error: statError,
     retry: retryStat,
-  } = useSeededResource(query, fetchStat, canUseInitialStat ? initialStat : undefined);
+  } = useSeededResource(query, fetchStat, canUseInitialStat ? initialStat : undefined, {
+    // 集計に入る記録が変わったら取り直す(絞り込みを変えていると、ページの描き直しでは直らない)
+    refreshKey: statsRevision,
+  });
 
   /*
    * 取得に失敗したか(絞り込みごとに覚える)。

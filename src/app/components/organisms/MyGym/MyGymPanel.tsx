@@ -16,6 +16,7 @@ import {
   MY_GYM_EVENT_RANGE_DAYS,
 } from "@app/components/organisms/MyGym/myGymHelpers";
 import { myGymEventsSwrKey } from "@app/utils/myGymClient";
+import { refreshPrefetchedPages } from "@app/utils/routerCacheClient";
 import { MyGymEventRange, getMyGymEventRange } from "@app/utils/myGymEventRange";
 import {
   cleanOfficialEventTitle,
@@ -312,7 +313,12 @@ export default function MyGymPanel({ initialEvents, initialRange }: Props) {
       onOpenChange={onOpenChange}
       userGyms={userGyms}
       limit={data.limit}
-      onChanged={() => mutate()}
+      onChanged={() => {
+        void mutate();
+        // 同じホームの上にある「次はどこで対戦する？」「次の対戦」のカードはサーバ描画で、
+        // Myジムの有無で出し分けている。描き直して合わせる(先読みしたホームも捨てる)
+        refreshPrefetchedPages();
+      }}
     />
   );
 

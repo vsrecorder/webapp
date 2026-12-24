@@ -10,6 +10,7 @@ import { UserPlayerType } from "@app/types/user_player";
 import { savePlayerLinkedCache, usePlayerLinkedHint } from "@app/utils/playerLinkCache";
 import { triggerPlayerLinkChanged } from "@app/utils/playerLinkEvents";
 import { formatJSTDateNumeric } from "@app/utils/date";
+import { refreshPrefetchedPages } from "@app/utils/routerCacheClient";
 import { noteServerSnapshot } from "@app/utils/serverSnapshot";
 
 type Props = {
@@ -189,6 +190,8 @@ export default function PlayerLinkCard({ initial, initialFetchedAt = null }: Pro
           savePlayerLinkedCache(linked != null);
           // 同じページの称号カードは独立に連携状態を取っているので、取り直してもらう
           triggerPlayerLinkChanged();
+          // 先読みしたホーム(ユーザ情報パネルの連携の案内・称号)には連携前の描画が残っているので捨てる
+          refreshPrefetchedPages();
         }}
       />
     </>

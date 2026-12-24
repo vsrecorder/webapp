@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { mutate } from "swr";
 import { Button, Card, CardBody, useDisclosure } from "@heroui/react";
 import { LuBot, LuChevronDown, LuInfo, LuTriangleAlert } from "react-icons/lu";
 
@@ -13,7 +14,12 @@ import RevokeApiTokenModal from "@app/components/organisms/User/Modal/RevokeApiT
 
 import { useSeededResource } from "@app/hooks/useSeededResource";
 import { ApiTokenGetResponseType, ApiTokenType } from "@app/types/api_token";
-import { MCP_URL_OPENED_PARAM, MCP_URL_OPENED_VALUE, usableApiTokenCount } from "@app/utils/apiToken";
+import {
+  API_TOKENS_SWR_KEY,
+  MCP_URL_OPENED_PARAM,
+  MCP_URL_OPENED_VALUE,
+  usableApiTokenCount,
+} from "@app/utils/apiToken";
 import { formatJSTDateNumeric } from "@app/utils/date";
 import { noteServerSnapshot } from "@app/utils/serverSnapshot";
 
@@ -264,6 +270,8 @@ export default function ApiTokenCard({
   const refetchAfterChange = useCallback(() => {
     retry();
     refreshPending.current = true;
+    // 対戦メモの案内(molecules/MatchMemoHint)は、キーの一覧を10分使い回す。持っていれば取り直させる
+    void mutate(API_TOKENS_SWR_KEY);
   }, [retry]);
 
   const anyModalOpen = isOpen || revokeTarget !== null;

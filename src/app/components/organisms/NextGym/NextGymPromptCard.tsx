@@ -29,6 +29,7 @@ import { formatJSTTime } from "@app/utils/date";
 import { errorMessageOf } from "@app/utils/httpError";
 import { forgetRecordNextGymCards } from "@app/utils/recordSkeletonHint";
 import { refreshMyGymsOnHome } from "@app/utils/myGymClient";
+import { refreshPrefetchedPages } from "@app/utils/routerCacheClient";
 import {
   NEXT_GYM_PROMPT_DISMISSED_COOKIE,
   NEXT_GYM_PROMPT_DISMISSED_COOKIE_MAX_AGE,
@@ -143,6 +144,9 @@ export default function NextGymPromptCard({ placement, recordId, shop, nextEvent
       NEXT_GYM_PROMPT_DISMISSED_COOKIE_MAX_AGE,
     );
     setDismissed(true);
+    // 記録の詳細で閉じたときは、先読みしたホームにも同じ案内が残っているので捨てる
+    // (ホームで閉じたときは、上の effect が描き直す)
+    if (placement !== "home") refreshPrefetchedPages();
   }
 
   async function handleRegister() {

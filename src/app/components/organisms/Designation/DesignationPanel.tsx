@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, Fragment } from "react";
 
 import { useSeededResource } from "@app/hooks/useSeededResource";
+import { useSyncOnChange } from "@app/hooks/useSyncOnChange";
 import { onPlayerLinkChanged } from "@app/utils/playerLinkEvents";
 import Image from "next/image";
 import Link from "next/link";
@@ -194,6 +195,11 @@ export default function DesignationPanel({
   const [isPlayerLinked, setIsPlayerLinked] = useState<boolean | null>(() =>
     initialUserPlayer !== undefined ? initialUserPlayer != null : null,
   );
+  // サーバが渡す連携状態が変わったら合わせる(別の画面で連携したあと、ホームが描き直されたとき)
+  const initialLinked = initialUserPlayer !== undefined ? initialUserPlayer != null : null;
+  useSyncOnChange({ initialLinked }, () => {
+    if (initialLinked !== null) setIsPlayerLinked(initialLinked);
+  });
   // 前回の連携状態。連携済みだと「入賞したシティリーグ」の節が増えるので、
   // スケルトンの高さを決めるのに使う(表示の可否は上の isPlayerLinked のまま=取得結果で決める)
   const linkedHint = usePlayerLinkedHint();

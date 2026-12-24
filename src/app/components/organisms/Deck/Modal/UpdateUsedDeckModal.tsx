@@ -1,4 +1,4 @@
-import useSWR from "swr";
+import useSWR, { mutate } from "swr";
 
 import WindowedSelect from "@app/components/molecules/Select/WindowedSelect";
 import Select from "react-select";
@@ -34,6 +34,7 @@ import { deckImageUrl } from "@app/utils/deckImage";
 import { useSyncOnChange } from "@app/hooks/useSyncOnChange";
 import { refreshKizuna } from "@app/utils/kizunaClient";
 import { refreshRecordingNow } from "@app/utils/recordingNowClient";
+import { recordNextStepKey } from "@app/hooks/useRecordNextStep";
 import { katakanaToHiragana } from "@app/utils/kana";
 import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
 
@@ -482,6 +483,8 @@ export default function UpdateUsedDeckModal({
       refreshKizuna();
       // 「続きを記録」バーとホームの記録中カードの使用デッキを合わせる
       refreshRecordingNow();
+      // 「次に向けて」のカードも使用デッキ(名前・スプライト・コード)を出している
+      void mutate(recordNextStepKey(ret.id));
 
       onClose();
     } catch (error) {

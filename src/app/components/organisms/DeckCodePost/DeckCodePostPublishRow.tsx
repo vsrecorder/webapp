@@ -22,6 +22,7 @@ import { Modal } from "@app/components/atoms/AppModal";
 
 import { useDeckActivePosts } from "@app/hooks/useDeckActivePosts";
 import { useModalDragToClose } from "@app/hooks/useModalDragToClose";
+import { refreshPrefetchedPages } from "@app/utils/routerCacheClient";
 import {
   DeckCodePostApiError,
   deckCodePostPath,
@@ -76,6 +77,8 @@ export default function DeckCodePostPublishRow({
     try {
       await publishDeckCode(deckCodeId);
       await mutate();
+      // みんなの公開デッキの各ページに残っている描画(「戻る」でそのまま出る)は公開前のままなので捨てる
+      refreshPrefetchedPages();
       addToast({ title: "みんなの公開デッキに載せました", color: "success" });
       onClose();
     } catch (e) {
@@ -103,6 +106,7 @@ export default function DeckCodePostPublishRow({
     try {
       await unpublishDeckCodePost(post.id);
       await mutate();
+      refreshPrefetchedPages();
       addToast({ title: "公開をやめました", color: "default" });
       onClose();
     } catch {

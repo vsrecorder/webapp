@@ -23,6 +23,7 @@ import TagSelectorAccordion from "@app/components/organisms/Tag/TagSelectorAccor
 import { scrollIntoViewAfterKeyboard } from "@app/utils/keyboard";
 import { normalizeDeckCode } from "@app/utils/deckCode";
 import { refreshKizuna } from "@app/utils/kizunaClient";
+import { refreshPrefetchedPages } from "@app/utils/routerCacheClient";
 import { useSyncOnChange } from "@app/hooks/useSyncOnChange";
 import { useAddDeckCodeToCache } from "@app/hooks/useDeckCodes";
 import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
@@ -237,6 +238,8 @@ export default function CreateDeckCodeModal({
 
       // バージョンの数(調整の跡)できずなLv.が動く
       refreshKizuna();
+      // 先読みしたホームの相棒デッキ(スプライト・きずなLv.)・バッジには作る前の描画が残っているので捨てる
+      refreshPrefetchedPages();
 
       onClose();
     } catch (error) {

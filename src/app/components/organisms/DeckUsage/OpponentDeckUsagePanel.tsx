@@ -35,6 +35,7 @@ import TabbedDeckPicker from "@app/components/molecules/TabbedDeckPicker";
 import { useSelectableDecks } from "@app/hooks/useSelectableDecks";
 import { getDeckSpriteBySlot } from "@app/utils/deckSprite";
 import { EXCLUDE_DEFAULT_MATCHES_QUERY } from "@app/utils/excludeDefaultMatches";
+import { useStatsRevision } from "@app/utils/statsClient";
 
 type FilterMode = "month" | "environment" | "season" | "regulation";
 
@@ -92,6 +93,8 @@ export default function OpponentDeckUsagePanel({
   const [isError, setIsError] = useState(false);
   // 「再読み込み」で取り直すためのキー。増やすと取得のeffectが走り直す
   const [reloadKey, setReloadKey] = useState(0);
+  // 集計に入る記録が変わったら取り直す(この画面の上に開いた記録情報モーダルでの変更。utils/statsClient)
+  const statsRevision = useStatsRevision();
   // シェアモーダルの開閉
   const [shareOpen, setShareOpen] = useState(false);
 
@@ -169,6 +172,7 @@ export default function OpponentDeckUsagePanel({
     regulationId,
     ownDeckId,
     reloadKey,
+    statsRevision,
   ]);
 
   const decks = useMemo(() => stat?.decks ?? [], [stat]);

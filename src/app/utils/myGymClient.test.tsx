@@ -194,3 +194,27 @@ describe("ホームの外での登録・解除", () => {
     expect(routerRefresh).toHaveBeenCalledTimes(1);
   });
 });
+
+/*
+ * ホームの上部にある「次はどこで対戦する？」「次の対戦」のカードはサーバ描画で、Myジムの有無と
+ * 案内を閉じたかどうかで出し分けている。パネルやカードの操作のあとに描き直さないと、前のカードが残る。
+ */
+describe("ホームの案内カードとの食い違いを残さない", () => {
+  it("ホームのMyジムのパネルで登録・解除したら、ホームを描き直させる", async () => {
+    openHome();
+    registered = [gym];
+    fireEvent.click(screen.getByText("登録・解除に成功"));
+
+    expect(refreshPrefetchedPages).toHaveBeenCalledTimes(1);
+    // パネル自身の一覧も取り直す
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+  });
+
+  it("記録の詳細で案内を閉じたら、先読みしたホームに残っている同じ案内を捨てる", () => {
+    render(<NextGymPromptCard placement="record" recordId="r1" shop={shop} nextEvent={null} />);
+    fireEvent.click(screen.getByRole("button", { name: "この案内を閉じる" }));
+
+    expect(refreshPrefetchedPages).toHaveBeenCalledTimes(1);
+  });
+});
+

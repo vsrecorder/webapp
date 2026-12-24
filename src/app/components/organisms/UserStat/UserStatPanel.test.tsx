@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import UserStatPanel from "@app/components/organisms/UserStat/UserStatPanel";
+
+import { refreshStats } from "@app/utils/statsClient";
 
 // jsdom は ResizeObserver を持たない(HeroUI の Tabs が使う)
 globalThis.ResizeObserver = class {
@@ -78,5 +80,34 @@ describe("UserStatPanel", () => {
     );
     // 型枠ではなく、そのまま読める数値グリッドに戻る
     expect(screen.getByText("対戦記録").closest("[aria-hidden]")).toBeNull();
+  });
+
+  /*
+   * 記録情報モーダルは、このパネルの上(ホームの「最近の記録」など)に開く。その中で集計に入る記録を
+   * 変えた・消したら(utils/statsClient の refreshStats)、開き直さなくても数字を合わせる。
+   */
+  it("集計に入る記録が変わったら、取り直して数字を合わせる", async () => {
+    let call = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        call++;
+
+        return {
+          ok: true,
+          json: async () => (call === 1 ? stat : { ...stat, total_matches: 29, wins: 19 }),
+        } as Response;
+      }),
+    );
+
+    renderPanel();
+
+    await waitFor(() => expect(screen.getByText("30")).toBeTruthy());
+    expect(call).toBe(1);
+
+    act(() => refreshStats());
+
+    await waitFor(() => expect(screen.getByText("29")).toBeTruthy());
+    expect(call).toBe(2);
   });
 });

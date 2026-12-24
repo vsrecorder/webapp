@@ -12,6 +12,8 @@ import { useRegulations } from "@app/hooks/useRegulations";
 import RegulationSegmentedControl from "@app/components/molecules/RegulationSegmentedControl";
 import { updateRegulation } from "@app/components/organisms/Record/updateRegulation";
 import { RECORD_SETTING_DESCRIPTIONS } from "@app/components/organisms/Record/recordSettings";
+import { refreshPrefetchedPages } from "@app/utils/routerCacheClient";
+import { refreshStats } from "@app/utils/statsClient";
 
 type Props = {
   record: RecordGetByIdResponseType;
@@ -77,6 +79,11 @@ export default function RegulationSetting({
         color: "success",
         timeout: 3000,
       });
+
+      // 下に出ている戦績(ホームの各グラフ・デッキ詳細の対戦分析)を取り直させる
+      refreshStats();
+      // 先読みしたホームの戦績分析(レギュレーションで絞る)には変える前の描画が残っているので捨てる
+      refreshPrefetchedPages();
     } catch (error) {
       console.error(error);
       if (loadingToastKey) closeToast(loadingToastKey);

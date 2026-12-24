@@ -1,41 +1,18 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useState } from "react";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 
-import { Button, Card, CardBody, CardHeader } from "@heroui/react";
-import { Chip, useDisclosure, addToast } from "@heroui/react";
-import { DropdownTrigger, DropdownMenu, DropdownItem } from "@heroui/dropdown";
+import { Card, CardBody, CardHeader } from "@heroui/react";
+import { Chip, useDisclosure } from "@heroui/react";
 
 import { LuCalendar } from "react-icons/lu";
-import { LuFilePen } from "react-icons/lu";
-import { LuBookPlus } from "react-icons/lu";
-import { LuLayers } from "react-icons/lu";
-import { LuSquarePen } from "react-icons/lu";
-import { LuFolderInput } from "react-icons/lu";
-import { LuFolderOutput } from "react-icons/lu";
-import { LuTrash2 } from "react-icons/lu";
-import { LuEllipsis } from "react-icons/lu";
-import { LuLink } from "react-icons/lu";
-import { LuCopy } from "react-icons/lu";
-import { LuCheck } from "react-icons/lu";
-import { LuCirclePlus } from "react-icons/lu";
 
-import { Dropdown } from "@app/components/atoms/AppDropdown";
 import { useKizunaDeck } from "@app/hooks/useKizunaLevels";
-import {
-  useReopenFlagsOnBack,
-  clearReopenFlagsOnBack,
-} from "@app/hooks/useReopenFlagsOnBack";
+import { useReopenFlagsOnBack } from "@app/hooks/useReopenFlagsOnBack";
 import { DECK_MODAL_REOPEN_KEYS } from "@app/utils/deckModalReopen";
-import { navigateAfterModalClose } from "@app/utils/modalHistory";
-import {
-  DeckDetailTopBar,
-  DeckPageUrlHint,
-} from "@app/components/organisms/Deck/DeckDetailParts";
+import { DeckDetailTopBar } from "@app/components/organisms/Deck/DeckDetailParts";
 import DeckKizunaPanel from "@app/components/organisms/Deck/DeckKizunaPanel";
 import DeckDetailSkeleton from "@app/components/organisms/Deck/Skeleton/DeckDetailSkeleton";
 import DeckUsageStatPanel from "@app/components/organisms/Deck/DeckUsageStatPanel";
@@ -43,12 +20,8 @@ import DeckUsageStatSkeleton from "@app/components/organisms/Deck/Skeleton/DeckU
 import DeckValueMeter, {
   DeckValueMeterSkeleton,
 } from "@app/components/organisms/Deck/DeckValueMeter";
-import CopyableDeckCode from "@app/components/atoms/CopyableDeckCode";
-import DeckSprites from "@app/components/molecules/DeckSprites";
-import { resolveVersionSprites } from "@app/utils/deckSprite";
 import KizunaDeckSprites from "@app/components/molecules/KizunaDeckSprites";
-import DeckCodeCard from "@app/components/organisms/Deck/DeckCodeCard";
-import DeckCardDetailRow from "@app/components/organisms/Deck/DeckCardDetailRow";
+import DeckVersionPanel from "@app/components/organisms/Deck/DeckVersionPanel";
 import DeckOpponentAnalysisPanel from "@app/components/organisms/Deck/DeckOpponentAnalysisPanel";
 import DeckUnavailable from "@app/components/organisms/Deck/DeckUnavailable";
 import DeckRecordsSection from "@app/components/organisms/Deck/DeckRecordsSection";
@@ -58,35 +31,18 @@ import PanelShareModal from "@app/components/organisms/Share/PanelShareModal";
 import DeckSummaryShareCard from "@app/components/organisms/Deck/DeckSummaryShareCard";
 import { buildDeckSummaryPostText } from "@app/utils/panelPostText";
 
-import UpdateDeckModal from "@app/components/organisms/Deck/Modal/UpdateDeckModal";
 import CreateDeckCodeModal from "@app/components/organisms/Deck/Modal/CreateDeckCodeModal";
-import DeleteDeckModal from "@app/components/organisms/Deck/Modal/DeleteDeckModal";
-import ArchiveDeckModal from "@app/components/organisms/Deck/Modal/ArchiveDeckModal";
-import UnarchiveDeckModal from "@app/components/organisms/Deck/Modal/UnarchiveDeckModal";
 
-import { useDeckCodes, getDeckCodeVersionNumber } from "@app/hooks/useDeckCodes";
+import { useDeckCodes } from "@app/hooks/useDeckCodes";
 import { useDeckUsageAllTime } from "@app/hooks/useDeckUsageStats";
 import { useDeckEnvWinRate } from "@app/hooks/useDeckEnvWinRate";
-import { useClientValue } from "@app/hooks/useClientValue";
 import { useSeededResource } from "@app/hooks/useSeededResource";
 import { useSyncOnChange } from "@app/hooks/useSyncOnChange";
-import { refreshPrefetchedPages } from "@app/utils/routerCacheClient";
 import { useIsFreshServerRender } from "@app/utils/serverRenderFreshness";
 
 import { DeckDetailInitialDataType, DeckGetByIdResponseType } from "@app/types/deck";
 import { DeckCodeType } from "@app/types/deck_code";
-import { formatJSTDate, formatJSTDateWithWeekday, isZeroDate } from "@app/utils/date";
-
-
-// バージョン履歴の初期表示数と、「更に読み込む」1回あたりの追加数。
-// デッキコードは1回のリクエストで全件返るため、これは取得ではなく表示の段階分けだが、
-// 長く使っているデッキほど履歴が伸び、下にある対戦分析・記録一覧が遠くなるため畳む。
-const VERSIONS_PER_PAGE = 5;
-
-// このページのオリジン(絶対URLの組み立てに使う)。window はクライアントでのみ参照できる
-function readLocationOrigin(): string {
-  return window.location.origin;
-}
+import { formatJSTDateWithWeekday, isZeroDate } from "@app/utils/date";
 
 // デッキ本体を取得する。
 // 開いた人に見せられないデッキ(他人の非公開デッキ・削除済み・存在しない ID)なら null を返す。
@@ -121,22 +77,9 @@ type Props = {
    * 下のきずな以降が何度も押し下がる。無い・取れなかったものだけクライアントが取る。
    */
   initial?: DeckDetailInitialDataType;
-  /*
-   * サイトのオリジン(https://ドメイン)。サーバ(ページ)が環境変数から渡す。
-   * 「ページのURLをコピー」の URL を、サーバ描画の時点から完全な形で出すのに使う。
-   * 渡さないと、サーバ描画ではオリジンが分からずパスだけを出し、ハイドレーション後に
-   * 完全な URL へ差し替わって一瞬表示が変わる(サーバ描画にした #148 で見えるようになった)。
-   */
-  siteOrigin?: string;
 };
 
-export default function DeckById({
-  id,
-  valueMeterEnabled = false,
-  initial,
-  siteOrigin = "",
-}: Props) {
-  const router = useRouter();
+export default function DeckById({ id, valueMeterEnabled = false, initial }: Props) {
   const { data: session, status: sessionStatus } = useSession();
   const userId = session?.user?.id;
 
@@ -154,7 +97,7 @@ export default function DeckById({
   const isInitialFresh = useIsFreshServerRender(initial?.renderId);
 
   // デッキ本体。失敗時は retry(FetchError のリロード)で取り直し、
-  // 編集モーダルの結果(setDeck)で差し替える。
+  // 最初のバージョンを作ったとき(setDeck)に差し替える。
   // 戻る操作で使い回された初期値は、取り直しが終わるまでそのまま出しておく
   // (以前は使わずに取り直していたため、戻るたびにページ全体が「読み込み中...」になっていた)
   const {
@@ -214,82 +157,18 @@ export default function DeckById({
     initial?.env,
   );
 
-  // バージョン履歴の表示件数。新しい順に並ぶため、増やすと古いバージョンが下に伸びる。
-  const [visibleVersionCount, setVisibleVersionCount] = useState(VERSIONS_PER_PAGE);
-
-  // このページの絶対URL（NFCタグに書き込む用途でコピーできるものにする）。
-  // サーバ描画とハイドレーションではサーバが渡したオリジンを使い、その後は実際に開いている
-  // オリジン(window.location)に合わせる。ふつうは同じなので表示は変わらない
-  const origin = useClientValue(readLocationOrigin, siteOrigin);
-  const pageUrl = deck && origin ? `${origin}/decks/${deck.id}` : "";
-  const [copied, setCopied] = useState(false);
-
   // 「シェアする」モーダル（記録情報のシェアと同じ流れ：画像＋ポスト文を共有）の開閉。
   const [shareOpen, setShareOpen] = useState(false);
 
-  // 各操作モーダルの開閉状態
-  const {
-    isOpen: isOpenForUpdateDeckModal,
-    onOpen: onOpenForUpdateDeckModal,
-    onOpenChange: onOpenChangeForUpdateDeckModal,
-  } = useDisclosure();
+  // バージョンの無いデッキに出す「デッキのバージョンを作成しよう」から開く
   const {
     isOpen: isOpenForCreateDeckCodeModal,
     onOpen: onOpenForCreateDeckCodeModal,
     onOpenChange: onOpenChangeForCreateDeckCodeModal,
   } = useDisclosure();
-  const {
-    isOpen: isOpenForDeleteDeckModal,
-    onOpen: onOpenForDeleteDeckModal,
-    onOpenChange: onOpenChangeForDeleteDeckModal,
-  } = useDisclosure();
-  const {
-    isOpen: isOpenForArchiveDeckModal,
-    onOpen: onOpenForArchiveDeckModal,
-    onOpenChange: onOpenChangeForArchiveDeckModal,
-  } = useDisclosure();
-  const {
-    isOpen: isOpenForUnarchiveDeckModal,
-    onOpen: onOpenForUnarchiveDeckModal,
-    onOpenChange: onOpenChangeForUnarchiveDeckModal,
-  } = useDisclosure();
 
-  // このデッキの全バージョン（デッキコード）。バージョン履歴と件数の表示に使う。
+  // このデッキの全バージョン（デッキコード）。「デッキ」のカードでバージョンを切り替えるのに使う。
   const { deckcodes } = useDeckCodes(deck?.id, deckcode?.id);
-  const versionCount = deckcodes?.length ?? null;
-
-  // 削除・アーカイブ操作の完了後はデッキ一覧へ戻す（このデッキはもう表示できないため）。
-  // モーダルを閉じるときの履歴の巻き戻しを待ってから遷移する。待たずに遷移すると
-  // 打ち消されてこのページに残ってしまう（navigateAfterModalClose のコメントを参照）。
-  // replace なのは、戻ったときに削除済みのこのページへ着地させないため。あわせて、
-  // 戻り先でこのデッキのモーダルが開き直さないよう再開フラグを捨てる
-  // （replace では pushState 由来の破棄が働かないので、アーカイブしたデッキの
-  //   モーダルがデッキ一覧で勝手に開いてしまう）。
-  const handleRemove = useCallback(() => {
-    navigateAfterModalClose(
-      () => {
-        clearReopenFlagsOnBack(DECK_MODAL_REOPEN_KEYS);
-        router.replace("/decks");
-        // 利用中のデッキが変わると、ホームの相棒デッキも変わる。一覧へ移り始めてから呼ぶ
-        // (先に呼ぶと、削除したデッキのこのページが描き直されて 404 が見える)
-        refreshPrefetchedPages();
-      },
-      { fallbackHref: "/decks" },
-    );
-  }, [router]);
-
-  // ページURLをクリップボードへコピーする。NFCタグへの書き込みに使ってもらう。
-  const handleCopyUrl = useCallback(async () => {
-    if (!pageUrl) return;
-    try {
-      await navigator.clipboard.writeText(pageUrl);
-      setCopied(true);
-      addToast({ title: "URLをコピーしました", color: "success", timeout: 2000 });
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      addToast({ title: "コピーに失敗しました", color: "danger", timeout: 3000 });
-    }
-  }, [pageUrl]);
 
   // 手元にデッキがあれば(戻る操作で使い回した初期値)、取り直しの間もそれを出す
   if (loading && !deck) {
@@ -322,157 +201,62 @@ export default function DeckById({
           取得前・失敗時に開くと、記録があるのに「まだ対戦記録がありません」の画像になる */}
       <DeckDetailTopBar onShare={() => setShareOpen(true)} shareDisabled={!usageReady} />
 
-      {/* ヘッダー：スプライト・デッキ名・登録日・アーカイブ状態 */}
-      <Card className="w-full">
-        <CardHeader className="flex flex-col items-center gap-1.5 px-3 pt-4 pb-3">
-          {/* きずなの段階で灯がともり、上下にゆれる（デッキ詳細モーダルと同じ見た目） */}
-          <KizunaDeckSprites
-            sprites={deck.pokemon_sprites}
-            size={52}
-            level={kizunaLevel}
-          />
-          <div className="w-full min-w-0 truncate text-center font-bold text-xl">
-            {deck.name}
+      {/*
+        先頭の1枚：どのデッキで、何戦して、勝率はいくつか。開いてすぐ要点が見えるよう、
+        デッキ名と対戦成績を1枚にまとめる。操作(記録する・新バージョン・編集・アーカイブ・削除)は
+        置かない。このページは見るためのもので、操作はデッキ一覧から開くデッキのモーダルで行う。
+        CardBody を使わないのは、縦のスクロールの箱(overflow-y-auto)になり、きずなの灯が
+        はみ出したぶんでカードの中が縦に動くため
+      */}
+      <Card className="w-full" data-testid="deck-summary-card">
+        <div className="flex flex-col gap-3 px-3 py-3">
+          <div className="flex items-center gap-3">
+            {/* きずなの段階で灯がともり、上下にゆれる（デッキ一覧のカードと同じ見た目） */}
+            <div className="shrink-0">
+              <KizunaDeckSprites sprites={deck.pokemon_sprites} size={48} level={kizunaLevel} />
+            </div>
+            {/* relative は、灯(absolute)のにじみが文字の上に重ならないようにするため */}
+            <div className="relative flex min-w-0 flex-1 flex-col gap-1">
+              <h1 className="wrap-anywhere text-large font-bold leading-snug">
+                {deck.name}
+              </h1>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="flex items-center gap-1 text-tiny text-default-400">
+                  <LuCalendar className="text-xs" />
+                  {createdDate} 登録
+                </span>
+                {isArchived && (
+                  <Chip
+                    size="sm"
+                    variant="flat"
+                    color="warning"
+                    className="h-5 text-[0.625rem] font-bold"
+                  >
+                    アーカイブ済み
+                  </Chip>
+                )}
+              </div>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <span className="flex items-center gap-1 text-tiny text-default-400">
-              <LuCalendar className="text-xs" />
-              {createdDate} 登録
-            </span>
-            {isArchived && (
-              <Chip
-                size="sm"
-                variant="flat"
-                color="warning"
-                className="h-5 text-[0.625rem] font-bold"
-              >
-                アーカイブ済み
-              </Chip>
+
+          {/* 対戦成績：勝率リング＋戦績＋先攻/後攻の内訳 */}
+          <div className="relative flex flex-col gap-3 border-t border-default-200 pt-3">
+            <h2 className="sr-only">対戦成績</h2>
+            {usageLoading ? (
+              <DeckUsageStatSkeleton />
+            ) : usageFailed ? (
+              // 取得できなかったときは「記録が無い」とは言わず、その場で取り直せるようにする
+              <FetchError
+                message="対戦成績を取得できませんでした"
+                onRetry={retryUsage}
+                isRetrying={usageRetrying}
+                compact
+              />
+            ) : (
+              <DeckUsageStatPanel stat={usageStat} />
             )}
           </div>
-        </CardHeader>
-      </Card>
-
-      {/* 操作：記録する・新バージョン・編集・その他 */}
-      <div className="grid grid-cols-4 gap-1.5">
-        {isArchived ? (
-          <div className="flex flex-col items-center justify-center gap-1 rounded-xl bg-default-50 py-2.5 text-default-300">
-            <LuFilePen className="text-base" />
-            <span className="text-tiny font-medium">記録する</span>
-          </div>
-        ) : (
-          <Link
-            href={`/records/create?deck_id=${deck.id}${deckcode?.id ? `&deck_code_id=${deckcode.id}` : ""}`}
-            className="flex flex-col items-center justify-center gap-1 rounded-xl bg-primary py-2.5 text-white active:opacity-85"
-          >
-            <LuFilePen className="text-base" />
-            <span className="text-tiny font-bold">記録する</span>
-          </Link>
-        )}
-
-        {isArchived ? (
-          <div className="flex flex-col items-center justify-center gap-1 rounded-xl bg-default-50 py-2.5 text-default-300">
-            <LuBookPlus className="text-base" />
-            <span className="text-tiny font-medium">新バージョン</span>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={onOpenForCreateDeckCodeModal}
-            className="flex flex-col items-center justify-center gap-1 rounded-xl bg-default-100 py-2.5 active:opacity-70"
-          >
-            <LuBookPlus className="text-base" />
-            <span className="text-tiny font-medium">新バージョン</span>
-          </button>
-        )}
-
-        <button
-          type="button"
-          onClick={onOpenForUpdateDeckModal}
-          className="flex flex-col items-center justify-center gap-1 rounded-xl bg-default-100 py-2.5 active:opacity-70"
-        >
-          <LuSquarePen className="text-base" />
-          <span className="text-tiny font-medium">編集</span>
-        </button>
-
-        <Dropdown placement="bottom-end">
-          <DropdownTrigger>
-            <button
-              type="button"
-              className="flex flex-col items-center justify-center gap-1 rounded-xl bg-default-100 py-2.5 text-default-500 active:opacity-70"
-            >
-              <LuEllipsis className="text-base" />
-              <span className="text-tiny font-medium">その他</span>
-            </button>
-          </DropdownTrigger>
-          <DropdownMenu aria-label="デッキの操作">
-            <DropdownItem
-              key="archive-toggle"
-              startContent={isArchived ? <LuFolderOutput /> : <LuFolderInput />}
-              onPress={
-                isArchived ? onOpenForUnarchiveDeckModal : onOpenForArchiveDeckModal
-              }
-            >
-              {isArchived ? "アーカイブを解除する" : "アーカイブする"}
-            </DropdownItem>
-            <DropdownItem
-              key="delete"
-              color="danger"
-              className="text-danger"
-              startContent={<LuTrash2 />}
-              onPress={onOpenForDeleteDeckModal}
-            >
-              このデッキを削除する
-            </DropdownItem>
-          </DropdownMenu>
-        </Dropdown>
-      </div>
-
-      {/* ページURLのワンタップコピー。NFCタグに書き込んでおくと、かざすだけで
-          このデッキ詳細ページを開き、そのまま記録を追加できる。 */}
-      <button
-        type="button"
-        onClick={handleCopyUrl}
-        aria-label="このページのURLをコピー"
-        className="flex w-full items-center gap-2.5 rounded-xl bg-default-100 px-3 py-2.5 text-left transition-colors hover:bg-default-200 active:opacity-80"
-      >
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-          <LuLink className="text-base" />
         </div>
-        <div className="min-w-0 flex-1">
-          <div className="text-tiny font-bold text-default-600">ページのURLをコピー</div>
-          <div className="truncate text-[0.625rem] text-default-400">
-            {pageUrl || `/decks/${deck.id}`}
-          </div>
-        </div>
-        {copied ? (
-          <LuCheck className="h-4 w-4 shrink-0 text-success" />
-        ) : (
-          <LuCopy className="h-4 w-4 shrink-0 text-default-400" />
-        )}
-      </button>
-      <DeckPageUrlHint />
-
-      {/* 対戦成績：勝率リング＋戦績＋先攻/後攻の内訳 */}
-      <Card className="w-full">
-        <CardHeader className="px-3 pt-3 pb-1">
-          <span className="font-bold text-medium">対戦成績</span>
-        </CardHeader>
-        <CardBody className="px-3 pt-1 pb-3 flex flex-col gap-3">
-          {usageLoading ? (
-            <DeckUsageStatSkeleton />
-          ) : usageFailed ? (
-            // 取得できなかったときは「記録が無い」とは言わず、その場で取り直せるようにする
-            <FetchError
-              message="対戦成績を取得できませんでした"
-              onRetry={retryUsage}
-              isRetrying={usageRetrying}
-              compact
-            />
-          ) : (
-            <DeckUsageStatPanel stat={usageStat} />
-          )}
-        </CardBody>
       </Card>
 
       {/* 施策E-3「価値メーター＋暫定値の環境補完」。勝率パネルの直下・きずなの直前に置き、
@@ -503,120 +287,16 @@ export default function DeckById({
         「強かったか」と「どう歩んできたか」を対等に並べる */}
       {kizuna && <DeckKizunaPanel kizuna={kizuna} />}
 
-      {/* デッキ画像・デッキコード・カード構成 */}
-      <Card className="w-full">
-        <CardHeader className="px-3 pt-3 pb-1">
-          <span className="font-bold text-medium">最新のデッキ</span>
-        </CardHeader>
-        <CardBody className="px-3 pt-1 pb-3 flex flex-col gap-3">
-          <DeckCodeCard
-            deckcode={deckcode}
-            totalVersionCount={versionCount}
-            onCreateVersion={isArchived ? undefined : onOpenForCreateDeckCodeModal}
-            isArchived={isArchived}
-          />
-          {deckcode?.code && (
-            <div className="rounded-xl bg-default-100 p-2">
-              <DeckCardDetailRow code={deckcode.code} />
-            </div>
-          )}
-        </CardBody>
-      </Card>
-
-      {/* バージョン履歴 */}
-      {deckcodes && deckcodes.length > 0 && (
-        <Card className="w-full">
-          <CardHeader className="px-3 pt-3 pb-1 flex items-center justify-between">
-            <span className="font-bold text-medium">バージョン履歴</span>
-            <span className="flex items-center gap-1 text-tiny text-default-400">
-              <LuLayers className="text-xs" />
-              {versionCount}件
-            </span>
-          </CardHeader>
-          <CardBody className="px-3 pt-1 pb-3">
-            <ol className="flex flex-col gap-2">
-              {deckcodes.slice(0, visibleVersionCount).map((dc) => {
-                const versionNo = getDeckCodeVersionNumber(deckcodes, dc.id);
-                const dcDate = formatJSTDate(dc.created_at);
-                const isCurrent = dc.id === deckcode?.id;
-
-                return (
-                  <li
-                    key={dc.id}
-                    className={`rounded-lg border px-3 py-2 ${isCurrent ? "border-primary/40 bg-primary/5" : "border-default-200 bg-content1"}`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        {/* このバージョンのスプライト(未設定ならデッキのもの)。
-                            相棒を入れ替えたバージョンを一覧で見分けられるようにする */}
-                        <DeckSprites
-                          sprites={resolveVersionSprites(deck.pokemon_sprites, dc.pokemon_sprites)}
-                          size={32}
-                          hideWhenEmpty
-                        />
-                        <span className="font-bold text-small">
-                          Ver.{versionNo ?? "-"}
-                        </span>
-                        {isCurrent && (
-                          <Chip
-                            size="sm"
-                            variant="flat"
-                            color="primary"
-                            className="h-5 text-[0.625rem] font-bold"
-                          >
-                            最新
-                          </Chip>
-                        )}
-                      </div>
-                      <span className="flex items-center gap-1 text-tiny text-default-400">
-                        <LuCalendar className="text-xs" />
-                        {dcDate}
-                      </span>
-                    </div>
-                    {dc.code && (
-                      <CopyableDeckCode
-                        code={dc.code}
-                        label="コード"
-                        background="none"
-                        className="mt-1"
-                      />
-                    )}
-                    {dc.memo && (
-                      <p className="mt-1 whitespace-pre-wrap wrap-break-word text-tiny text-default-500">
-                        {dc.memo}
-                      </p>
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
-
-            {/* 残りは求められたときだけ出す（表記と見た目は同ページの記録一覧に合わせる）。
-                総数が分かっているので、あと何件あるかまで出す */}
-            {deckcodes.length > visibleVersionCount && (
-              <div className="flex justify-center pt-3">
-                <Button
-                  size="sm"
-                  radius="full"
-                  className="w-48 max-w-full"
-                  onPress={() =>
-                    setVisibleVersionCount((count) => count + VERSIONS_PER_PAGE)
-                  }
-                >
-                  <div className="flex items-center gap-1">
-                    <span className="text-xs">
-                      <LuCirclePlus />
-                    </span>
-                    <span className="font-bold text-xs">
-                      更に読み込む（残り{deckcodes.length - visibleVersionCount}件）
-                    </span>
-                  </div>
-                </Button>
-              </div>
-            )}
-          </CardBody>
-        </Card>
-      )}
+      {/* デッキ：バージョンを選ぶと、そのバージョンの画像・コード・戦績・カードに切り替わる */}
+      <DeckVersionPanel
+        deckId={deck.id}
+        deckSprites={deck.pokemon_sprites}
+        latest={deckcode}
+        deckcodes={deckcodes}
+        userId={userId}
+        isArchived={isArchived}
+        onCreateVersion={onOpenForCreateDeckCodeModal}
+      />
 
       {/* 対戦相手のデッキ分析・勝率の分析 */}
       <Card className="w-full">
@@ -649,14 +329,7 @@ export default function DeckById({
         )}
       </PanelShareModal>
 
-      {/* 操作モーダル群 */}
-      <UpdateDeckModal
-        deck={deck}
-        setDeck={setDeck}
-        isOpen={isOpenForUpdateDeckModal}
-        onOpenChange={onOpenChangeForUpdateDeckModal}
-      />
-
+      {/* バージョンの無いデッキで、最初のバージョンを作る */}
       <CreateDeckCodeModal
         deck={deck}
         setDeck={setDeck}
@@ -664,27 +337,6 @@ export default function DeckById({
         setDeckCode={setDeckCode}
         isOpen={isOpenForCreateDeckCodeModal}
         onOpenChange={onOpenChangeForCreateDeckCodeModal}
-      />
-
-      <DeleteDeckModal
-        deck={deck}
-        isOpen={isOpenForDeleteDeckModal}
-        onOpenChange={onOpenChangeForDeleteDeckModal}
-        onRemove={handleRemove}
-      />
-
-      <ArchiveDeckModal
-        deck={deck}
-        isOpen={isOpenForArchiveDeckModal}
-        onOpenChange={onOpenChangeForArchiveDeckModal}
-        onRemove={handleRemove}
-      />
-
-      <UnarchiveDeckModal
-        deck={deck}
-        isOpen={isOpenForUnarchiveDeckModal}
-        onOpenChange={onOpenChangeForUnarchiveDeckModal}
-        onRemove={handleRemove}
       />
     </div>
   );

@@ -44,6 +44,7 @@ import {
   REOPEN_DECK_MODAL_WITH_RECORDS,
 } from "@app/utils/deckModalReopen";
 import { ZERO_DATE } from "@app/utils/date";
+import { refreshPrefetchedPages } from "@app/utils/routerCacheClient";
 import { writeSessionStorage } from "@app/utils/sessionStorageStore";
 import { useReturnTargetItem } from "@app/hooks/useReturnTargetItem";
 import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
@@ -198,8 +199,11 @@ export default function Decks({
     kizunaValidating && items.some((item) => !kizunaDecks.has(item.data.id));
   const kizunaLoading = kizunaInitialLoading || (!hasShownCards && kizunaMissing);
 
+  // 削除・アーカイブ・アーカイブの解除のあとに、カードを一覧から外す
   const handleRemove = (id: string) => {
     setItems((prev) => prev.filter((d) => d.data.id !== id));
+    // 利用中のデッキが変わると、ホームの相棒デッキも変わる
+    refreshPrefetchedPages();
   };
 
   /*
@@ -240,6 +244,9 @@ export default function Decks({
           },
         })),
       );
+
+      // ホームの相棒デッキはお気に入りのデッキを出す。先読みしたホームを捨てないと、変える前のデッキが残る
+      refreshPrefetchedPages();
 
       addToast({
         title: next ? "お気に入りに設定しました" : "お気に入りを解除しました",

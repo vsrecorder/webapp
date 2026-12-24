@@ -26,6 +26,7 @@ import PokemonSprite from "@app/components/atoms/PokemonSprite";
 import TagSelectorAccordion from "@app/components/organisms/Tag/TagSelectorAccordion";
 import { forgetInUseDeckList } from "@app/utils/deckListShape";
 import { triggerNotificationsRefresh } from "@app/utils/notificationEvents";
+import { refreshPrefetchedPages } from "@app/utils/routerCacheClient";
 import { scrollIntoViewAfterKeyboard } from "@app/utils/keyboard";
 import { MAX_DECK_NAME_LENGTH, countTextLength } from "@app/utils/textLength";
 import { normalizeDeckCode } from "@app/utils/deckCode";
@@ -308,6 +309,8 @@ export default function CreateDeckModal({
 
       onCreated();
       onClose();
+      // 利用中のデッキが増えると、ホームの相棒デッキも変わりうる
+      refreshPrefetchedPages();
     } catch (error) {
       console.error(error);
 

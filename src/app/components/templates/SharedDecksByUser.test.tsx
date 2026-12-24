@@ -17,11 +17,24 @@ import {
  */
 
 vi.mock("@app/components/organisms/DeckCodePost/DeckCodePostCard", () => ({
-  default: ({ post }: { post: DeckCodePostType }) => (
+  default: ({
+    post,
+    onChange,
+  }: {
+    post: DeckCodePostType;
+    onChange?: (post: DeckCodePostType) => void;
+  }) => (
     <div data-testid="post">
       {post.deck_name}
       <a href={`/shared_decks/${post.id}`}>詳細-{post.id}</a>
       <a href={`/shared_decks/users/${post.user.id}`}>投稿者-{post.id}</a>
+      {/* いいね・取り消しの結果(いいね数が変わった投稿)を一覧へ返す */}
+      <button onClick={() => onChange?.({ ...post, like_count: post.like_count + 1 })}>
+        いいね-{post.id}
+      </button>
+      <button onClick={() => onChange?.({ ...post, like_count: post.like_count - 1 })}>
+        取り消し-{post.id}
+      </button>
     </div>
   ),
 }));
@@ -121,3 +134,41 @@ describe("TemplateSharedDecksByUser の戻り", () => {
     expect(saved).toMatchObject({ anchorPostId: "server-1", userId: "u1" });
   });
 });
+
+/*
+ * 「もらったいいね」は投稿者の集計(サーバが数えた値)。カードでいいねを押してもそのままだと、
+ * カードのいいね数は増えるのに合計だけ押す前の数で残る。
+ */
+describe("TemplateSharedDecksByUser のもらったいいね", () => {
+  const liked = (id: string, likeCount: number) => ({ ...post(id), like_count: likeCount });
+  const withLikes = {
+    ...INITIAL,
+    like_count_total: 5,
+    posts: [liked("a", 2), liked("b", 3)],
+  } as unknown as DeckCodePostGetByUserIdResponseType;
+  const total = () => screen.getByText("もらったいいね").nextElementSibling?.textContent;
+
+  it("いいねを押した・取り消した分を、合計にもその場で足す", () => {
+    render(<TemplateSharedDecksByUser userId="u1" viewerId="viewer" initial={withLikes} />);
+    expect(total()).toBe("5");
+
+    fireEvent.click(screen.getByRole("button", { name: "いいね-a" }));
+    expect(total()).toBe("6");
+
+    fireEvent.click(screen.getByRole("button", { name: "いいね-b" }));
+    expect(total()).toBe("7");
+
+    fireEvent.click(screen.getByRole("button", { name: "取り消し-a" }));
+    expect(total()).toBe("6");
+  });
+
+  it("いいね数の変わらない差し替え(サーバの確定値が同じ)では、合計を動かさない", () => {
+    render(<TemplateSharedDecksByUser userId="u1" viewerId="viewer" initial={withLikes} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "いいね-a" }));
+    fireEvent.click(screen.getByRole("button", { name: "取り消し-a" }));
+
+    expect(total()).toBe("5");
+  });
+});
+

@@ -73,6 +73,7 @@ import { scrollIntoViewAfterKeyboard } from "@app/utils/keyboard";
 import { closingPassthroughClassNames } from "@app/utils/modal";
 import { refreshKizuna } from "@app/utils/kizunaClient";
 import { refreshPrefetchedPages } from "@app/utils/routerCacheClient";
+import { forgetDeckOptions } from "@app/utils/deckOptionsClient";
 import { formatJSTDateTimeWithWeekday, isZeroDate } from "@app/utils/date";
 import { useTagResolver } from "@app/hooks/useTagResolver";
 import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
@@ -321,6 +322,8 @@ export default function DisplayDeckCodesModal({
       refreshKizuna();
       // 先読みしたホームの相棒デッキ(スプライト・きずなLv.)・バッジには消す前の描画が残っているので捨てる
       refreshPrefetchedPages();
+      // 記録の作成の使用デッキの選択肢は、最新バージョンを持っている
+      forgetDeckOptions();
 
       // サーバはバージョンの削除と同時に、そのバージョンの投稿(みんなの公開デッキ)も
       // 取り下げる(DeckCode.Delete の UnpublishByDeckCodeId)。公開中の数を出している

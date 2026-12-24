@@ -37,6 +37,7 @@ import {
   reactSelectTheme,
 } from "@app/components/molecules/Select/reactSelectStyles";
 import { useTonamelEventCheck } from "@app/hooks/useTonamelEventCheck";
+import { DECK_OPTIONS_SWR_KEY } from "@app/utils/deckOptionsClient";
 import { forgetRecordLists } from "@app/utils/recordListShape";
 import { rememberRecordIfUnknown, rememberRecordShape } from "@app/utils/recordSkeletonHint";
 import { MatchNextTryType } from "@app/types/match_next_try";
@@ -547,7 +548,7 @@ export default function TemplateRecordCreate({
     data: deckData,
     error: deckError,
     isLoading: deckLoading,
-  } = useSWR<DeckGetAllType, Error>(`/api/decks/all`, fetcherForDeck, {
+  } = useSWR<DeckGetAllType, Error>(DECK_OPTIONS_SWR_KEY, fetcherForDeck, {
     revalidateOnFocus: false,
     // 先読みぶんは初回描画に使い、裏で取り直す(公式イベントと違って1KB程度で、
     // 直前に作ったデッキが載っていないと選べないため)

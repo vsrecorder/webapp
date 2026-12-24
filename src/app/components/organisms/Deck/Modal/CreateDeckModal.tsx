@@ -25,6 +25,7 @@ import { DeckCreateRequestType } from "@app/types/deck";
 import PokemonSprite from "@app/components/atoms/PokemonSprite";
 import TagSelectorAccordion from "@app/components/organisms/Tag/TagSelectorAccordion";
 import { forgetInUseDeckList } from "@app/utils/deckListShape";
+import { forgetDeckOptions } from "@app/utils/deckOptionsClient";
 import { triggerNotificationsRefresh } from "@app/utils/notificationEvents";
 import { refreshPrefetchedPages } from "@app/utils/routerCacheClient";
 import { scrollIntoViewAfterKeyboard } from "@app/utils/keyboard";
@@ -306,6 +307,8 @@ export default function CreateDeckModal({
 
       triggerNotificationsRefresh();
       forgetInUseDeckList();
+      // 記録の作成の使用デッキの選択肢に、登録する前の一覧を残さない
+      forgetDeckOptions();
 
       onCreated();
       onClose();

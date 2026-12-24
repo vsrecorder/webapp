@@ -28,6 +28,7 @@ import GameStreak from "@app/components/organisms/Match/GameStreak";
 import PokemonSpriteModal from "@app/components/organisms/Match/Modal/PokemonSpriteModal";
 
 import { useSessionStorageItem } from "@app/hooks/useSessionStorageItem";
+import { refreshPrefetchedPages } from "@app/utils/routerCacheClient";
 
 import {
   OpponentDeckMatchesGetResponseType,
@@ -52,7 +53,7 @@ import {
   specOfOpponentDeck,
   toOpponentDeckSpec,
 } from "@app/utils/opponentDecks";
-import { prefetchRecordSkeletonHint } from "@app/utils/recordSkeletonHint";
+import { forgetRecordNextTries, prefetchRecordSkeletonHint } from "@app/utils/recordSkeletonHint";
 import { writeSessionStorage } from "@app/utils/sessionStorageStore";
 import { getSpriteBySlot } from "@app/utils/spriteSlot";
 import { MAX_OPPONENTS_DECK_INFO_LENGTH, exceedsTextLength } from "@app/utils/textLength";
@@ -799,6 +800,19 @@ export default function OpponentDecks() {
         typeof key === "string" &&
         key.startsWith("/api/matches/opponent_deck_candidates"),
     );
+    if (updatedCount === 0) return;
+
+    // 記録の詳細の「前回の『次に試すこと』」は、対戦の相手のデッキ(表記・スプライト)も出す。
+    // 前に取った結果と骨格の手がかりを捨てて、次に開いたときに変更後の表記で出す
+    void mutateGlobal(
+      (key) => typeof key === "string" && key.startsWith("/api/matches/next_tries?"),
+      undefined,
+      { revalidate: false },
+    );
+    forgetRecordNextTries();
+    // 先読みしたホーム(記録中カード・対戦相手のデッキ分析・最近の記録)と、「戻る」で出る
+    // 記録の画面には、変更前の表記の描画が残っているので捨てる
+    refreshPrefetchedPages();
   }
 
   return (

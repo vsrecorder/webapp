@@ -17,6 +17,7 @@ import PokemonSprite from "@app/components/atoms/PokemonSprite";
 import { getDeckSpriteBySlot, sameSprites } from "@app/utils/deckSprite";
 import { notifyDeckCodeSpritesChanged } from "@app/utils/deckCodeSpriteClient";
 import { refreshRecordingNow } from "@app/utils/recordingNowClient";
+import { forgetDeckOptions } from "@app/utils/deckOptionsClient";
 import { useRevalidateDeckCodes } from "@app/hooks/useDeckCodes";
 import { DeckCodeType } from "@app/types/deck_code";
 import { useSyncOnChange } from "@app/hooks/useSyncOnChange";
@@ -253,6 +254,8 @@ export default function UpdateDeckModal({
       });
 
       announced = true;
+      // 記録の作成の使用デッキの選択肢に、変える前の名前・スプライトを残さない
+      forgetDeckOptions();
 
       setDeck({
         ...ret,

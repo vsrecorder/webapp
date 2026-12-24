@@ -28,6 +28,7 @@ import KizunaDeckSprites from "@app/components/molecules/KizunaDeckSprites";
 import ChoiceButtonGroup from "@app/components/molecules/ChoiceButtonGroup";
 import MatchMemoChips from "@app/components/molecules/MatchMemoChips";
 import { preloadRecordNextGymPrompt } from "@app/components/organisms/NextGym/RecordNextGymPrompt";
+import { DECK_OPTIONS_SWR_KEY } from "@app/utils/deckOptionsClient";
 import { forgetRecordLists } from "@app/utils/recordListShape";
 import { rememberRecordShape, rememberRecordMatchCount } from "@app/utils/recordSkeletonHint";
 import { MATCH_MEMO_MIN_ROWS, MATCH_MEMO_PLACEHOLDER } from "@app/utils/matchMemoTemplate";
@@ -232,7 +233,7 @@ export default function TemplateQuickRecordCreate({
   // サーバー側で取得済み(initialDecks)なら初回描画からデッキ候補を出し、裏で最新化する。
   // 取得できていなければ従来どおりクライアントで取りに行く。
   const { data: decks, isLoading: isDecksLoading } = useSWR<DeckData[]>(
-    `/api/decks/all`,
+    DECK_OPTIONS_SWR_KEY,
     fetchDecks,
     { revalidateOnFocus: false, fallbackData: initialDecks },
   );

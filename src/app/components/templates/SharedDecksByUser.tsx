@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import NextLink from "next/link";
 
@@ -126,7 +126,41 @@ function SharedDecksByUserList({
     SHARED_DECKS_USER_RETURN_KEY,
     { userId, posts, hasMore },
   );
-  const { user, postCount, likeCountTotal } = meta ?? toSummary(initial);
+  const summary = meta ?? toSummary(initial);
+  const { user, postCount } = summary;
+
+  /*
+   * 「もらったいいね」は、投稿者の集計(一覧を取るたびにサーバが数えた値)に、そのあとこの画面で
+   * 押した・取り消したいいねの分を足して出す。集計のままだと、カードのいいね数は変わるのに合計だけ
+   * 押す前の数で残る。一覧を取り直して新しい集計が届いたら、そこに入っているので足した分は捨てる。
+   */
+  // どの集計に足す分か。集計は取るたびに別のオブジェクトになるので、それで見分ける
+  const summarySource: object = meta ?? initial;
+  const [likeDelta, setLikeDelta] = useState({ source: summarySource, value: 0 });
+  const likeCountTotal =
+    summary.likeCountTotal + (likeDelta.source === summarySource ? likeDelta.value : 0);
+  const postsRef = useRef(posts);
+  const summarySourceRef = useRef(summarySource);
+  useEffect(() => {
+    postsRef.current = posts;
+    summarySourceRef.current = summarySource;
+  });
+  // 投稿カードは memo しているので、渡す関数の参照を固定する
+  const handlePostChange = useCallback(
+    (updated: DeckCodePostType) => {
+      const before = postsRef.current.find((post) => post.id === updated.id);
+      const diff = before ? updated.like_count - before.like_count : 0;
+      if (diff !== 0) {
+        const source = summarySourceRef.current;
+        setLikeDelta((prev) => ({
+          source,
+          value: (prev.source === source ? prev.value : 0) + diff,
+        }));
+      }
+      updatePost(updated);
+    },
+    [updatePost],
+  );
 
   const loginModal = useDisclosure();
   const [loginTitle, setLoginTitle] = useState("ログインが必要です");
@@ -193,7 +227,7 @@ function SharedDecksByUserList({
             <DeckCodePostCard
               post={post}
               viewerId={viewerId}
-              onChange={updatePost}
+              onChange={handlePostChange}
               onRequireLogin={requireLogin}
               imageLoading={index < 2 ? "eager" : "lazy"}
             />

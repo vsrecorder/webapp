@@ -10,6 +10,8 @@ import TagSelector from "@app/components/organisms/Tag/TagSelector";
 import { updateRecordFields } from "@app/components/organisms/Record/updateRecord";
 import { RECORD_SETTING_DESCRIPTIONS } from "@app/components/organisms/Record/recordSettings";
 
+import { useTagResolver } from "@app/hooks/useTagResolver";
+
 import { RecordGetByIdResponseType } from "@app/types/record";
 
 type Props = {
@@ -49,6 +51,8 @@ export default function RecordTagSetting({
     (record.tags ?? []).map((tag) => tag.id),
   );
   const [isSaving, setIsSaving] = useState(false);
+  // この端末で消した・名前を変えたタグを、記録に埋め込まれた古いタグへ当てる
+  const resolveTags = useTagResolver();
 
   // 保存リクエストの組み立てには記録の最新値が要る(他の設定の更新で差し替わるため)。
   // 描画中に ref へ書かず、コミット時(レイアウトエフェクト)に追随させる。
@@ -161,6 +165,9 @@ export default function RecordTagSetting({
       <TagSelector
         selectedTagIds={tagIds}
         onChange={handleChange}
+        // 付与済みのタグは記録が持っている。タグ一覧の到着を待つと、届いたときに折り返しの行が
+        // 増えて下がずれる
+        knownTags={resolveTags(record.tags) ?? undefined}
         showLabel={false}
         presetCategory="placement"
       />

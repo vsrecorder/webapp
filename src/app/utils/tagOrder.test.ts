@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { sortTagsPresetFirst } from "@app/utils/tagOrder";
+import { sortTagsPresetFirst, splitPlacementTag } from "@app/utils/tagOrder";
 
 import { TagType } from "@app/types/tag";
 
@@ -58,5 +58,22 @@ describe("sortTagsPresetFirst", () => {
     expect(sortTagsPresetFirst([])).toEqual([]);
     expect(sortTagsPresetFirst(undefined)).toEqual([]);
     expect(sortTagsPresetFirst(null)).toEqual([]);
+  });
+});
+
+describe("splitPlacementTag", () => {
+  it("大会順位を1つだけ分け、残りは並びのまま返す", () => {
+    const { placementTag, chipTags } = splitPlacementTag([
+      tag("調整中", false),
+      tag("優勝", true),
+      tag("ベスト4", true),
+    ]);
+
+    expect(placementTag?.name).toBe("優勝");
+    expect(names(chipTags)).toEqual(["調整中", "ベスト4"]);
+  });
+
+  it("タグが無ければ、順位なし・空の並び", () => {
+    expect(splitPlacementTag(undefined)).toEqual({ placementTag: undefined, chipTags: [] });
   });
 });

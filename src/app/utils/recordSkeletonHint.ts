@@ -1,5 +1,10 @@
+import { EventKind } from "@app/components/molecules/EventIcon";
+import { RecordGetByIdResponseType } from "@app/types/record";
+import { REGULATION_ID_STANDARD } from "@app/types/regulation";
+import { TagType } from "@app/types/tag";
+
 /*
- * 記録の骨格を実体に合わせるための手がかり(使用デッキの有無・対戦の件数)を、
+ * 記録の骨格を実体に合わせるための手がかり(使用デッキの有無・対戦の件数・タグなど)を、
  * 画面(タブ)が開いているあいだだけ覚えておく。
  *
  * 記録詳細の骨格は記録を取る前に出すため、何も知らないと「使用デッキ登録済み・対戦3件」の
@@ -10,24 +15,65 @@
  * おらず、サーバの描画とも食い違わない(そのときの手がかりはサーバが取る。
  * RecordSkeletonHintProvider)。サーバでは利用者どうしで混ざるので覚えない。
  */
-export type RecordSkeletonHint = {
+
+// 記録だけから決まる形
+export type RecordShape = {
   // 使用デッキが登録されているか
-  hasDeck?: boolean;
+  hasDeck: boolean;
+  // 集計対象外か(最上部に帯が出る)
+  ignoreStats: boolean;
+  // イベントの種別。補足行の本数と、種別のチップの有無が変わる
+  eventKind: EventKind;
+  // レギュレーションの補足行が出るか(スタンダード以外)
+  showsRegulation: boolean;
+  // 付与されているタグ。折り返しの行数は名前の長さで決まるので、件数ではなく中身を持つ
+  tags: TagType[];
+};
+
+export type RecordSkeletonHint = Partial<RecordShape> & {
   // 対戦の件数
   matchCount?: number;
 };
 
-const hasDeckByRecordId = new Map<string, boolean>();
-const matchCountByRecordId = new Map<string, number>();
+export function recordShape(
+  record: Pick<
+    RecordGetByIdResponseType,
+    | "deck_id"
+    | "ignore_stats_flg"
+    | "official_event_id"
+    | "tonamel_event_id"
+    | "regulation_id"
+    | "tags"
+  >,
+): RecordShape {
+  return {
+    hasDeck: !!record.deck_id,
+    ignoreStats: !!record.ignore_stats_flg,
+    eventKind: record.official_event_id
+      ? "official"
+      : record.tonamel_event_id
+        ? "tonamel"
+        : "unofficial",
+    showsRegulation: !!record.regulation_id && record.regulation_id !== REGULATION_ID_STANDARD,
+    tags: record.tags ?? [],
+  };
+}
 
-export function rememberRecordDeck(recordId: string, deckId: string | null | undefined): void {
+const hintByRecordId = new Map<string, RecordSkeletonHint>();
+
+function remember(recordId: string, hint: RecordSkeletonHint): void {
   if (typeof window === "undefined" || !recordId) return;
-  hasDeckByRecordId.set(recordId, !!deckId);
+  hintByRecordId.set(recordId, { ...hintByRecordId.get(recordId), ...hint });
+}
+
+export function rememberRecordShape(
+  record: Parameters<typeof recordShape>[0] & { id: string },
+): void {
+  remember(record.id, recordShape(record));
 }
 
 export function rememberRecordMatchCount(recordId: string, count: number): void {
-  if (typeof window === "undefined" || !recordId) return;
-  matchCountByRecordId.set(recordId, count);
+  remember(recordId, { matchCount: count });
 }
 
 /*
@@ -35,25 +81,12 @@ export function rememberRecordMatchCount(recordId: string, count: number): void 
  * (「続きを記録」バー。対戦や使用デッキを変えた直後は、取り直しが終わるまで古い)。
  * 分からないことは undefined で渡す(覚えない)。
  */
-export function rememberRecordIfUnknown(
-  recordId: string,
-  { hasDeck, matchCount }: RecordSkeletonHint,
-): void {
-  if (typeof window === "undefined" || !recordId) return;
-  if (hasDeck !== undefined && !hasDeckByRecordId.has(recordId)) {
-    hasDeckByRecordId.set(recordId, hasDeck);
-  }
-  if (matchCount !== undefined && !matchCountByRecordId.has(recordId)) {
-    matchCountByRecordId.set(recordId, matchCount);
-  }
+export function rememberRecordIfUnknown(recordId: string, hint: RecordSkeletonHint): void {
+  const known = Object.entries(hint).filter(([, value]) => value !== undefined);
+  remember(recordId, { ...Object.fromEntries(known), ...hintByRecordId.get(recordId) });
 }
 
-// 覚えていない記録は undefined(骨格は登録ありの形で描く)
-export function recordHasDeckHint(recordId: string | null | undefined): boolean | undefined {
-  return recordId ? hasDeckByRecordId.get(recordId) : undefined;
-}
-
-// 覚えていない記録は undefined(骨格は既定の件数で描く)
-export function recordMatchCountHint(recordId: string | null | undefined): number | undefined {
-  return recordId ? matchCountByRecordId.get(recordId) : undefined;
+// このタブで覚えていること。覚えていない項目は入らない(骨格は既定の形で描く)
+export function recordSkeletonHint(recordId: string | null | undefined): RecordSkeletonHint {
+  return (recordId && hintByRecordId.get(recordId)) || {};
 }

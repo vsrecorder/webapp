@@ -29,7 +29,7 @@ import HScrollRow from "@app/components/atoms/HScrollRow";
 import KizunaDeckSprites from "@app/components/molecules/KizunaDeckSprites";
 import ChoiceButtonGroup from "@app/components/molecules/ChoiceButtonGroup";
 import MatchMemoChips from "@app/components/molecules/MatchMemoChips";
-import { rememberRecordDeck, rememberRecordMatchCount } from "@app/utils/recordSkeletonHint";
+import { rememberRecordShape, rememberRecordMatchCount } from "@app/utils/recordSkeletonHint";
 import { MATCH_MEMO_MIN_ROWS, MATCH_MEMO_PLACEHOLDER } from "@app/utils/matchMemoTemplate";
 import OfficialEventGuideNote from "@app/components/molecules/OfficialEventGuideNote";
 import PokemonSpriteSelectButton from "@app/components/molecules/PokemonSpriteSelectButton";
@@ -488,8 +488,8 @@ export default function TemplateQuickRecordCreate({
 
       // 記録と対戦がそろった。ここから先で失敗しても、もう一度押して作り直させない
       savedRecordId = record.id;
-      // 遷移先の骨格を、使用デッキの有無と対戦の件数(このフォームは必ず1件)に合わせる
-      rememberRecordDeck(record.id, record.deck_id);
+      // 遷移先の骨格を、この記録の形と対戦の件数(このフォームは必ず1件)に合わせる
+      rememberRecordShape(record);
       rememberRecordMatchCount(record.id, 1);
       savedPartsRef.current = {};
 

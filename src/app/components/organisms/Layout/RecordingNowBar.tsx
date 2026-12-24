@@ -213,7 +213,7 @@ export default function RecordingNowBar() {
   );
 
   /*
-   * 遷移先の骨格を、使用デッキの有無と対戦の件数に合わせる(集計が取れていなければ件数は渡さない)。
+   * 遷移先の骨格を、記録の形(使用デッキの有無・タグなど)と対戦の件数に合わせる(集計が取れていなければ件数は渡さない)。
    *
    * このタブで一度開いた記録は、そのとき覚えたことを優先する。対戦や使用デッキを変えた直後は、
    * バーの取り直しが終わるまで(失敗すればその後も)バーのほうが古い。
@@ -222,7 +222,7 @@ export default function RecordingNowBar() {
     if (recording === null) return;
 
     rememberRecordIfUnknown(recording.recordId, {
-      hasDeck: recording.hasDeck,
+      ...recording.shape,
       matchCount: recording.hasSummary ? recording.total : undefined,
     });
   }

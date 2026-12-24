@@ -1,12 +1,19 @@
 import { Card, Skeleton } from "@heroui/react";
 
+import ChipSkeleton from "@app/components/atoms/ChipSkeleton";
+import { EventKind } from "@app/components/molecules/EventIcon";
 import DeckSpritesSkeleton from "@app/components/molecules/Skeleton/DeckSpritesSkeleton";
+import TagChips from "@app/components/molecules/TagChips";
 import MatchSkeleton from "@app/components/organisms/Match/Skeleton/MatchSkeleton";
+import EventKindChip from "@app/components/organisms/Record/Hero/EventKindChip";
 import RecordStatPanelSkeleton from "@app/components/organisms/Record/Hero/RecordStatPanelSkeleton";
 import {
   HERO_INFO_COL_CLASS,
   heroColRowStyle,
 } from "@app/components/organisms/Record/Hero/heroColumns";
+import IgnoreStatsBanner from "@app/components/organisms/Record/IgnoreStatsBanner";
+import { TagType } from "@app/types/tag";
+import { splitPlacementTag } from "@app/utils/tagOrder";
 
 /*
  * 区画の見出し(「使用デッキ」「対戦結果」)の骨格。
@@ -27,12 +34,17 @@ export function SectionLabelSkeleton({ text }: { text: string }) {
 
 type Props = {
   /*
-   * イベント情報パネルに出す補足行の本数。
-   * 補足行(会場・開始時刻・対戦環境など)はイベント側のデータから作るため、
-   * 公式イベントでは3行前後、Tonamel・自由形式では基本0行になる。
-   * 記録の参照先IDは取得前から分かるので、呼び出し側で本数を渡して実体に寄せる。
+   * イベントの種別。補足行(会場・開始時刻・対戦環境)はイベント側のデータから作るため、
+   * 公式イベントでは3行前後、Tonamel・自由形式では0行になる。種別のチップは逆に、
+   * 公式イベントだけ持たない。分からないときは、いちばん多い公式イベントの形にする。
    */
-  metaRows?: number;
+  eventKind?: EventKind;
+  // レギュレーションの補足行が出るか(スタンダード以外の記録)
+  showsRegulation?: boolean;
+  // 集計対象外の記録か。カードの上に帯が1枚増える
+  ignoreStats?: boolean;
+  // 付与されているタグ。大会順位(右上のバッジ)以外がチップ行に並ぶ
+  tags?: TagType[];
   /*
    * 対戦結果を編集できる画面か(記録詳細ページ=true / 記録情報モーダル=false)。
    * 実体は編集可だと並び替えボタンで行が高くなり(48→62px)、末尾に「対戦結果を追加する」も
@@ -59,12 +71,18 @@ type Props = {
  * 補足行 15.125px × 本数 / チップ 20px、間隔は mt-1・mt-2・gap-0.5)。
  */
 export default function RecordHeroSkeleton({
-  metaRows = 3,
+  eventKind = "official",
+  showsRegulation = false,
+  ignoreStats = false,
+  tags,
   matchesEditable = false,
   hasDeck = true,
   matchCount,
 }: Props) {
-  return (
+  const metaRows = (eventKind === "official" ? 3 : 0) + (showsRegulation ? 1 : 0);
+  const { chipTags } = splitPlacementTag(tags);
+
+  const card = (
     <Card shadow="sm" className="relative w-full overflow-hidden bg-content1">
       {/* アクセント枠線(実態はカード外周全体の枠線。種別色は取得後に決まるため
           スケルトンではニュートラル色で表示する) */}
@@ -109,9 +127,17 @@ export default function RecordHeroSkeleton({
                 </div>
               )}
 
-              {/* チップ行は置かない。公式イベントは種別チップを持たず、大会順位のタグは
-                  右上のメダルバッジへ抜けるため、実体では空行になって消えることが大半。
-                  ここに枠を作ると骨格だけ 28px 高くなる。 */}
+              {/* チップ行。実体と同じく、並べるものが無ければ行ごと消す(空けておくと
+                  骨格だけ 28px 高くなる)。タグが多いと折り返してパネルが伸びるので、
+                  実体と同じチップの大きさで並べる */}
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 empty:hidden">
+                {eventKind !== "official" && (
+                  <ChipSkeleton>
+                    <EventKindChip kind={eventKind} />
+                  </ChipSkeleton>
+                )}
+                <TagChips tags={chipTags} skeleton />
+              </div>
             </div>
           </div>
 
@@ -151,5 +177,15 @@ export default function RecordHeroSkeleton({
         </div>
       </div>
     </Card>
+  );
+
+  // 帯は中身の決まった文言なので実物を出す(実体の HeroShell と同じ並び・同じ間隔)
+  return ignoreStats ? (
+    <div className="flex w-full flex-col gap-3">
+      <IgnoreStatsBanner />
+      {card}
+    </div>
+  ) : (
+    card
   );
 }

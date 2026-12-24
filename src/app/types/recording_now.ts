@@ -1,5 +1,6 @@
 import { EventKind } from "@app/components/molecules/EventIcon";
 import { RecordCardDeckType } from "@app/types/record";
+import { RecordShape } from "@app/utils/recordSkeletonHint";
 
 /*
  * 画面下に常駐する「続きを記録」バーに出すぶんの、記録中のイベント。
@@ -23,8 +24,8 @@ export type RecordingNowBarType = {
   draws: number;
   // 集計が取れたか。false のときは勝敗を出さない(0勝0敗と誤解させないため)
   hasSummary: boolean;
-  // 使用デッキが登録されているか。deck は取得に失敗したときも null になるので分けて持つ
-  hasDeck: boolean;
+  // 遷移先(記録詳細)の骨格を合わせるための、記録の形。バーの表示には使わない
+  shape: RecordShape;
   // 使用デッキ(名前とスプライト)。未登録・取得失敗なら null(バーはデッキを出さない)
   deck: Pick<RecordCardDeckType, "name" | "pokemon_sprites"> | null;
 };

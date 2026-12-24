@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import RecordHero from "@app/components/organisms/Record/Hero/RecordHero";
 
-import { recordHasDeckHint } from "@app/utils/recordSkeletonHint";
+import { recordSkeletonHint } from "@app/utils/recordSkeletonHint";
 import { summarizeMatches } from "@app/utils/matchStats";
 import { RecordGetByIdResponseType } from "@app/types/record";
 
@@ -238,7 +238,7 @@ describe("RecordHero", () => {
       <RecordHero record={record} setRecord={() => {}} stats={summarizeMatches([])} />,
     );
     await waitFor(() => expect(within(container).getByText("未登録")).toBeTruthy());
-    expect(recordHasDeckHint(record.id)).toBe(false);
+    expect(recordSkeletonHint(record.id).hasDeck).toBe(false);
 
     // 詳細ページでデッキを登録したら、次に開くときは「登録あり」の骨格にする
     rerender(
@@ -249,7 +249,42 @@ describe("RecordHero", () => {
       />,
     );
     await waitFor(() => expect(within(container).getByText("リザードンex")).toBeTruthy());
-    expect(recordHasDeckHint(record.id)).toBe(true);
+    expect(recordSkeletonHint(record.id).hasDeck).toBe(true);
+  });
+
+  it("集計対象外・タグも、変えるたびに骨格の手がかりとして覚え直す", async () => {
+    stubEventFetch();
+    const shown = { ...record, id: "record-shape" };
+
+    const { container, rerender } = render(
+      <RecordHero record={shown} setRecord={() => {}} stats={summarizeMatches([])} />,
+    );
+    await waitFor(() => expect(within(container).getByText("未登録")).toBeTruthy());
+    expect(recordSkeletonHint("record-shape")).toMatchObject({ ignoreStats: false, tags: [] });
+
+    const tags = [{ id: "t1", name: "調整中", color: "", text_color: "", preset_flg: false }];
+    rerender(
+      <RecordHero
+        record={{ ...shown, ignore_stats_flg: true, tags } as unknown as typeof record}
+        setRecord={() => {}}
+        stats={summarizeMatches([])}
+      />,
+    );
+    expect(recordSkeletonHint("record-shape")).toMatchObject({ ignoreStats: true, tags });
+  });
+
+  // 帯が実体で初めて出ると、カード1枚ぶん下がずれる
+  it("集計対象外の記録では、イベントを待つあいだの骨格にも帯を出す", () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+
+    const { container } = render(
+      <RecordHero
+        record={{ ...record, ignore_stats_flg: true }}
+        setRecord={() => {}}
+        stats={summarizeMatches([])}
+      />,
+    );
+    expect(within(container).getByText("この記録は戦績集計に含まれていません")).toBeTruthy();
   });
 
   it("使用デッキが登録済みならデッキ名を出す", async () => {

@@ -5,8 +5,8 @@ import { auth } from "@app/auth";
 
 import { RECORDING_DISMISSED_COOKIE } from "@app/utils/recordingNow";
 import { getRecordingNow } from "@app/utils/recordingNowServer";
+import { recordShape } from "@app/utils/recordSkeletonHint";
 import { RecordingNowBarType } from "@app/types/recording_now";
-import { EventKind } from "@app/components/molecules/EventIcon";
 
 /*
  * いま記録中のイベント。画面下に常駐する「続きを記録」バーが使う。
@@ -34,18 +34,13 @@ export async function GET() {
 
     const record = data.record;
     // 記録は公式 / Tonamel / 自由形式のいずれか1つに紐づく
-    const eventKind: EventKind =
-      record.official_event_id !== 0
-        ? "official"
-        : record.tonamel_event_id !== ""
-          ? "tonamel"
-          : "unofficial";
+    const shape = recordShape(record);
 
     const recording: RecordingNowBarType = {
       recordId: record.id,
       eventTitle: data.eventTitle,
       eventIconUrl: data.eventIconUrl,
-      eventKind,
+      eventKind: shape.eventKind,
       venue: data.venue,
       total: data.summary?.total ?? 0,
       wins: data.summary?.wins ?? 0,
@@ -53,7 +48,7 @@ export async function GET() {
       draws: data.summary?.draws ?? 0,
       // 集計が取れなかったときは勝敗を出さない(0勝0敗と誤解させない)。カードと同じ扱い
       hasSummary: data.summary !== null,
-      hasDeck: !!record.deck_id,
+      shape,
       // 使用デッキはカード用に getRecordingNow が取り済み。ここでは詰め替えるだけで往復は増えない
       deck: data.deck ? { name: data.deck.name, pokemon_sprites: data.deck.pokemon_sprites } : null,
     };

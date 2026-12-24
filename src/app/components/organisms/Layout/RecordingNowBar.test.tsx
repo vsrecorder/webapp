@@ -4,6 +4,7 @@ import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RecordingNowBarType } from "@app/types/recording_now";
+import { TagType } from "@app/types/tag";
 import { OPEN_CREATE_MATCH_RECORD_ID } from "@app/utils/createMatchIntent";
 import {
   RECORDING_BAR_HIDDEN_KEY,
@@ -11,9 +12,8 @@ import {
   recordingBarHiddenValue,
 } from "@app/utils/recordingNow";
 import {
-  recordHasDeckHint,
-  recordMatchCountHint,
-  rememberRecordDeck,
+  recordSkeletonHint,
+  rememberRecordIfUnknown,
   rememberRecordMatchCount,
 } from "@app/utils/recordSkeletonHint";
 
@@ -71,7 +71,13 @@ const recording: RecordingNowBarType = {
   losses: 1,
   draws: 0,
   hasSummary: true,
-  hasDeck: true,
+  shape: {
+    hasDeck: true,
+    ignoreStats: false,
+    eventKind: "official",
+    showsRegulation: false,
+    tags: [],
+  },
   deck: { name: "リザードンex", pokemon_sprites: [{ id: "0006", position: 1 }] },
 };
 
@@ -239,7 +245,7 @@ describe("RecordingNowBar", () => {
 
     fireEvent.click(await screen.findByText("対戦追加"));
 
-    expect(recordMatchCountHint("bar-hint-1")).toBe(4);
+    expect(recordSkeletonHint("bar-hint-1").matchCount).toBe(4);
   });
 
   it("イベント名のリンクでも、対戦の件数を覚える", async () => {
@@ -247,10 +253,10 @@ describe("RecordingNowBar", () => {
     renderBar();
 
     const link = await screen.findByRole("link", { name: "ジムバトルの記録を開く" });
-    expect(recordMatchCountHint("bar-hint-2")).toBeUndefined();
+    expect(recordSkeletonHint("bar-hint-2").matchCount).toBeUndefined();
     fireEvent.click(link);
 
-    expect(recordMatchCountHint("bar-hint-2")).toBe(4);
+    expect(recordSkeletonHint("bar-hint-2").matchCount).toBe(4);
   });
 
   it("集計が取れなかったときは、対戦の件数を覚えない（0件と混ぜない）", async () => {
@@ -261,18 +267,29 @@ describe("RecordingNowBar", () => {
 
     fireEvent.click(await screen.findByText("対戦追加"));
 
-    expect(recordMatchCountHint("bar-hint-3")).toBeUndefined();
+    expect(recordSkeletonHint("bar-hint-3").matchCount).toBeUndefined();
   });
 
   it("使用デッキが未登録なら、骨格のためにそれも覚える", async () => {
     mockFetch({
-      recording: { ...recording, recordId: "bar-hint-5", hasDeck: false, deck: null },
+      recording: { ...recording, recordId: "bar-hint-5", deck: null, shape: { ...recording.shape, hasDeck: false } },
     });
     renderBar();
 
     fireEvent.click(await screen.findByText("対戦追加"));
 
-    expect(recordHasDeckHint("bar-hint-5")).toBe(false);
+    expect(recordSkeletonHint("bar-hint-5").hasDeck).toBe(false);
+  });
+
+  it("集計対象外・タグも、骨格のために覚える", async () => {
+    const tag = { id: "t1", name: "調整中", color: "", text_color: "", preset_flg: false };
+    const shape = { ...recording.shape, ignoreStats: true, tags: [tag as unknown as TagType] };
+    mockFetch({ recording: { ...recording, recordId: "bar-hint-8", shape } });
+    renderBar();
+
+    fireEvent.click(await screen.findByText("対戦追加"));
+
+    expect(recordSkeletonHint("bar-hint-8")).toMatchObject({ ignoreStats: true, tags: [tag] });
   });
 
   it("使用デッキの取得に失敗しただけなら、未登録とは覚えない", async () => {
@@ -281,20 +298,20 @@ describe("RecordingNowBar", () => {
 
     fireEvent.click(await screen.findByText("対戦追加"));
 
-    expect(recordHasDeckHint("bar-hint-6")).toBe(true);
+    expect(recordSkeletonHint("bar-hint-6").hasDeck).toBe(true);
   });
 
   // 使用デッキを登録した直後は、バーの取り直しが終わるまで詳細ページで覚えたほうが新しい
   it("このタブで登録ありと覚えていれば、バーの「未登録」で上書きしない", async () => {
-    rememberRecordDeck("bar-hint-7", "deck-1");
+    rememberRecordIfUnknown("bar-hint-7", { hasDeck: true });
     mockFetch({
-      recording: { ...recording, recordId: "bar-hint-7", hasDeck: false, deck: null },
+      recording: { ...recording, recordId: "bar-hint-7", deck: null, shape: { ...recording.shape, hasDeck: false } },
     });
     renderBar();
 
     fireEvent.click(await screen.findByText("対戦追加"));
 
-    expect(recordHasDeckHint("bar-hint-7")).toBe(true);
+    expect(recordSkeletonHint("bar-hint-7").hasDeck).toBe(true);
   });
 
   // 対戦を足した・消した直後は、バーの取り直しが終わるまで詳細ページで覚えた件数のほうが新しい
@@ -305,7 +322,7 @@ describe("RecordingNowBar", () => {
 
     fireEvent.click(await screen.findByText("対戦追加"));
 
-    expect(recordMatchCountHint("bar-hint-4")).toBe(3);
+    expect(recordSkeletonHint("bar-hint-4").matchCount).toBe(3);
   });
 
   /*

@@ -44,7 +44,7 @@ import { RecordGetByIdResponseType } from "@app/types/record";
 import { MatchGetResponseType, MatchOrderItemType } from "@app/types/match";
 
 import PokemonSprite from "@app/components/atoms/PokemonSprite";
-import { recordMatchCountHint } from "@app/utils/recordSkeletonHint";
+import { recordSkeletonHint } from "@app/utils/recordSkeletonHint";
 import { getSpriteBySlot } from "@app/utils/spriteSlot";
 import { hasPrizeCards } from "@app/utils/match";
 import { useTagResolver } from "@app/hooks/useTagResolver";
@@ -331,7 +331,7 @@ export default function Matches({
   const resolveTags = useTagResolver();
   const [selectedMatch, setSelectedMatch] = useState<MatchGetResponseType | null>(null);
   // 骨格の行数。件数が分かっている記録では実体に合わせる
-  const [matchCountHint] = useState(() => recordMatchCountHint(record?.id));
+  const [matchCountHint] = useState(() => recordSkeletonHint(record?.id).matchCount);
   // 編集モーダルを開いたとき、メモに用意しておく行の型(openEdit から開いたときだけ入る)
   const [memoLinePrefix, setMemoLinePrefix] = useState<string | null>(null);
 

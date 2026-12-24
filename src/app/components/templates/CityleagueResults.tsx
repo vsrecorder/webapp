@@ -16,7 +16,8 @@ import {
   cityleagueTabToLeagueType,
 } from "@app/utils/cityleagueListPrefs";
 import { CityleagueListInitialData } from "@app/utils/cityleagueListServer";
-import { writeCityleagueSelectedTab } from "@app/utils/cityleagueSelectedTab";
+import { readCityleagueSelectedTab, writeCityleagueSelectedTab } from "@app/utils/cityleagueSelectedTab";
+import { useClientValue } from "@app/hooks/useClientValue";
 import { TOP_CHROME } from "@app/utils/headerBar";
 import { TAB_PILL_UNTIL_MEASURED } from "@app/utils/tabPill";
 
@@ -29,7 +30,8 @@ type Props = {
   latestSection?: React.ReactNode;
   // サーバで取った initialTab のタブの1ページ目。無ければクライアントで取る
   initial?: CityleagueListInitialData | null;
-  // サーバが cookie から読んだ選択中タブ(cityleagueListPrefs)。initial はこのタブのぶん
+  // サーバが cookie から読んだ選択中タブ(cityleagueListPrefs)。initial はこのタブのぶん。
+  // 使い回されたサーバ描画では、いま選んでいるタブと違うことがある(下の startTab)
   initialTab?: CityleagueTab;
 };
 
@@ -39,10 +41,17 @@ export default function TemplateCityleagueResults({
   initial,
   initialTab = DEFAULT_CITYLEAGUE_TAB,
 }: Props) {
-  // サーバ描画と同じタブから始める(cookie に無ければオープンリーグ)。
-  // 以前は sessionStorage からマウント後に復元していたので、別のタブを選んでいた人には
-  // オープンリーグの結果が一瞬出てから切り替わって見えていた
-  const [selectedKey, setSelectedKey] = useState<CityleagueTab>(initialTab);
+  /*
+   * 選択中のタブ。サーバ描画とハイドレーションでは、サーバが cookie から読んだタブ(cookie に
+   * 無ければオープンリーグ)から始める。以前は sessionStorage からマウント後に復元していたので、
+   * 別のタブを選んでいた人にはオープンリーグの結果が一瞬出てから切り替わって見えていた。
+   *
+   * アプリの中の移動で現れたときは、ブラウザの cookie を読み直したタブから始める。ルーターは
+   * 前に開いたときのサーバ描画を使い回す(ブラウザの戻る、または離れてすぐ開き直したとき)ので、
+   * その間にタブを切り替えていると initialTab は古く、オープンリーグに戻って見えていた。
+   */
+  const startTab = useClientValue(readCityleagueSelectedTab, initialTab);
+  const [selectedKey, setSelectedKey] = useState<CityleagueTab>(startTab);
 
   /*
    * 一度でも選んだタブ。選んだタブの一覧(CityleagueResults)だけをマウントし、
@@ -55,7 +64,7 @@ export default function TemplateCityleagueResults({
    * (スクロール位置・読み込んだページも保たれる)。
    */
   const [mountedTabs, setMountedTabs] = useState<ReadonlySet<CityleagueTab>>(
-    () => new Set([initialTab]),
+    () => new Set([startTab]),
   );
 
   // タブごとのスクロール位置を保存

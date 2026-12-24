@@ -4,6 +4,8 @@ import { auth } from "@app/auth";
 
 import Providers from "@app/components/organisms/Layout/Providers";
 
+import CityleagueResultHintPrefetcher from "@app/components/organisms/Cityleague/CityleagueResultHintPrefetcher";
+
 import Header from "@app/components/organisms/Layout/Header";
 import Navigation from "@app/components/organisms/Layout/Navigation";
 import PwaBanners from "@app/components/molecules/PWA/PwaBanners";
@@ -68,6 +70,8 @@ export default async function TemplateLayout({
           同じ位置に出るので、重ねずにどちらを出すかは PwaBanners が決める */}
       <PwaBanners iconUrl={homeScreenIconUrl} userId={session?.user.id ?? null} />
       <ServiceWorkerRegister />
+      {/* 個別ページへのリンクに触れた時点で、その大会の骨格の手がかりを取りに行く */}
+      <CityleagueResultHintPrefetcher />
       {DevToolsDragFix && <DevToolsDragFix />}
     </Providers>
   );

@@ -48,6 +48,10 @@ export function classifiedDeckNames(
 
 const hintByEventId = new Map<number, CityleagueResultSkeletonHint>();
 
+// サーバが作った手がかりを覚えている大会。入賞の全員と呼び名が入っているので、
+// リンク元が覚えようとするもの(9位以下は人数だけ・分類の無いデッキの呼び名は無い)で上書きしない
+const serverHintEventIds = new Set<number>();
+
 /*
  * 一覧から個別ページへ進む直前に、一覧で分かっていることを覚えておく。読むのは loading.tsx。
  *
@@ -60,6 +64,7 @@ export function rememberCityleagueResult(
   archetypes: DeckArchetypeMap = {},
 ): void {
   if (typeof window === "undefined") return;
+  if (serverHintEventIds.has(result.official_event_id)) return;
 
   // 一覧の1ページ目は9位以下を落としている(cityleagueListServer)。人数だけ戻す
   const { count = 0, deck_code_count = 0 } = result.unlisted ?? {};
@@ -82,6 +87,7 @@ export function rememberCityleagueEvent(
   event: CityleagueDetailEvent,
 ): void {
   if (typeof window === "undefined") return;
+  if (serverHintEventIds.has(officialEventId)) return;
 
   hintByEventId.set(officialEventId, { ...hintByEventId.get(officialEventId), event });
 }
@@ -143,7 +149,7 @@ export function findPackedCityleagueEvent(
   return undefined;
 }
 
-// サーバが取った手がかり。入賞の全員が入っているので、一覧で覚えたもの(9位以下は人数だけ)より優先する
+// サーバが作った手がかり。入賞の全員が入っているので、一覧で覚えたもの(9位以下は人数だけ)より優先する
 export function rememberCityleagueResultHint(
   officialEventId: number,
   hint: CityleagueResultSkeletonHint,
@@ -151,6 +157,54 @@ export function rememberCityleagueResultHint(
   if (typeof window === "undefined") return;
 
   hintByEventId.set(officialEventId, { ...hintByEventId.get(officialEventId), ...hint });
+  serverHintEventIds.add(officialEventId);
+}
+
+// /cityleague_results/[id]/skeleton_hint の応答。手がかりを作れない大会(結果が無いなど)は null
+export type CityleagueResultSkeletonHintResponse = {
+  hint: CityleagueResultSkeletonHint | null;
+};
+
+// 個別ページのパスなら、その大会の ID
+export function cityleagueResultEventIdOfPath(pathname: string): number | undefined {
+  const matched = /^\/cityleague_results\/(\d+)$/.exec(pathname);
+
+  return matched ? Number(matched[1]) : undefined;
+}
+
+// 取りに行った時刻。押し直しのたびに取り直さない
+const hintRequestedAt = new Map<number, number>();
+const HINT_REUSE_MS = 60_000;
+
+/*
+ * リンク先の個別ページの手がかりを、サーバへ取りに行く(CityleagueResultHintPrefetcher が、
+ * リンクに指が触れた時点で呼ぶ)。
+ *
+ * 骨格(loading.tsx)は押した瞬間に出て、出るときに覚えていることを読む。指が触れてから離れるまで
+ * (0.1 秒前後)に届けば、骨格は入賞の全員と呼び名の入った、実体と同じ形になる。間に合わなければ、
+ * 今までどおりリンク元が覚えたことで出る(遅れて届いたぶんは、次に開くときに使う)。
+ * 取れなくても何も起きない。
+ */
+export function prefetchCityleagueResultHint(officialEventId: number): void {
+  if (typeof window === "undefined") return;
+
+  const requestedAt = hintRequestedAt.get(officialEventId);
+  if (requestedAt !== undefined && Date.now() - requestedAt < HINT_REUSE_MS) return;
+  hintRequestedAt.set(officialEventId, Date.now());
+
+  fetch(`/cityleague_results/${officialEventId}/skeleton_hint`, {
+    headers: { Accept: "application/json" },
+    priority: "high",
+  })
+    .then((response) => (response.ok ? response.json() : null))
+    .then((body: CityleagueResultSkeletonHintResponse | null) => {
+      if (body?.hint) rememberCityleagueResultHint(officialEventId, body.hint);
+      // 作れなかった・断られた(429 など)ときは、次に触れたときに取り直す
+      else hintRequestedAt.delete(officialEventId);
+    })
+    .catch(() => {
+      hintRequestedAt.delete(officialEventId);
+    });
 }
 
 export function cityleagueResultSkeletonHint(

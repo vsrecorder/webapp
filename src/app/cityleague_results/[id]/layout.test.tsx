@@ -5,6 +5,7 @@ vi.mock("next/headers", () => ({ headers: async () => request.headers }));
 
 const getCityleagueResultHint = vi.fn();
 vi.mock("@app/utils/cityleagueResultServer", () => ({
+  DIRECT_OPEN_DECK_SUMMARY_WAIT_MS: 400,
   getCityleagueResultHint: (...args: unknown[]) => getCityleagueResultHint(...args),
 }));
 
@@ -25,7 +26,8 @@ describe("/cityleague_results/[id] の layout", () => {
 
     const element = await render("953192");
 
-    expect(getCityleagueResultHint).toHaveBeenCalledWith(953192);
+    // 内訳がキャッシュに無い大会でも呼び名が揃うよう、待つ上限を渡す
+    expect(getCityleagueResultHint).toHaveBeenCalledWith(953192, 400);
     expect(element.props.officialEventId).toBe(953192);
     expect(element.props.hint).toEqual(hint);
   });

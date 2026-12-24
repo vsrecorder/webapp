@@ -8,6 +8,7 @@ import CityleagueHubHeaderSkeleton, {
   TitleBar,
 } from "@app/components/organisms/Cityleague/Skeleton/CityleagueHubHeaderSkeleton";
 import { CityleagueResultSkeleton } from "@app/components/organisms/Cityleague/Skeleton/CityleagueResultSkeleton";
+import { useCityleagueDateHint } from "@app/components/organisms/Cityleague/Skeleton/CityleagueSkeletonHintProvider";
 
 import {
   cityleagueDateTitleLines,
@@ -15,10 +16,7 @@ import {
   formatDateParam,
   parseDateParam,
 } from "@app/utils/cityleagueDate";
-import {
-  CITYLEAGUE_DATE_SKELETON_CARDS,
-  cityleagueDateSkeletonHint,
-} from "@app/utils/cityleagueDateSkeletonHint";
+import { CITYLEAGUE_DATE_SKELETON_CARDS } from "@app/utils/cityleagueDateSkeletonHint";
 import {
   cityleagueLeagueCountLabel,
   leagueTitleToLeagueType,
@@ -38,8 +36,9 @@ export default function Loading() {
   const dateText = dateParam ? formatDateParam(dateParam) : undefined;
   const [dateLine, restLine] = cityleagueDateTitleLines(dateText ?? "");
 
-  // その日の大会数と先頭の会場。開催日へのリンクを押して来たときだけ分かる(URL から直接開くと分からない)
-  const hint = cityleagueDateSkeletonHint(date);
+  // その日の大会数と先頭の会場。リンクを押して来たときは押した画面から、URL から直接開いたときは
+  // layout.tsx から届く。どちらも無ければ、件数の分からない形で描く
+  const hint = useCityleagueDateHint(date);
   const leagueCounts = hint?.counts;
   // 開いたときに選ばれているのは先頭のタブ
   const firstLeague = leagueCounts?.[0];

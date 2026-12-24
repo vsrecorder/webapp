@@ -10,8 +10,7 @@ import TextSkeleton from "@app/components/atoms/TextSkeleton";
 import CityleagueHubHeaderSkeleton, {
   SubtitleBar,
 } from "@app/components/organisms/Cityleague/Skeleton/CityleagueHubHeaderSkeleton";
-
-import { cityleagueHubSkeletonHint } from "@app/utils/cityleagueHubSkeletonHint";
+import { useCityleagueHubHint } from "@app/components/organisms/Cityleague/Skeleton/CityleagueSkeletonHintProvider";
 
 // /cityleague_results/championsleagues/[id] の Suspense 境界。
 //
@@ -24,7 +23,8 @@ import { cityleagueHubSkeletonHint } from "@app/utils/cityleagueHubSkeletonHint"
 // 以前は汎用の索引の骨格を使っていて概要カードが無く、区分の行も低かったため、
 // 切り替わった瞬間に一覧が 243px 下へずれていた(390px 幅の実測)。
 //
-// 題・会期・区分ごとの大会の数・要約文は、一覧などから進んできたときだけ分かる(cityleagueHubSkeletonHint)。
+// 題・会期・区分ごとの大会の数・要約文は、押した画面か layout.tsx(URL から直接開いたとき)から届く
+// (useCityleagueHubHint)。
 // 要約文が分からないときは、代表的な長さの文を見えない形で敷いて行数を決める。
 //
 // 置き場所が (index) グループなのは、この骨格を索引ページだけに効かせるため。
@@ -53,7 +53,7 @@ export default function Loading() {
     count,
     leagueDays = DEFAULT_LEAGUE_DAYS,
     description,
-  } = cityleagueHubSkeletonHint(pathname);
+  } = useCityleagueHubHint(pathname);
 
   const sizerTitle = title ?? titleSizer(pathname);
   const descriptionSizer =

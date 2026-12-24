@@ -7,6 +7,7 @@ import { getRecordNextCard } from "@app/utils/recordNextCardServer";
 import { RecordSkeletonHint, recordShape } from "@app/utils/recordSkeletonHint";
 import { fetchUpstream, upstreamUrl } from "@app/utils/upstream";
 import { signUpstreamToken } from "@app/utils/upstreamToken";
+import { withinLimit } from "@app/utils/withinLimit";
 
 /*
  * 記録詳細(/records/[id])を URL から直接開いた・再読み込みしたときの、骨格の手がかり。
@@ -30,20 +31,6 @@ async function getOrNull<T>(
     // 他人の記録・消した記録・時間切れなど。見た目を寄せるためだけの取得なのでログにも残さない
     return null;
   }
-}
-
-/*
- * 上限までに終わらなければ undefined(分からない)。中で呼ぶ処理には、時間切れの合図を
- * 受け取らず、上流に繋ぎ直して待つものもある(getHomeRecordsHead など)ので、外から打ち切る。
- */
-async function withinLimit<T>(promise: Promise<T>, signal: AbortSignal): Promise<T | undefined> {
-  return Promise.race([
-    promise.catch(() => undefined),
-    new Promise<undefined>((resolve) => {
-      if (signal.aborted) resolve(undefined);
-      else signal.addEventListener("abort", () => resolve(undefined), { once: true });
-    }),
-  ]);
 }
 
 export async function getRecordSkeletonHint(

@@ -7,26 +7,23 @@ import CityleagueHubLinkMemory from "@app/components/organisms/Cityleague/Cityle
 
 import { OfficialEventType } from "@app/types/official_event";
 import {
-  CityleagueTerm,
   findTermByDate,
   formatEventDate,
-  formatTermRange,
   getAllCityleagueEventRefs,
   getCityleagueSeasons,
   getEnvironments,
   getRelatedCityleagueEvents,
   toMonthKey,
 } from "@app/utils/cityleague";
-import {
-  dateParamToMonthKey,
-  formatDateParam,
-  formatMonthKey,
-  toDateParam,
-} from "@app/utils/cityleagueDate";
+import { formatDateParam, formatMonthKey, toDateParam } from "@app/utils/cityleagueDate";
 import { packCityleagueDates } from "@app/utils/cityleagueDateSkeletonHint";
-import { CityleagueHubHint, summarizeCityleagueHub } from "@app/utils/cityleagueHubSkeletonHint";
+import { CityleagueHubHint } from "@app/utils/cityleagueHubSkeletonHint";
 import { packCityleagueEvents } from "@app/utils/cityleagueResultSkeletonHint";
-import { toCityleagueDateRefs } from "@app/utils/cityleagueSkeletonHintServer";
+import {
+  cityleagueMonthHint,
+  cityleagueTermHint,
+  toCityleagueDateRefs,
+} from "@app/utils/cityleagueSkeletonHintServer";
 
 type Props = {
   event: OfficialEventType;
@@ -89,25 +86,13 @@ export default async function CityleagueRelatedSection({ event }: Props) {
 
   // 押した先のページの骨格へ、題や日ごとの大会数を引き継ぐ
   const refs = toCityleagueDateRefs(eventRefs);
-  const termHint = (term: CityleagueTerm): CityleagueHubHint => {
-    const from = toDateParam(term.from_date);
-    const to = toDateParam(term.to_date);
-
-    return {
-      title: term.title,
-      subtitle: formatTermRange(term),
-      ...summarizeCityleagueHub(
-        refs.filter((ref) => from <= ref.dateParam && ref.dateParam <= to),
-      ),
-    };
-  };
   const hubHints: Record<string, CityleagueHubHint> = {
-    [`/cityleague_results/months/${monthKey}`]: summarizeCityleagueHub(
-      refs.filter((ref) => dateParamToMonthKey(ref.dateParam) === monthKey),
-    ),
-    ...(season && { [`/cityleague_results/seasons/${season.id}`]: termHint(season) }),
+    [`/cityleague_results/months/${monthKey}`]: cityleagueMonthHint(refs, monthKey),
+    ...(season && {
+      [`/cityleague_results/seasons/${season.id}`]: cityleagueTermHint(refs, season),
+    }),
     ...(environment && {
-      [`/cityleague_results/environments/${environment.id}`]: termHint(environment),
+      [`/cityleague_results/environments/${environment.id}`]: cityleagueTermHint(refs, environment),
     }),
   };
   const dateHints = packCityleagueDates(

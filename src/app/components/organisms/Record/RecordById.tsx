@@ -8,11 +8,11 @@ import { useSeededResource } from "@app/hooks/useSeededResource";
 
 import DisplayRecordById from "@app/components/organisms/Record//DisplayRecordById";
 import RecordDetailSkeleton from "@app/components/organisms/Record/Skeleton/RecordDetailSkeleton";
+import { useRecordSkeletonHint } from "@app/components/organisms/Record/Skeleton/RecordSkeletonHintProvider";
 import FetchError from "@app/components/molecules/FetchError";
 
 import { RecordGetByIdResponseType } from "@app/types/record";
 
-import { recordHasDeckHint, recordMatchCountHint } from "@app/utils/recordSkeletonHint";
 import { isModalHistoryPushState } from "@app/utils/modalHistory";
 import { writeSessionStorage } from "@app/utils/sessionStorageStore";
 import {
@@ -64,6 +64,8 @@ export default function RecordById({ id }: Props) {
   );
 
   const { data: session, status } = useSession();
+
+  const skeletonHint = useRecordSkeletonHint(id);
 
   // モーダルから遷移してきた場合のフラグ管理。
   // マウント時に reopenModalRecordId を詳細ページ専用キーへ移動しておき、
@@ -150,12 +152,7 @@ export default function RecordById({ id }: Props) {
     };
   }, [id]);
 
-  const skeleton = (
-    <RecordDetailSkeleton
-      hasDeck={recordHasDeckHint(id)}
-      matchCount={recordMatchCountHint(id)}
-    />
-  );
+  const skeleton = <RecordDetailSkeleton {...skeletonHint} />;
 
   if (status === "loading") {
     return skeleton;

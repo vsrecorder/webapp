@@ -1,0 +1,56 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const headerValues = new Map<string, string>();
+vi.mock("next/headers", () => ({
+  headers: async () => ({ get: (name: string) => headerValues.get(name) ?? null }),
+}));
+
+const auth = vi.fn();
+vi.mock("@app/auth", () => ({ auth: () => auth() }));
+
+const getRecordSkeletonHint = vi.fn();
+vi.mock("@app/utils/recordSkeletonServer", () => ({
+  getRecordSkeletonHint: (...args: unknown[]) => getRecordSkeletonHint(...args),
+}));
+
+const { default: RecordLayout } = await import("@app/records/[id]/layout");
+
+const render = () => RecordLayout({ children: null, params: Promise.resolve({ id: "r1" }) });
+
+afterEach(() => {
+  headerValues.clear();
+  vi.resetAllMocks();
+});
+
+describe("/records/[id] の layout", () => {
+  it("ページごと開いたときは、骨格の手がかりをサーバで取って渡す", async () => {
+    headerValues.set("sec-fetch-dest", "document");
+    auth.mockResolvedValue({ user: { id: "u1" } });
+    getRecordSkeletonHint.mockResolvedValue({ hasDeck: false, matchCount: 5 });
+
+    const element = await render();
+
+    expect(getRecordSkeletonHint).toHaveBeenCalledWith("u1", "r1");
+    expect(element.props.hint).toEqual({ hasDeck: false, matchCount: 5 });
+  });
+
+  // 待つと、押してから骨格が出るまでが遅くなる
+  it("アプリの中の移動では取らない", async () => {
+    headerValues.set("sec-fetch-dest", "empty");
+    auth.mockResolvedValue({ user: { id: "u1" } });
+
+    const element = await render();
+
+    expect(getRecordSkeletonHint).not.toHaveBeenCalled();
+    expect(element.props.hint).toBeUndefined();
+  });
+
+  it("未ログインでは取らない(ログイン画面へ送るのは page)", async () => {
+    headerValues.set("sec-fetch-dest", "document");
+    auth.mockResolvedValue(null);
+
+    await render();
+
+    expect(getRecordSkeletonHint).not.toHaveBeenCalled();
+  });
+});

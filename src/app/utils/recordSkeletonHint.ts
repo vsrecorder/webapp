@@ -7,8 +7,16 @@
  * 作成など、手前の画面で分かっていることを引き継いで、骨格を実体に合わせる。
  *
  * 見た目を寄せるためだけの手がかりなので、永続化はしない。読み込み直した直後は何も覚えて
- * おらず、サーバの描画とも食い違わない。サーバでは利用者どうしで混ざるので覚えない。
+ * おらず、サーバの描画とも食い違わない(そのときの手がかりはサーバが取る。
+ * RecordSkeletonHintProvider)。サーバでは利用者どうしで混ざるので覚えない。
  */
+export type RecordSkeletonHint = {
+  // 使用デッキが登録されているか
+  hasDeck?: boolean;
+  // 対戦の件数
+  matchCount?: number;
+};
+
 const hasDeckByRecordId = new Map<string, boolean>();
 const matchCountByRecordId = new Map<string, number>();
 
@@ -29,7 +37,7 @@ export function rememberRecordMatchCount(recordId: string, count: number): void 
  */
 export function rememberRecordIfUnknown(
   recordId: string,
-  { hasDeck, matchCount }: { hasDeck?: boolean; matchCount?: number },
+  { hasDeck, matchCount }: RecordSkeletonHint,
 ): void {
   if (typeof window === "undefined" || !recordId) return;
   if (hasDeck !== undefined && !hasDeckByRecordId.has(recordId)) {
@@ -40,9 +48,9 @@ export function rememberRecordIfUnknown(
   }
 }
 
-// 覚えていない記録は、登録ありとして扱う
-export function recordHasDeckHint(recordId: string | null | undefined): boolean {
-  return (recordId && hasDeckByRecordId.get(recordId)) !== false;
+// 覚えていない記録は undefined(骨格は登録ありの形で描く)
+export function recordHasDeckHint(recordId: string | null | undefined): boolean | undefined {
+  return recordId ? hasDeckByRecordId.get(recordId) : undefined;
 }
 
 // 覚えていない記録は undefined(骨格は既定の件数で描く)

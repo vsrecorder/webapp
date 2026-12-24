@@ -14,15 +14,15 @@ afterEach(() => {
 });
 
 describe("recordSkeletonHint", () => {
-  it("覚えていない記録は、使用デッキの登録ありとして扱う", () => {
-    expect(recordHasDeckHint("unknown")).toBe(true);
-    expect(recordHasDeckHint(undefined)).toBe(true);
+  it("覚えていない記録は undefined を返す", () => {
+    expect(recordHasDeckHint("unknown")).toBeUndefined();
+    expect(recordHasDeckHint(undefined)).toBeUndefined();
   });
 
   it("未登録と分かった記録だけ false を返し、登録したら true に戻る", () => {
     rememberRecordDeck("record-1", "");
     expect(recordHasDeckHint("record-1")).toBe(false);
-    expect(recordHasDeckHint("record-2")).toBe(true);
+    expect(recordHasDeckHint("record-2")).toBeUndefined();
 
     rememberRecordDeck("record-1", "deck-1");
     expect(recordHasDeckHint("record-1")).toBe(true);
@@ -32,7 +32,7 @@ describe("recordSkeletonHint", () => {
     vi.stubGlobal("window", undefined);
     rememberRecordDeck("record-3", "");
     rememberRecordMatchCount("record-3", 1);
-    expect(recordHasDeckHint("record-3")).toBe(true);
+    expect(recordHasDeckHint("record-3")).toBeUndefined();
     expect(recordMatchCountHint("record-3")).toBeUndefined();
   });
 

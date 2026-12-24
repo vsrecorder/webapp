@@ -89,7 +89,7 @@ describe("getCityleagueResultHint", () => {
       return never;
     });
 
-    const hint = await getCityleagueResultHint(1);
+    const hint = await getCityleagueResultHint(1, 30);
 
     expect(hint?.event?.shop_name).toBe("テストの店");
     expect(hint?.results).toHaveLength(4);
@@ -116,17 +116,39 @@ describe("getCityleagueResultHint", () => {
       return summary(code, "主なポケモン");
     });
 
-    const hint = await getCityleagueResultHint(2);
+    const hint = await getCityleagueResultHint(2, 30);
 
     expect(hint?.deckNames).toEqual({ a: "ドラパルトex", b: "サーナイトex", c: "主なポケモン" });
+  });
+
+  it("カード内訳が上限までに揃えば、分類の無いデッキの呼び名がすべて入る", async () => {
+    vi.mocked(getOfficialEventById).mockResolvedValue(event(4));
+    vi.mocked(getCityleagueResultByOfficialEventId).mockResolvedValue(
+      result(4, "2023s1", ["a", "b"]),
+    );
+    // キャッシュに無く、deckcard-api が少しかけて答える
+    vi.mocked(getDeckSummary).mockImplementation(
+      (code) => new Promise((resolve) => setTimeout(() => resolve(summary(code, `主${code}`)), 20)),
+    );
+
+    // 上限が短ければ、届く前に切り上げる(大会と入賞は渡す)
+    const short = await getCityleagueResultHint(4, 5);
+    expect(short?.results).toHaveLength(2);
+    expect(short?.deckNames).toEqual({});
+
+    // 上限が長ければ、揃った時点で返す(上限いっぱいまでは待たない)
+    const startedAt = Date.now();
+    const long = await getCityleagueResultHint(4, 2000);
+    expect(long?.deckNames).toEqual({ a: "主a", b: "主b" });
+    expect(Date.now() - startedAt).toBeLessThan(1000);
   });
 
   it("結果の無い大会・番号でない ID では何も返さない", async () => {
     vi.mocked(getOfficialEventById).mockResolvedValue(event(3));
     vi.mocked(getCityleagueResultByOfficialEventId).mockResolvedValue(null);
 
-    expect(await getCityleagueResultHint(3)).toBeUndefined();
-    expect(await getCityleagueResultHint(Number("abc"))).toBeUndefined();
+    expect(await getCityleagueResultHint(3, 30)).toBeUndefined();
+    expect(await getCityleagueResultHint(Number("abc"), 30)).toBeUndefined();
     expect(getDeckSummary).not.toHaveBeenCalled();
   });
 });

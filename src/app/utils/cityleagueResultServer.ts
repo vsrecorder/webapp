@@ -162,23 +162,35 @@ export function cityleagueResultHint(
 }
 
 /*
- * カード内訳を待つ上限。Data Cache にある内訳は数 ms で届くので、それだけを拾う。
+ * カード内訳を待つ上限(手がかりを作り始めてから)。
  *
- * キャッシュに無い内訳は deckcard-api が引きに行き、1件 0.2〜0.4 秒かかる。それを待つと
- * 最初の表示が遅れるので待たない(呼び名は代わりの長さの棒で描き、本文が届いたときに決まる)。
+ * 分類の無いデッキの呼び名は内訳から決まるので、内訳が揃えば骨格の情報カードは実体と同じ行数に
+ * なる。Data Cache にある内訳は数 ms で届く。無いものは deckcard-api が引き、手元の控えから
+ * 答えられれば 0.1 秒以内、公式サイトへ取りに行くと 1 件 0.2〜0.4 秒かかる。
+ *
+ *   - URL から直接開いたとき: 最初の表示を待たせてでも揃える。揃えば骨格と実体は同じ形になり、
+ *     本文もほぼ同時に届く。上限は hintForDirectOpen の上限(0.5 秒)より短くして、時間切れでも
+ *     大会と入賞の人数は渡せるようにする。待つのは、その大会の内訳がまだキャッシュに無いときだけ
+ *     (本番の抜き取りでは 33 件中 2 件で、どちらも 0.1 秒以内に届いた)
+ *   - 画面の中のリンクから開くとき(骨格が出る前に間に合わせたい): すぐ届くぶんだけ
  */
-const DECK_SUMMARY_WAIT_MS = 40;
+export const DIRECT_OPEN_DECK_SUMMARY_WAIT_MS = 400;
+export const LINK_DECK_SUMMARY_WAIT_MS = 100;
 
 /*
- * ページを URL から直接開いたときの骨格の手がかり(hintForDirectOpen)。
+ * 個別ページの骨格の手がかり。URL から直接開いたとき(layout の hintForDirectOpen)と、
+ * 画面の中のリンクに触れたとき(/cityleague_results/[id]/skeleton_hint)に作る。
  *
- * 大会・入賞・デッキ分類(どれも速い)は待つ。カード内訳は、すぐ届いたぶんだけを使う。
+ * 大会・入賞・デッキ分類(どれも速い)は待つ。カード内訳は deckSummaryWaitMs までに届いたぶんを使う。
  * 404 になる大会(結果が無い・分類待ちで隠している)では何も返さない。
  */
 export async function getCityleagueResultHint(
   officialEventId: number,
+  deckSummaryWaitMs: number,
 ): Promise<CityleagueResultSkeletonHint | undefined> {
   if (!Number.isInteger(officialEventId)) return undefined;
+
+  const deckSummaryLimit = AbortSignal.timeout(deckSummaryWaitMs);
 
   const [event, cityleagueResult] = await Promise.all([
     getOfficialEventById(officialEventId),
@@ -197,7 +209,7 @@ export async function getCityleagueResultHint(
   ]);
   if (isAwaiting) return undefined;
 
-  await withinLimit(board.all ?? Promise.resolve(), AbortSignal.timeout(DECK_SUMMARY_WAIT_MS));
+  await withinLimit(board.all ?? Promise.resolve(), deckSummaryLimit);
 
   return cityleagueResultHint(event, cityleagueResult, {
     ...arrivedDeckNames(board),

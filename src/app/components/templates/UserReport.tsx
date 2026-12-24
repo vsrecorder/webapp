@@ -45,9 +45,9 @@ import {
   buildRecapAllPostText,
   buildRecapPostText,
   buildShareAllDescription,
+  pickShareAllImageKinds,
   pickShareAllKinds,
   RECAP_DECK_LIST_KINDS,
-  shareAllLimit,
   type RecapCardKind,
   type RecapDeckListItem,
   type RecapPostContext,
@@ -436,11 +436,11 @@ export default function TemplateUserReport({ userId, period }: Props) {
     trophies,
   ]);
 
-  // まとめてシェアに載せるページ。年のレポートは全部、ほかは4枚に絞る(選び方は pickShareAllKinds)
+  // まとめてシェアに載せるページ。年のレポートは締めのほかの全部、ほかは4枚に絞る(選び方は pickShareAllImageKinds)
   const shareAllCards = useMemo(() => {
-    const kinds = pickShareAllKinds(
+    const kinds = pickShareAllImageKinds(
       cards.map((card) => card.kind),
-      shareAllLimit(period),
+      period,
     );
     return cards.filter((card) => kinds.includes(card.kind));
   }, [cards, period]);
@@ -510,7 +510,7 @@ export default function TemplateUserReport({ userId, period }: Props) {
         </div>
       )}
 
-      {/* 1枚ずつのシェアとは別に、ページをまとめて渡す(年のレポートは全部、ほかは4枚まで)。
+      {/* 1枚ずつのシェアとは別に、ページをまとめて渡す(年のレポートは締めのほかの全部、ほかは4枚まで)。
           主役はレポートそのものなので、幅いっぱいの面を張らず、
           読み終わりに置いた控えめなボタンにしている。 */}
       {!hasError && !isLoading && shareAllCards.length > 1 && (

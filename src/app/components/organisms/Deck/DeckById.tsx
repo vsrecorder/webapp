@@ -11,7 +11,6 @@ import { Chip, useDisclosure, addToast } from "@heroui/react";
 import { DropdownTrigger, DropdownMenu, DropdownItem } from "@heroui/dropdown";
 
 import { LuCalendar } from "react-icons/lu";
-import { LuSwords } from "react-icons/lu";
 import { LuFilePen } from "react-icons/lu";
 import { LuBookPlus } from "react-icons/lu";
 import { LuLayers } from "react-icons/lu";
@@ -39,6 +38,7 @@ import {
 } from "@app/components/organisms/Deck/DeckDetailParts";
 import DeckKizunaPanel from "@app/components/organisms/Deck/DeckKizunaPanel";
 import DeckDetailSkeleton from "@app/components/organisms/Deck/Skeleton/DeckDetailSkeleton";
+import DeckUsageStatPanel from "@app/components/organisms/Deck/DeckUsageStatPanel";
 import DeckUsageStatSkeleton from "@app/components/organisms/Deck/Skeleton/DeckUsageStatSkeleton";
 import DeckValueMeter, {
   DeckValueMeterSkeleton,
@@ -81,38 +81,6 @@ import { formatJSTDate, formatJSTDateWithWeekday, isZeroDate } from "@app/utils/
 // デッキコードは1回のリクエストで全件返るため、これは取得ではなく表示の段階分けだが、
 // 長く使っているデッキほど履歴が伸び、下にある対戦分析・記録一覧が遠くなるため畳む。
 const VERSIONS_PER_PAGE = 5;
-
-// 勝率に応じた色分け（DeckCard/UserStatPanel などの勝率表示と同じ閾値に合わせる）
-function winRateTextColor(rate: number): string {
-  if (rate >= 0.55) return "text-success";
-  if (rate >= 0.45) return "text-default-500";
-  if (rate >= 0.4) return "text-warning";
-  return "text-danger";
-}
-
-// 小数点第1位までフォーマットした数値文字列から、ちょうど割り切れる場合の
-// 末尾".0"を取り除く（例: "50.0" → "50", "33.3" はそのまま）
-function trimTrailingZeroDecimal(value: string): string {
-  return value.endsWith(".0") ? value.slice(0, -2) : value;
-}
-
-// 割合(0〜1)を小数点第1位までのパーセント表記にする
-function formatPercent(rate: number): string {
-  return `${trimTrailingZeroDecimal((rate * 100).toFixed(1))}%`;
-}
-
-// 先攻時/後攻時の勝率が、デッキ全体の勝率からどれだけ乖離しているかを
-// ポイント差（引き算）で表すラベルと色を算出する。
-function formatWinRateDeviation(rate: number, overallWinRate: number) {
-  const diffPt = Math.round((rate - overallWinRate) * 1000) / 10;
-  const absLabel = trimTrailingZeroDecimal(Math.abs(diffPt).toFixed(1));
-
-  return {
-    label: diffPt === 0 ? "±0" : diffPt > 0 ? `+${absLabel}` : `-${absLabel}`,
-    colorClass:
-      diffPt > 0 ? "text-success" : diffPt < 0 ? "text-danger" : "text-default-400",
-  };
-}
 
 // このページのオリジン(絶対URLの組み立てに使う)。window はクライアントでのみ参照できる
 function readLocationOrigin(): string {
@@ -340,33 +308,8 @@ export default function DeckById({
   // archived_atがゼロ値(年が1)なら未アーカイブ
   const isArchived = !isZeroDate(deck.archived_at);
 
-  // 対戦成績の各種指標
   const hasStats = !!usageStat && usageStat.count > 0;
   const winRate = usageStat?.win_rate ?? 0;
-  const ignoredCount = usageStat?.ignored_count ?? 0;
-  // 不戦勝・不戦敗として勝率の集計から外した対戦数
-  const defaultMatchCount = usageStat?.default_match_count ?? 0;
-  // 対戦単位で集計から外した対戦数(記録ごと外したぶんは ignoredCount)
-  const ignoredMatchCount = usageStat?.ignored_match_count ?? 0;
-
-  const goFirstHasStats = !!usageStat && usageStat.go_first_count > 0;
-  const goSecondHasStats = !!usageStat && usageStat.go_second_count > 0;
-
-  const goFirstDeviation =
-    goFirstHasStats &&
-    usageStat!.go_first_win_rate > 0 &&
-    usageStat!.go_first_win_rate < 1
-      ? formatWinRateDeviation(usageStat!.go_first_win_rate, usageStat!.win_rate)
-      : null;
-  const goSecondDeviation =
-    goSecondHasStats &&
-    usageStat!.go_second_win_rate > 0 &&
-    usageStat!.go_second_win_rate < 1
-      ? formatWinRateDeviation(usageStat!.go_second_win_rate, usageStat!.win_rate)
-      : null;
-
-  const ringRadius = 26;
-  const ringCircumference = 2 * Math.PI * ringRadius;
 
   return (
     <div className="pb-3 mx-auto flex w-full max-w-2xl flex-col gap-3">
@@ -522,210 +465,8 @@ export default function DeckById({
               isRetrying={usageRetrying}
               compact
             />
-          ) : hasStats ? (
-            <>
-              <div className="flex items-center gap-4">
-                {/* 勝率リング */}
-                <div className="relative h-20 w-20 shrink-0">
-                  <svg
-                    viewBox="0 0 64 64"
-                    className={`h-full w-full ${winRateTextColor(winRate)}`}
-                  >
-                    <circle
-                      cx="32"
-                      cy="32"
-                      r={ringRadius}
-                      fill="none"
-                      strokeWidth="7"
-                      className="text-default-200"
-                      stroke="currentColor"
-                    />
-                    <circle
-                      cx="32"
-                      cy="32"
-                      r={ringRadius}
-                      fill="none"
-                      strokeWidth="7"
-                      stroke="currentColor"
-                      strokeLinecap="round"
-                      strokeDasharray={ringCircumference}
-                      strokeDashoffset={ringCircumference * (1 - winRate)}
-                      transform="rotate(-90 32 32)"
-                    />
-                  </svg>
-                  <div
-                    className={`absolute inset-0 flex flex-col items-center justify-center ${winRateTextColor(winRate)}`}
-                  >
-                    <span className="text-medium font-black leading-none tabular-nums">
-                      {formatPercent(winRate)}
-                    </span>
-                    <span className="text-[0.5625rem] font-bold opacity-80">勝率</span>
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-2xl font-black tabular-nums leading-none">
-                    {usageStat!.count}
-                    <span className="ml-0.5 text-sm font-bold text-default-400">戦</span>
-                  </span>
-                  <span className="text-tiny tabular-nums text-default-500">
-                    {`${usageStat!.wins}勝 ${usageStat!.losses}敗`}
-                  </span>
-                </div>
-              </div>
-
-              {/* 先攻/後攻の内訳 */}
-              {usageStat!.game_count > 0 && (
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="rounded-lg bg-default-100 px-2.5 py-2">
-                    <div className="text-tiny font-bold text-default-600 mb-1">先攻</div>
-                    <div className="grid grid-cols-[auto_1fr] items-baseline gap-x-2 gap-y-0.5 text-[0.6875rem] tabular-nums">
-                      <span className="text-default-400">割合</span>
-                      <span className="text-right text-default-600">
-                        {usageStat!.go_first_count > 0 ? (
-                          <>
-                            {formatPercent(usageStat!.go_first_rate)}
-                            <span className="text-default-400">
-                              （{usageStat!.go_first_count}件）
-                            </span>
-                          </>
-                        ) : (
-                          "-"
-                        )}
-                      </span>
-                      <span className="text-default-400">勝率</span>
-                      <span
-                        className={`text-right font-bold ${goFirstHasStats ? winRateTextColor(usageStat!.go_first_win_rate) : "text-default-500"}`}
-                      >
-                        {goFirstHasStats
-                          ? formatPercent(usageStat!.go_first_win_rate)
-                          : "-"}
-                        {goFirstDeviation && (
-                          <span
-                            className={`ml-1 text-[0.625rem] font-semibold ${goFirstDeviation.colorClass}`}
-                          >
-                            （全体差 {goFirstDeviation.label}）
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="rounded-lg bg-default-100 px-2.5 py-2">
-                    <div className="text-tiny font-bold text-default-600 mb-1">後攻</div>
-                    <div className="grid grid-cols-[auto_1fr] items-baseline gap-x-2 gap-y-0.5 text-[0.6875rem] tabular-nums">
-                      <span className="text-default-400">割合</span>
-                      <span className="text-right text-default-600">
-                        {usageStat!.go_second_count > 0 ? (
-                          <>
-                            {formatPercent(1 - usageStat!.go_first_rate)}
-                            <span className="text-default-400">
-                              （{usageStat!.go_second_count}件）
-                            </span>
-                          </>
-                        ) : (
-                          "-"
-                        )}
-                      </span>
-                      <span className="text-default-400">勝率</span>
-                      <span
-                        className={`text-right font-bold ${goSecondHasStats ? winRateTextColor(usageStat!.go_second_win_rate) : "text-default-500"}`}
-                      >
-                        {goSecondHasStats
-                          ? formatPercent(usageStat!.go_second_win_rate)
-                          : "-"}
-                        {goSecondDeviation && (
-                          <span
-                            className={`ml-1 text-[0.625rem] font-semibold ${goSecondDeviation.colorClass}`}
-                          >
-                            （全体差 {goSecondDeviation.label}）
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {defaultMatchCount > 0 && (
-                <span className="text-[0.625rem] text-default-400">
-                  不戦勝・不戦敗{defaultMatchCount}件を除いて集計しています
-                </span>
-              )}
-
-              {ignoredMatchCount > 0 && (
-                <span className="text-[0.625rem] text-default-400">
-                  集計対象外の対戦{ignoredMatchCount}件を除いて集計しています
-                </span>
-              )}
-
-              {ignoredCount > 0 && (
-                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-                  {/* 記録カードの「集計対象外」チップと同じ塗り(solid)・同じ warning で揃える */}
-                  <Chip
-                    size="sm"
-                    variant="solid"
-                    color="warning"
-                    className="h-5 text-[0.625rem] font-bold"
-                  >
-                    ⚠ 集計対象外 {ignoredCount}件
-                  </Chip>
-                  <span className="text-[0.625rem] text-default-400">
-                    勝率などの集計に未反映
-                  </span>
-                </div>
-              )}
-            </>
-          ) : ignoredCount > 0 ? (
-            <div className="flex flex-col items-center gap-2 rounded-lg border border-warning-200 bg-warning-100 px-3 py-4 text-center">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-warning text-warning-foreground">
-                <span aria-hidden className="text-base">
-                  ⚠
-                </span>
-              </span>
-              <div className="text-tiny font-bold text-warning-700">
-                集計対象外の記録が{ignoredCount}件あります
-              </div>
-              <div className="text-[0.625rem] text-warning-600/80">
-                勝率・先攻/後攻などの集計には含まれていません
-              </div>
-            </div>
           ) : (
-            <div className="flex flex-col items-center gap-2 rounded-lg bg-default-100 px-3 py-4 text-center">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10">
-                <LuSwords className="text-base text-primary" />
-              </div>
-              {/* 不戦は対戦が行われていないため勝率を出せないが、記録はある。
-                  「まだ対戦記録がありません」と出すと事実に反するので分けて伝える。 */}
-              {defaultMatchCount > 0 ? (
-                <>
-                  <div className="text-tiny font-bold text-default-600">
-                    不戦勝・不戦敗のみ{defaultMatchCount}件です
-                  </div>
-                  <div className="text-[0.625rem] text-default-400">
-                    対戦していないため、勝率や先攻・後攻の集計には含まれません
-                  </div>
-                </>
-              ) : ignoredMatchCount > 0 ? (
-                /* 集計から外した対戦しか無い。これも記録はあるので「まだ対戦記録がありません」とは出さない */
-                <>
-                  <div className="text-tiny font-bold text-default-600">
-                    集計対象外の対戦のみ{ignoredMatchCount}件です
-                  </div>
-                  <div className="text-[0.625rem] text-default-400">
-                    集計から外しているため、勝率や先攻・後攻の集計には含まれません
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="text-tiny font-bold text-default-600">
-                    まだ対戦記録がありません
-                  </div>
-                  <div className="text-[0.625rem] text-default-400">
-                    対戦を記録すると勝率や先攻・後攻の成績が見られます
-                  </div>
-                </>
-              )}
-            </div>
+            <DeckUsageStatPanel stat={usageStat} />
           )}
         </CardBody>
       </Card>

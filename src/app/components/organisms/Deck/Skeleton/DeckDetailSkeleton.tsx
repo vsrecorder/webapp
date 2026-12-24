@@ -1,7 +1,11 @@
-import { Card, CardBody, CardHeader } from "@heroui/react";
-import { LuLink } from "react-icons/lu";
+"use client";
 
+import { Card, CardBody, CardHeader, Chip } from "@heroui/react";
+import { LuCalendar, LuLink } from "react-icons/lu";
+
+import ChipSkeleton from "@app/components/atoms/ChipSkeleton";
 import PulseBar from "@app/components/atoms/PulseBar";
+import TextSkeleton from "@app/components/atoms/TextSkeleton";
 import DeckSpritesSkeleton from "@app/components/molecules/Skeleton/DeckSpritesSkeleton";
 import { DeckCardDetailRowSkeleton } from "@app/components/organisms/Deck/DeckCardDetailRow";
 import {
@@ -10,8 +14,13 @@ import {
 } from "@app/components/organisms/Deck/DeckDetailParts";
 import { DeckKizunaPanelSkeleton } from "@app/components/organisms/Deck/DeckKizunaPanel";
 import { DeckValueMeterSkeleton } from "@app/components/organisms/Deck/DeckValueMeter";
-import DeckCodeCardSkeleton from "@app/components/organisms/Deck/Skeleton/DeckCodeCardSkeleton";
+import DeckCodeCardSkeleton, {
+  DeckCodeEmptySkeleton,
+} from "@app/components/organisms/Deck/Skeleton/DeckCodeCardSkeleton";
+import { useDeckSkeletonHint } from "@app/components/organisms/Deck/Skeleton/DeckSkeletonHintProvider";
 import DeckUsageStatSkeleton from "@app/components/organisms/Deck/Skeleton/DeckUsageStatSkeleton";
+
+import { formatJSTDateWithWeekday } from "@app/utils/date";
 
 /*
  * デッキ詳細(DeckById)の骨格。/decks/[id] の Suspense 境界(loading.tsx)と、
@@ -21,15 +30,19 @@ import DeckUsageStatSkeleton from "@app/components/organisms/Deck/Skeleton/DeckU
  * 上部バーは実物を出し、データの入る所だけを棒にする。実体のレイアウトを変えたら
  * ここも追従させること。
  *
- * デッキによって出るものが変わる所(対戦成績・価値メーター・きずな・デッキコード)は、
- * 記録とデッキコードがあるデッキの形に合わせる。記録の無いデッキでは、対戦成績より下が
- * 届いたときに少しずれる。バージョン履歴から下は、画面のずっと下なので置かない。
+ * デッキによって出るものが変わる所(アーカイブ済みのチップ・対戦成績・価値メーター・きずな・
+ * デッキコード)は、手がかり(DeckSkeletonHintProvider)に合わせる。手がかりの無い項目は、
+ * 記録が10戦以上あり、デッキコードもあるデッキの形にする(違うデッキでは、届いたときに
+ * 下がずれる)。バージョン履歴から下は、画面のずっと下なので置かない。
  */
 export default function DeckDetailSkeleton({
   valueMeterEnabled = false,
 }: {
   valueMeterEnabled?: boolean;
 }) {
+  const { createdAt, isArchived, hasDeckCode, usage, kizunaLevel, envWinRate } =
+    useDeckSkeletonHint();
+
   return (
     <div
       className="pb-3 mx-auto flex w-full max-w-2xl flex-col gap-3"
@@ -46,9 +59,23 @@ export default function DeckDetailSkeleton({
           <div className="text-xl">
             <PulseBar className="h-5 w-40" />
           </div>
-          <div className="text-tiny">
-            <PulseBar className="h-2.5 w-36" />
-          </div>
+          {isArchived && createdAt ? (
+            <div aria-hidden className="flex flex-wrap items-center justify-center gap-2">
+              <span className="flex items-center gap-1 text-tiny">
+                <LuCalendar className="invisible text-xs" />
+                <TextSkeleton>{formatJSTDateWithWeekday(createdAt)} 登録</TextSkeleton>
+              </span>
+              <ChipSkeleton>
+                <Chip size="sm" variant="flat" className="h-5 text-[0.625rem] font-bold">
+                  アーカイブ済み
+                </Chip>
+              </ChipSkeleton>
+            </div>
+          ) : (
+            <div className="text-tiny">
+              <PulseBar className="h-2.5 w-36" />
+            </div>
+          )}
         </CardHeader>
       </Card>
 
@@ -88,23 +115,30 @@ export default function DeckDetailSkeleton({
           <span className="font-bold text-medium">対戦成績</span>
         </CardHeader>
         <CardBody className="px-3 pt-1 pb-3">
-          <DeckUsageStatSkeleton />
+          <DeckUsageStatSkeleton stat={usage} />
         </CardBody>
       </Card>
 
-      {valueMeterEnabled && <DeckValueMeterSkeleton />}
+      {valueMeterEnabled && <DeckValueMeterSkeleton usage={usage} envWinRate={envWinRate} />}
 
-      <DeckKizunaPanelSkeleton />
+      {/* きずなの付いていないデッキでは、欄ごと出ない */}
+      {kizunaLevel !== null && <DeckKizunaPanelSkeleton level={kizunaLevel} />}
 
       <Card className="w-full">
         <CardHeader className="px-3 pt-3 pb-1">
           <span className="font-bold text-medium">最新のデッキ</span>
         </CardHeader>
         <CardBody className="px-3 pt-1 pb-3 flex flex-col gap-3">
-          <DeckCodeCardSkeleton />
-          <div className="rounded-xl bg-default-100 p-2">
-            <DeckCardDetailRowSkeleton />
-          </div>
+          {hasDeckCode === false ? (
+            <DeckCodeEmptySkeleton isArchived={isArchived ?? false} />
+          ) : (
+            <>
+              <DeckCodeCardSkeleton />
+              <div className="rounded-xl bg-default-100 p-2">
+                <DeckCardDetailRowSkeleton />
+              </div>
+            </>
+          )}
         </CardBody>
       </Card>
     </div>

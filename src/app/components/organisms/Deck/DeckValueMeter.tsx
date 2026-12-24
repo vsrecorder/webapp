@@ -7,6 +7,9 @@ import { LuGauge, LuCircleCheck } from "react-icons/lu";
 import { sendGAEvent } from "@next/third-parties/google";
 
 import PulseBar from "@app/components/atoms/PulseBar";
+import TextSkeleton from "@app/components/atoms/TextSkeleton";
+
+import { DeckUsageItemType } from "@app/types/deck_usage_stat";
 
 // このデッキの勝率が「参考になる」精度に達する暫定な対戦結果数（マジックナンバー）。
 // ※ 単位は「対戦結果(対戦)」。記録(イベント)ではなく、記録内の各対戦の数で数える。
@@ -61,6 +64,11 @@ type Props = {
   impressionReady?: boolean;
 };
 
+// 骨格のときだけ、文を棒に置き換える(文は見えない形で敷くので、大きさは変わらない)
+function Text({ skeleton, children }: { skeleton: boolean; children: React.ReactNode }) {
+  return skeleton ? <TextSkeleton>{children}</TextSkeleton> : children;
+}
+
 // 但し書きの読み込み中の形。実物と同じ文字の段落に棒を置き、行の高さを実物に合わせる。
 // 行数は、環境平均が届いたあとに出る文の行数に合わせて渡す(届いたときに下がずれないように)
 function PendingNote({ lines = 2, className = "" }: { lines?: 2 | 3; className?: string }) {
@@ -86,12 +94,14 @@ function CompareRow({
   count,
   anchorLabel,
   anchorRate,
+  skeleton,
 }: {
   winRate: number;
   count: number;
   anchorLabel: string;
   // null は「まだ届いていない」。錨の数字と差分を読み込み中の形にする
   anchorRate: number | null;
+  skeleton: boolean;
 }) {
   const deltaPt = anchorRate === null ? 0 : (winRate - anchorRate) * 100;
   const deltaColor =
@@ -106,9 +116,11 @@ function CompareRow({
             <span
               className={`text-xl font-black tabular-nums leading-tight ${winRateColorClass(winRate)}`}
             >
-              {formatPercent(winRate)}
+              <Text skeleton={skeleton}>{formatPercent(winRate)}</Text>
             </span>
-            <span className="text-[0.625rem] font-bold text-default-400">n={count}</span>
+            <span className="text-[0.625rem] font-bold text-default-400">
+              <Text skeleton={skeleton}>n={count}</Text>
+            </span>
           </div>
         </div>
         <div className="flex-1 rounded-xl bg-default-100 px-3 py-2">
@@ -117,7 +129,7 @@ function CompareRow({
             {anchorRate === null ? (
               <PulseBar className="h-4 w-14" />
             ) : (
-              formatPercent(anchorRate)
+              <Text skeleton={skeleton}>{formatPercent(anchorRate)}</Text>
             )}
           </span>
         </div>
@@ -134,7 +146,7 @@ function CompareRow({
               {anchorLabel}より
             </span>
             <span className={`text-sm font-black tabular-nums ${deltaColor}`}>
-              {formatDeltaPt(deltaPt)}pt
+              <Text skeleton={skeleton}>{formatDeltaPt(deltaPt)}pt</Text>
             </span>
           </>
         )}
@@ -162,8 +174,6 @@ export default function DeckValueMeter({
   const impressionSent = useRef(false);
 
   const remaining = Math.max(MAGIC_DECK_MATCHES - count, 0);
-  const progress = Math.min(count / MAGIC_DECK_MATCHES, 1) * 100;
-  const hasOwn = count > 0;
   const hasEnv = envWinRate != null;
   const unlocked = count >= MAGIC_DECK_MATCHES;
 
@@ -179,15 +189,46 @@ export default function DeckValueMeter({
     });
   }, [count, remaining, hasEnv, unlocked, envLoading, impressionReady]);
 
+  return (
+    <DeckValueMeterLayout
+      count={count}
+      winRate={winRate}
+      envWinRate={envWinRate}
+      envLoading={envLoading}
+    />
+  );
+}
+
+/*
+ * カードの見た目。実体(DeckValueMeter)と骨格(DeckValueMeterSkeleton)で共有する。
+ * 骨格では、デッキによって変わる数字と文だけを棒にする(見えない形で敷くので、折り返しの
+ * 行数まで実体とそろう)。表示の計測は実体の側だけが送る。
+ */
+function DeckValueMeterLayout({
+  count,
+  winRate,
+  envWinRate,
+  envLoading,
+  skeleton = false,
+}: Pick<Props, "count" | "winRate" | "envWinRate"> & {
+  envLoading: boolean;
+  skeleton?: boolean;
+}) {
+  const remaining = Math.max(MAGIC_DECK_MATCHES - count, 0);
+  const progress = skeleton ? 0 : Math.min(count / MAGIC_DECK_MATCHES, 1) * 100;
+  const hasOwn = count > 0;
+  const hasEnv = envWinRate != null;
+  const unlocked = count >= MAGIC_DECK_MATCHES;
+
   // ===== 解錠済み: 比較モード =====
   if (unlocked) {
     return (
       <Card className="w-full">
         <CardBody className="flex flex-col gap-3 px-3 py-3">
           <div className="flex items-center gap-1.5">
-            <LuCircleCheck className="text-success" />
+            <LuCircleCheck className={skeleton ? "invisible" : "text-success"} />
             <span className="text-tiny font-bold text-default-600">
-              十分な対戦数に到達 ・ 信頼できる勝率
+              <Text skeleton={skeleton}>十分な対戦数に到達 ・ 信頼できる勝率</Text>
             </span>
           </div>
 
@@ -199,6 +240,7 @@ export default function DeckValueMeter({
                 count={count}
                 anchorLabel="同デッキの環境平均勝率"
                 anchorRate={null}
+                skeleton={skeleton}
               />
               <PendingNote />
             </>
@@ -209,13 +251,16 @@ export default function DeckValueMeter({
                 count={count}
                 anchorLabel="同デッキの環境平均勝率"
                 anchorRate={envWinRate}
+                skeleton={skeleton}
               />
               <p className="text-[0.625rem] leading-relaxed text-default-400">
-                {winRate - envWinRate > 0.001
-                  ? "環境平均を上回る勝率を、あなた自身の対戦で積み上げました。"
-                  : winRate - envWinRate < -0.001
-                    ? "環境平均には届いていませんが、これはあなたの実データ。相性や立ち回りに伸びしろがあります。"
-                    : "環境平均とほぼ互角。ここからの工夫で差がつきます。"}
+                <Text skeleton={skeleton}>
+                  {winRate - envWinRate > 0.001
+                    ? "環境平均を上回る勝率を、あなた自身の対戦で積み上げました。"
+                    : winRate - envWinRate < -0.001
+                      ? "環境平均には届いていませんが、これはあなたの実データ。相性や立ち回りに伸びしろがあります。"
+                      : "環境平均とほぼ互角。ここからの工夫で差がつきます。"}
+                </Text>
               </p>
             </>
           ) : (
@@ -226,11 +271,14 @@ export default function DeckValueMeter({
                 count={count}
                 anchorLabel="勝ち越しライン"
                 anchorRate={BREAK_EVEN}
+                skeleton={skeleton}
               />
               <p className="text-[0.625rem] leading-relaxed text-default-400">
-                同デッキの環境平均勝率は今週分がまだ揃っていません。
-                <br />
-                揃うと、勝ち越しラインに代えて環境平均との比較を表示します。
+                <Text skeleton={skeleton}>
+                  同デッキの環境平均勝率は今週分がまだ揃っていません。
+                  <br />
+                  揃うと、勝ち越しラインに代えて環境平均との比較を表示します。
+                </Text>
               </p>
             </>
           )}
@@ -254,10 +302,12 @@ export default function DeckValueMeter({
                   hasOwn ? "text-default-600" : "text-default-300"
                 }`}
               >
-                {hasOwn ? formatPercent(winRate) : "—"}
+                <Text skeleton={skeleton}>{hasOwn ? formatPercent(winRate) : "—"}</Text>
               </span>
               {hasOwn && (
-                <span className="text-[0.625rem] font-bold text-default-400">n={count}</span>
+                <span className="text-[0.625rem] font-bold text-default-400">
+                  <Text skeleton={skeleton}>n={count}</Text>
+                </span>
               )}
             </div>
           </div>
@@ -280,7 +330,7 @@ export default function DeckValueMeter({
                 同デッキの環境平均勝率
               </div>
               <span className="text-lg font-black tabular-nums leading-tight text-primary">
-                {formatPercent(envWinRate)}
+                <Text skeleton={skeleton}>{formatPercent(envWinRate)}</Text>
               </span>
             </div>
           )}
@@ -293,29 +343,31 @@ export default function DeckValueMeter({
           <PendingNote lines={hasOwn ? 3 : 2} className="-mt-1" />
         ) : (
           <p className="-mt-1 text-[0.625rem] leading-relaxed text-default-400">
-            {hasEnv ? (
-              hasOwn ? (
+            <Text skeleton={skeleton}>
+              {hasEnv ? (
+                hasOwn ? (
+                  <>
+                    まだ対戦数が少ないので、同デッキの環境平均勝率を錨にあなたの勝率を読み解けます。
+                    <br />
+                    対戦を重ねるほど、あなたの数字が主役になります。
+                  </>
+                ) : (
+                  <>
+                    先に同デッキの環境平均勝率を見せています。
+                    <br />
+                    対戦を記録するほど、あなた自身の勝率が立ち上がります。
+                  </>
+                )
+              ) : hasOwn ? (
                 <>
-                  まだ対戦数が少ないので、同デッキの環境平均勝率を錨にあなたの勝率を読み解けます。
+                  まだ対戦数が少ないので、この勝率は暫定です。
                   <br />
-                  対戦を重ねるほど、あなたの数字が主役になります。
+                  対戦を重ねるほど信頼できる数字になります。
                 </>
               ) : (
-                <>
-                  先に同デッキの環境平均勝率を見せています。
-                  <br />
-                  対戦を記録するほど、あなた自身の勝率が立ち上がります。
-                </>
-              )
-            ) : hasOwn ? (
-              <>
-                まだ対戦数が少ないので、この勝率は暫定です。
-                <br />
-                対戦を重ねるほど信頼できる数字になります。
-              </>
-            ) : (
-              "対戦を記録すると、このデッキのあなたの勝率が育ち始めます。"
-            )}
+                "対戦を記録すると、このデッキのあなたの勝率が育ち始めます。"
+              )}
+            </Text>
           </p>
         )}
 
@@ -327,7 +379,9 @@ export default function DeckValueMeter({
               価値メーター
             </span>
             <span className="text-[0.625rem] font-bold tabular-nums text-default-400">
-              {Math.min(count, MAGIC_DECK_MATCHES)} / {MAGIC_DECK_MATCHES} 戦
+              <Text skeleton={skeleton}>
+                {Math.min(count, MAGIC_DECK_MATCHES)} / {MAGIC_DECK_MATCHES} 戦
+              </Text>
             </span>
           </div>
           <div className="h-2.5 w-full overflow-hidden rounded-full bg-default-200">
@@ -337,10 +391,12 @@ export default function DeckValueMeter({
             />
           </div>
           <p className="mt-2 text-[0.6875rem] font-semibold leading-relaxed text-default-500">
-            あと <span className="font-bold text-primary">{remaining}戦</span> で、
-            このデッキの勝率が
-            <span className="font-bold text-primary">「参考になる」精度</span>
-            に解錠されます
+            <Text skeleton={skeleton}>
+              あと <span className="font-bold text-primary">{remaining}戦</span> で、
+              このデッキの勝率が
+              <span className="font-bold text-primary">「参考になる」精度</span>
+              に解錠されます
+            </Text>
           </p>
           <p className="mt-1 text-[0.625rem] leading-relaxed text-default-400">
             ※ 解錠に必要な対戦数（{MAGIC_DECK_MATCHES}
@@ -355,10 +411,34 @@ export default function DeckValueMeter({
 /*
  * 戦績がまだ届いていないあいだの価値メーターの場所取り。
  * 何も置かずに戦績が届いてからカードを差し込むと、下のきずな以降が押し下がる。
- * 対戦数が分からないので形は決められないが、解錠済み(比較モード)の大きさに揃えておく
+ * 戦績が分かっていれば(usage)、実体と同じ部品で同じ大きさに描く。環境平均だけが分からない
+ * (envWinRate が undefined)ときは、実体が環境平均を待っているあいだと同じ形になる。
+ * 戦績も分からなければ、解錠済み(比較モード)の大きさに揃えておく
  * (詳細ページを繰り返し開くのは、記録を重ねたデッキであることが多いため)。
  */
-export function DeckValueMeterSkeleton() {
+export function DeckValueMeterSkeleton({
+  usage,
+  envWinRate,
+}: {
+  // このデッキの戦績。対戦記録の無いデッキは null、分からなければ渡さない
+  usage?: DeckUsageItemType | null;
+  // 同デッキの環境平均勝率。引けないと分かっていれば null、分からなければ渡さない
+  envWinRate?: number | null;
+}) {
+  if (usage !== undefined) {
+    return (
+      <div aria-hidden>
+        <DeckValueMeterLayout
+          count={usage?.count ?? 0}
+          winRate={usage?.win_rate ?? 0}
+          envWinRate={envWinRate ?? null}
+          envLoading={envWinRate === undefined}
+          skeleton
+        />
+      </div>
+    );
+  }
+
   return (
     <Card className="w-full" aria-hidden>
       <CardBody className="flex flex-col gap-3 px-3 py-3">

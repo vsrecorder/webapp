@@ -1,13 +1,33 @@
 import PulseBar from "@app/components/atoms/PulseBar";
+import DeckUsageStatPanel from "@app/components/organisms/Deck/DeckUsageStatPanel";
+
+import { DeckUsageItemType } from "@app/types/deck_usage_stat";
 
 /*
  * デッキ詳細の「対戦成績」の中身の骨格。
  *
+ * 戦績が分かっていれば(stat)、実体と同じ部品で同じ大きさに描く。分からなければ(undefined)、
  * 戦績があるときの形(勝率リング＋戦績＋先攻/後攻)にしてある。低い形にしておくと、
  * 届いたときにカードが伸びて下のきずな以降が押し下がる(詳細ページを開くのは記録のある
  * デッキが多いので、そちらの大きさに合わせる)。
  */
-export default function DeckUsageStatSkeleton() {
+export default function DeckUsageStatSkeleton({
+  stat,
+}: {
+  // このデッキの戦績。対戦記録の無いデッキは null、分からなければ渡さない
+  stat?: DeckUsageItemType | null;
+}) {
+  if (stat !== undefined) {
+    return (
+      <>
+        <span className="sr-only">対戦成績を読み込み中</span>
+        <div aria-hidden className="flex flex-col gap-3">
+          <DeckUsageStatPanel stat={stat} skeleton />
+        </div>
+      </>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-3" aria-busy="true">
       <span className="sr-only">対戦成績を読み込み中</span>

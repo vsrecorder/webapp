@@ -28,6 +28,7 @@ import { dropBlocksFromStoredLayout } from "@app/utils/dashboardLayoutClient";
 import { formatJSTTime } from "@app/utils/date";
 import { errorMessageOf } from "@app/utils/httpError";
 import { forgetRecordNextGymCards } from "@app/utils/recordSkeletonHint";
+import { refreshMyGymsOnHome } from "@app/utils/myGymClient";
 import {
   NEXT_GYM_PROMPT_DISMISSED_COOKIE,
   NEXT_GYM_PROMPT_DISMISSED_COOKIE_MAX_AGE,
@@ -123,7 +124,14 @@ export default function NextGymPromptCard({ placement, recordId, shop, nextEvent
     if (placement === "home") {
       // ホームでは「次の対戦」カードへ差し替える。少し間を置いて「登録しました」を見せてから
       dropBlocksFromStoredLayout(NEXT_GYM_PROMPT_BLOCK_IDS);
-      setTimeout(() => router.refresh(), 1500);
+      setTimeout(() => {
+        // 下にあるMyジムのパネルにも反映させる(パネルの取得結果が残っていると、描き直しても古いまま)
+        refreshMyGymsOnHome();
+        router.refresh();
+      }, 1500);
+    } else {
+      // 「ホームで予定を見る」で開くホームに、登録したお店の予定を出す
+      refreshMyGymsOnHome();
     }
   }
 

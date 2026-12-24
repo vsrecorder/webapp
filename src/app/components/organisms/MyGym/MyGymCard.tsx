@@ -11,6 +11,7 @@ import MyGymShopRow from "@app/components/organisms/MyGym/MyGymShopRow";
 
 import { UserGymGetResponseType } from "@app/types/user_gym";
 import { useSeededResource } from "@app/hooks/useSeededResource";
+import { refreshMyGymsOnHome } from "@app/utils/myGymClient";
 import { noteServerSnapshot } from "@app/utils/serverSnapshot";
 
 async function fetchMyGyms(): Promise<UserGymGetResponseType> {
@@ -96,6 +97,12 @@ export default function MyGymCard({ initial, initialFetchedAt = null }: Props) {
   const isRetrying = loading && hasFailed;
   const { isOpen, onOpen, onOpenChange } = useDisclosure();
 
+  // 登録・解除のあと。このカードの一覧を取り直し、ホームのパネルに残る古い一覧も捨てる
+  const handleChanged = () => {
+    load();
+    refreshMyGymsOnHome();
+  };
+
   if (isLoading) {
     return <MyGymCardSkeleton />;
   }
@@ -146,7 +153,7 @@ export default function MyGymCard({ initial, initialFetchedAt = null }: Props) {
         onOpenChange={onOpenChange}
         userGyms={userGyms}
         limit={limit}
-        onChanged={load}
+        onChanged={handleChanged}
       />
     </>
   );

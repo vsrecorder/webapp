@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect } from "react";
+import { createContext, use, useContext, useEffect } from "react";
 
 import {
   CityleagueDateHint,
@@ -10,6 +10,7 @@ import {
 import {
   CityleagueResultSkeletonHint,
   cityleagueResultSkeletonHint,
+  pendingCityleagueResultHint,
   rememberCityleagueResultHint,
 } from "@app/utils/cityleagueResultSkeletonHint";
 import {
@@ -84,9 +85,21 @@ export function useCityleagueHubHint(href: string | null): CityleagueHubHint {
   return { ...serverHint, ...cityleagueHubSkeletonHint(href) };
 }
 
-// 個別ページ。サーバが取ったものは入賞の全員が入っているので、そちらを優先する
+/*
+ * 個別ページ。サーバが取ったものは入賞の全員が入っているので、そちらを優先する。
+ *
+ * リンクを押して取りに行った手がかりがまだ届いていなければ、届くまで待つ(use)。骨格は
+ * Suspense の fallback なので、ここで待つと遷移が保留になり、押す前の画面のまま待つことになる。
+ * 届いた手がかりで出せば、実体に差し替わるときにずれない。待っているあいだにページ本体が届けば、
+ * 骨格は出ずに実体が出る(待つ長さは pendingCityleagueResultHint のコメント)。
+ * URL から直接開いたときは、サーバの描画でもハイドレーションでも、取りに行っている最中のものは
+ * 無いので待たない。
+ */
 export function useCityleagueResultHint(officialEventId: number): CityleagueResultSkeletonHint {
   const serverHint = useContext(ResultHintContext);
+
+  const pending = serverHint ? undefined : pendingCityleagueResultHint(officialEventId);
+  if (pending) use(pending);
 
   return { ...cityleagueResultSkeletonHint(officialEventId), ...serverHint };
 }

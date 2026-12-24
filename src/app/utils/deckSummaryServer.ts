@@ -33,11 +33,34 @@ function deckcardApiUrl(code: string): string {
   return `https://${process.env.VSRECORDER_DOMAIN}/api/v1beta/deckcards/${encodeURIComponent(code)}/detail`;
 }
 
+/*
+ * 取りに行っている最中の内訳。サーバのプロセスの中で、要求をまたいで分け合う。
+ *
+ * Next の fetch は、同じ URL でも要求が別なら別々に上流へ出る(Data Cache に載るのは答えが返ってから)。
+ * 個別ページをリンクから開くと、骨格の手がかりの経路(/cityleague_results/[id]/skeleton_hint)が先に
+ * 取りに行き、0.1 秒ほど遅れてページ本体が同じ内訳を取りに行く。キャッシュに無い大会では、その両方が
+ * deckcard-api(と、その先の公式サイト)へ出ていた(手元の計測で、5 大会ぶん 62 デッキのうち 36 デッキが 2 回)。
+ * 先に出たほうの答えを待てば 1 回で済み、手がかりと本体が同じ時点で揃う。
+ */
+const fetchingByCode = new Map<string, Promise<DeckSummaryType | null>>();
+
 // 取れなければ null。カード内訳は本文の付随物なので、失敗してもページ自体は出す
 // (画像とデッキコードだけの、これまでどおりの表示になる)。
-export async function getDeckSummary(code: string): Promise<DeckSummaryType | null> {
-  if (!code) return null;
+export function getDeckSummary(code: string): Promise<DeckSummaryType | null> {
+  if (!code) return Promise.resolve(null);
 
+  const sharing = fetchingByCode.get(code);
+  if (sharing) return sharing;
+
+  const fetching = fetchDeckSummary(code).finally(() => {
+    if (fetchingByCode.get(code) === fetching) fetchingByCode.delete(code);
+  });
+  fetchingByCode.set(code, fetching);
+
+  return fetching;
+}
+
+async function fetchDeckSummary(code: string): Promise<DeckSummaryType | null> {
   let res: Response;
 
   try {

@@ -138,6 +138,21 @@ export function watchDeckSummaries(
   return board;
 }
 
+/*
+ * カード内訳が揃うのを、上限まで待つ(揃えばその時点で進む)。揃ったら true。
+ *
+ * 骨格を作る所は、どこもこれを通す(手がかりを作る getCityleagueResultHint と、ページ本体の fallback)。
+ * 片方だけが待たずに骨格を出すと、そちらが先に画面に出て、呼び名の欠けた骨格になる。
+ */
+export async function settleDeckSummaries(
+  board: DeckSummaryBoard,
+  limit: AbortSignal,
+): Promise<boolean> {
+  if (!board.all) return true;
+
+  return (await withinLimit(board.all.then(() => true), limit)) === true;
+}
+
 // 届いているカード内訳から決まる、分類の無いデッキの呼び名(分類のあるデッキは分類名が優先)
 export function arrivedDeckNames(board: DeckSummaryBoard): Record<string, string> {
   return Object.fromEntries(
@@ -168,14 +183,20 @@ export function cityleagueResultHint(
  * なる。Data Cache にある内訳は数 ms で届く。無いものは deckcard-api が引き、手元の控えから
  * 答えられれば 0.1 秒以内、公式サイトへ取りに行くと 1 件 0.2〜0.4 秒かかる。
  *
- *   - URL から直接開いたとき: 最初の表示を待たせてでも揃える。揃えば骨格と実体は同じ形になり、
- *     本文もほぼ同時に届く。上限は hintForDirectOpen の上限(0.5 秒)より短くして、時間切れでも
- *     大会と入賞の人数は渡せるようにする。待つのは、その大会の内訳がまだキャッシュに無いときだけ
- *     (本番の抜き取りでは 33 件中 2 件で、どちらも 0.1 秒以内に届いた)
- *   - 画面の中のリンクから開くとき(骨格が出る前に間に合わせたい): すぐ届くぶんだけ
+ * 骨格が出るのを待たせてでも揃える。揃った時点で返すので、待つのは、その大会の内訳がまだ
+ * キャッシュに無いときだけ(本番の抜き取りでは 33 件中 2 件で、どちらも 0.1 秒以内に届いた)。
+ *
+ *   - URL から直接開いたとき: 最初の表示がそのぶん遅れる。揃えば本文もほぼ同時に届く。上限は
+ *     hintForDirectOpen の上限(0.5 秒)より短くして、時間切れでも大会と入賞の人数は渡せるようにする
+ *   - 画面の中のリンクから開くとき: 骨格は手がかりが届くまで出るのを待つ(useCityleagueResultHint)ので、
+ *     骨格が出るのがそのぶん遅れる。ページ本体の取得は進んでいるので、実体が出るのは遅れない
+ *
+ * ページ本体(page.tsx)も、自分の fallback を流す前に同じ上限まで待つ。待たずに流すと、内訳が
+ * キャッシュに無い大会では、呼び名の欠けた fallback が手がかり待ちの骨格より先に届いて、そちらが出る。
+ * 取りに行っている最中の内訳は要求をまたいで分け合うので(getDeckSummary)、手がかりの経路と本体は
+ * 同じ時点で揃う。
  */
-export const DIRECT_OPEN_DECK_SUMMARY_WAIT_MS = 400;
-export const LINK_DECK_SUMMARY_WAIT_MS = 100;
+export const DECK_SUMMARY_WAIT_MS = 400;
 
 /*
  * 個別ページの骨格の手がかり。URL から直接開いたとき(layout の hintForDirectOpen)と、
@@ -209,7 +230,7 @@ export async function getCityleagueResultHint(
   ]);
   if (isAwaiting) return undefined;
 
-  await withinLimit(board.all ?? Promise.resolve(), deckSummaryLimit);
+  await settleDeckSummaries(board, deckSummaryLimit);
 
   return cityleagueResultHint(event, cityleagueResult, {
     ...arrivedDeckNames(board),

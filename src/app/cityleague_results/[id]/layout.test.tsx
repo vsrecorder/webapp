@@ -5,7 +5,7 @@ vi.mock("next/headers", () => ({ headers: async () => request.headers }));
 
 const getCityleagueResultHint = vi.fn();
 vi.mock("@app/utils/cityleagueResultServer", () => ({
-  DIRECT_OPEN_DECK_SUMMARY_WAIT_MS: 400,
+  DECK_SUMMARY_WAIT_MS: 400,
   getCityleagueResultHint: (...args: unknown[]) => getCityleagueResultHint(...args),
 }));
 

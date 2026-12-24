@@ -24,10 +24,12 @@ import {
 } from "@app/utils/cityleagueEventOg";
 import {
   arrivedDeckNames,
+  DECK_SUMMARY_WAIT_MS,
   cityleagueResultHint,
   DescriptionWinner,
   getDescriptionWinner,
   isEventAwaitingArchetypes,
+  settleDeckSummaries,
   watchDeckSummaries,
 } from "@app/utils/cityleagueResultServer";
 import { isDeckArchetypeSeason } from "@app/utils/deckArchetype";
@@ -124,6 +126,9 @@ export default async function Page({ params }: Props) {
     notFound();
   }
 
+  // カード内訳を待つ上限は、描画を始めた時点から数える(下の settleDeckSummaries)
+  const deckSummaryLimit = AbortSignal.timeout(DECK_SUMMARY_WAIT_MS);
+
   // 検索エンジンに結果本文を読ませるため、クライアントではなくサーバ側で取得する。
   const [event, cityleagueResult] = await Promise.all([
     getOfficialEventById(officialEventId),
@@ -152,6 +157,16 @@ export default async function Page({ params }: Props) {
   if (isAwaiting) {
     notFound();
   }
+
+  /*
+   * カード内訳が揃うのを、上限(0.4 秒)まで待ってから流す。
+   *
+   * 待たずに流すと、内訳がキャッシュに無い大会では、下の fallback(呼び名の欠けた骨格)が先に届く。
+   * 画面の中のリンクから来たときは、手がかりを待っている骨格(loading.tsx)より先にそれが出てしまい、
+   * 実体に差し替わるときにずれる。キャッシュにある大会(ほとんど)では数 ms。URL から直接開いたときは
+   * layout が同じ上限まで待っているので、最初の表示は遅れない。
+   */
+  const deckSummariesSettled = await settleDeckSummaries(deckSummaryBoard, deckSummaryLimit);
 
   const domain = process.env.VSRECORDER_DOMAIN;
   const pageUrl = `https://${domain}/cityleague_results/${event.id}`;
@@ -215,7 +230,7 @@ export default async function Page({ params }: Props) {
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
       {/*
-       * 入賞デッキのカード内訳は待たずに流す。
+       * 入賞デッキのカード内訳は、上限(上の settleDeckSummaries)を過ぎたら、待たずに流す。
        *
        * 内訳は deckcard-api がデッキコードごとに引くもので、キャッシュに無いものは
        * 公式サイトへ取りに行く(1件 0.4秒前後)。1ページに16件並ぶため、これを待ってから
@@ -229,24 +244,35 @@ export default async function Page({ params }: Props) {
        */}
       {/* 関連する大会などへ進んで戻ったとき、元の位置で見せる */}
       <ReturnPositionArea>
-        <Suspense
-          fallback={
-            // 大会と入賞はもう分かっているので、骨格にも本当の中身を出す。棒が残るのは入賞カードと、
-            // カード内訳がまだ届いていなくて呼び名が決まらないデッキ(分類の無いもの)だけ
-            <CityleagueResultDetailSkeleton
-              withDeckArchetype={isDeckArchetypeSeason(cityleagueResult.cityleague_schedule_id)}
-              hint={cityleagueResultHint(
-                event,
-                cityleagueResult,
-                winner
-                  ? { ...arrivedDeckNames(deckSummaryBoard), ...winner.deckNames }
-                  : undefined,
-              )}
-            />
-          }
-        >
+        {deckSummariesSettled ? (
+          /*
+           * 内訳が揃っていれば、区切らずに本文を出す(本文が待つ取得は、もうどれも済んでいる)。
+           *
+           * ここを Suspense で区切ると、本文が数 ms 遅れて別のかたまりで届いたときに、ブラウザが
+           * その隙に fallback を出してしまう。React は出したばかりの fallback を 0.3 秒は消さないので、
+           * 本文が届いているのに骨格が 0.3 秒出ることになる(内訳をキャッシュから読んだ直後に起きた)。
+           */
           <ResultsWithDeckSummaries event={event} cityleagueResult={cityleagueResult} />
-        </Suspense>
+        ) : (
+          <Suspense
+            fallback={
+              // 大会と入賞はもう分かっているので、骨格にも本当の中身を出す。棒が残るのは入賞カードと、
+              // カード内訳がまだ届いていなくて呼び名が決まらないデッキ(分類の無いもの)だけ
+              <CityleagueResultDetailSkeleton
+                withDeckArchetype={isDeckArchetypeSeason(cityleagueResult.cityleague_schedule_id)}
+                hint={cityleagueResultHint(
+                  event,
+                  cityleagueResult,
+                  winner
+                    ? { ...arrivedDeckNames(deckSummaryBoard), ...winner.deckNames }
+                    : undefined,
+                )}
+              />
+            }
+          >
+            <ResultsWithDeckSummaries event={event} cityleagueResult={cityleagueResult} />
+          </Suspense>
+        )}
       </ReturnPositionArea>
     </>
   );

@@ -53,6 +53,7 @@ import { useOfficialEventGuide } from "@app/hooks/useOfficialEventGuide";
 import { useSyncOnChange } from "@app/hooks/useSyncOnChange";
 import { triggerNotificationsRefresh } from "@app/utils/notificationEvents";
 import { refreshKizuna } from "@app/utils/kizunaClient";
+import { refreshRecordingNow } from "@app/utils/recordingNowClient";
 import { JST_TIME_ZONE, isZeroDate, toJSTDateString } from "@app/utils/date";
 import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
 
@@ -480,6 +481,9 @@ export default function EditEventInfoModal({
         triggerNotificationsRefresh();
         // 開催日・イベントの格が変わると使用デッキのきずなLv.が動く
         refreshKizuna();
+        // 「続きを記録」バーとホームの記録中カードのイベント名・会場を合わせる
+        // (開催日が今日でなくなれば、どちらも消える)
+        refreshRecordingNow();
         onUpdated?.();
       } catch (error) {
         console.error(error);

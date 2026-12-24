@@ -14,6 +14,7 @@ import FetchError from "@app/components/molecules/FetchError";
 
 import { triggerNotificationsRefresh } from "@app/utils/notificationEvents";
 import { refreshKizuna } from "@app/utils/kizunaClient";
+import { refreshRecordingNow } from "@app/utils/recordingNowClient";
 
 import {
   RecordGetByIdResponseType,
@@ -176,6 +177,8 @@ export default function UsedDeckById({
       triggerNotificationsRefresh();
       // 使用デッキが変わると、新旧両方のデッキのきずなLv.が動く
       refreshKizuna();
+      // 「続きを記録」バーとホームの記録中カードの使用デッキ(スプライト)を合わせる
+      refreshRecordingNow();
     } catch (error) {
       console.error(error);
 

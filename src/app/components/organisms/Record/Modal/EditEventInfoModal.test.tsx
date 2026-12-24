@@ -12,6 +12,10 @@ vi.mock("next-auth/react", () => ({
 }));
 vi.mock("@next/third-parties/google", () => ({ sendGAEvent: vi.fn() }));
 
+// 取り直しはサーバーアクションを呼ぶので、呼んだことだけを見る
+const { refreshRecordingNow } = vi.hoisted(() => ({ refreshRecordingNow: vi.fn() }));
+vi.mock("@app/utils/recordingNowClient", () => ({ refreshRecordingNow }));
+
 /*
  * Tonamel の入力欄は本物のまま、開催日を変えるボタンだけを添える。
  * 日付ピッカー(HeroUI)は jsdom ではセグメントの入力を再現しづらいので、
@@ -56,6 +60,7 @@ globalThis.IntersectionObserver = class {
 
 afterEach(() => {
   cleanup();
+  refreshRecordingNow.mockClear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -193,11 +198,14 @@ describe("EditEventInfoModal", () => {
       expect(setRecord).not.toHaveBeenCalled();
       // イベントの更新で止まったので、記録は更新していない
       expect(count("PUT", RECORD)).toBe(0);
+      expect(refreshRecordingNow).not.toHaveBeenCalled();
 
       fireEvent.click(submitButton());
 
       await waitFor(() => expect(setRecord).toHaveBeenCalledTimes(1));
       await waitFor(() => expect(onOpenChange).toHaveBeenCalled());
+      // 取り直さないと、画面下の「続きを記録」バーに変える前のイベント名が残る
+      expect(refreshRecordingNow).toHaveBeenCalledTimes(1);
       expect(count("PUT", `${EVENTS}/${OLD_EVENT_ID}`)).toBe(2);
       expect(count("PUT", RECORD)).toBe(1);
     });

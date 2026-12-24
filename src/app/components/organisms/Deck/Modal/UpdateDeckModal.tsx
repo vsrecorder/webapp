@@ -16,6 +16,7 @@ import { PokemonSpriteType, DeckPokemonSpriteType } from "@app/types/pokemon_spr
 import PokemonSprite from "@app/components/atoms/PokemonSprite";
 import { getDeckSpriteBySlot, sameSprites } from "@app/utils/deckSprite";
 import { notifyDeckCodeSpritesChanged } from "@app/utils/deckCodeSpriteClient";
+import { refreshRecordingNow } from "@app/utils/recordingNowClient";
 import { useRevalidateDeckCodes } from "@app/hooks/useDeckCodes";
 import { DeckCodeType } from "@app/types/deck_code";
 import { useSyncOnChange } from "@app/hooks/useSyncOnChange";
@@ -265,6 +266,8 @@ export default function UpdateDeckModal({
        * 変わっていたら、そのバージョンを出している場所(表示中のバージョン・バージョン履歴・
        * 記録一覧のカードなど)へ行き渡らせる。
        */
+      // バージョンのスプライトの変更を知らせたか(知らせると「記録中」の取り直しも済む)
+      let notified = false;
       const latest = ret.latest_deck_code;
       const previous = deck.latest_deck_code;
       if (latest?.id && previous?.id === latest.id) {
@@ -292,9 +295,14 @@ export default function UpdateDeckModal({
           // 記録一覧のカードなどはバージョンのスプライトだけを見ている(タグは出していない)
           if (spritesChanged) {
             notifyDeckCodeSpritesChanged({ id: latest.id, pokemon_sprites: sprites });
+            notified = true;
           }
         }
       }
+
+      // このデッキを使っている記録中の表示(「続きを記録」バーとホームの記録中カード)の
+      // デッキ名・スプライトを合わせる
+      if (!notified) refreshRecordingNow();
 
       onClose();
     } catch (error) {

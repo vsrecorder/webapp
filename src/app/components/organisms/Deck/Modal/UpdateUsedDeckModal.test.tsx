@@ -102,3 +102,55 @@ describe("UpdateUsedDeckModal", () => {
     expect(refreshRecordingNow).not.toHaveBeenCalled();
   });
 });
+
+/*
+ * バージョンの選択肢は「Ver.◯」で出す(デッキ詳細・バージョン一覧と同じ表記。以前は「バージョン：◯」)。
+ */
+describe("UpdateUsedDeckModal のバージョンの表記", () => {
+  it("選択肢を「Ver.◯」で出す", async () => {
+    const versionOf = (id: string, created_at: string) => ({
+      id,
+      deck_id: "d1",
+      user_id: "u1",
+      created_at,
+      code: `code-${id}`,
+      private_code_flg: true,
+      memo: "",
+      tags: [],
+      pokemon_sprites: [],
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (String(url) === "/api/decks/all") return new Response(JSON.stringify([deck]), { headers: json });
+        if (String(url) === "/api/decks/d1/deckcodes") {
+          // 新しい順に返る(先頭が最新 = Ver.2)
+          return new Response(
+            JSON.stringify([
+              versionOf("v2", "2026-12-20T10:00:00+09:00"),
+              versionOf("v1", "2026-12-01T10:00:00+09:00"),
+            ]),
+            { headers: json },
+          );
+        }
+        return new Response("[]", { headers: json });
+      }),
+    );
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <UpdateUsedDeckModal record={record} setRecord={vi.fn()} isOpen onOpenChange={vi.fn()} />
+      </SWRConfig>,
+    );
+
+    const deckInput = await screen.findByLabelText("デッキ");
+    fireEvent.keyDown(deckInput, { key: "ArrowDown" });
+    fireEvent.click(await screen.findByText("リザードンex"));
+
+    const versionInput = await screen.findByLabelText("バージョン");
+    fireEvent.keyDown(versionInput, { key: "ArrowDown" });
+
+    expect((await screen.findAllByText("Ver.2")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("Ver.1")).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/バージョン：/)).toBeNull();
+  });
+});

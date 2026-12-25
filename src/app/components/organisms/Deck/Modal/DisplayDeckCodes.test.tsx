@@ -188,3 +188,17 @@ describe("DisplayDeckCodesModal のタグの同期", () => {
     expect(next.latest_deck_code.tags).toEqual([newTag]);
   });
 });
+
+/*
+ * 番号つきの呼び名は「Ver.◯」。デッキ詳細(DeckVersionPanel)・勝率パネル(DeckVersionStats)と同じ表記にする。
+ * 以前はここだけ「バージョン◯」で、同じデッキを開いても画面によって呼び名が違っていた。
+ */
+describe("DisplayDeckCodesModal の番号の表記", () => {
+  it("各行の見出しは「Ver.◯」で出す(「バージョン◯」にしない)", async () => {
+    stubVersionPut(() => new Response("{}", { headers: json }));
+    renderOpen(vi.fn());
+
+    expect(await screen.findByText("Ver.1")).toBeTruthy();
+    expect(screen.queryByText(/^バージョン\s*\d/)).toBeNull();
+  });
+});

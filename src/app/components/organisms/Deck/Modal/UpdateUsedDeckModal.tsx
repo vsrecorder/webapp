@@ -711,7 +711,7 @@ export default function UpdateUsedDeckModal({
                                 </span>
                                 <span className="flex items-center gap-2 min-w-0">
                                   <DeckSprites sprites={versionSpritesOf(option)} size={28} />
-                                  <span className="truncate">バージョン：{option.label}</span>
+                                  <span className="truncate">Ver.{option.label}</span>
                                 </span>
                                 <span className="truncate">
                                   デッキコード：{option.code}
@@ -738,7 +738,7 @@ export default function UpdateUsedDeckModal({
                         return (
                           <div className="flex items-center gap-2 text-sm min-w-0">
                             <DeckSprites sprites={versionSpritesOf(option)} size={28} />
-                            <span className="truncate">バージョン：{option.label}</span>
+                            <span className="truncate">Ver.{option.label}</span>
                           </div>
                         );
                       }}

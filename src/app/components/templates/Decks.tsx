@@ -21,6 +21,7 @@ import CreateDeckFloating from "@app/components/molecules/Floating/CreateDeckFlo
 import Decks, { DeckListLoadState } from "@app/components/organisms/Deck/Decks";
 import DeckListFilterBar from "@app/components/organisms/Deck/Filter/DeckListFilterBar";
 import DeckListFilterSheet from "@app/components/organisms/Deck/Filter/DeckListFilterSheet";
+import DeckListSortSheet from "@app/components/organisms/Deck/Filter/DeckListSortSheet";
 import { DECK_LIST_HEADER_STACK } from "@app/components/organisms/Deck/Filter/deckListFilterBarLayout";
 import { DeckViewToggleSkeleton } from "@app/components/organisms/Deck/Skeleton/DeckCardSkeleton";
 
@@ -32,6 +33,7 @@ import DeckViewToggle from "@app/components/molecules/DeckViewToggle";
 
 import { DecksInitialDataType } from "@app/types/deck";
 import { DeckListFilter, EMPTY_DECK_LIST_FILTER, deckListFilterKey } from "@app/utils/deckListFilter";
+import { DeckListSort, readDeckListSort, writeDeckListSort } from "@app/utils/deckListSort";
 import { rememberHasArchivedDecks } from "@app/utils/deckListShape";
 import { navigateAfterModalClose } from "@app/utils/modalHistory";
 import { useIsFreshServerRender } from "@app/utils/serverRenderFreshness";
@@ -48,7 +50,12 @@ function initialLoadState(initial: DecksInitialDataType | undefined): DeckListLo
   if (!initial?.decks || !initial.kizuna) return INITIAL_LOAD_STATE;
 
   const hasItems = initial.decks.decks.length > 0;
-  return { isInitialLoaded: true, isEmpty: !hasItems && !initial.decks.has_next, hasItems };
+  return {
+    isInitialLoaded: true,
+    isEmpty: !hasItems && !initial.decks.has_next,
+    hasItems,
+    totalCount: initial.decks.total_count ?? null,
+  };
 }
 
 // 条件を変えたあと、一覧の先頭へ戻す
@@ -64,6 +71,8 @@ type Props = {
   initialTab?: DecksTab;
   // URL のクエリから読んだ絞り込みの条件。initial.decks はこの条件での一覧
   initialFilter?: DeckListFilter;
+  // サーバが cookie から読んだ並び順。initial.decks はこの並びでの一覧
+  initialSort?: DeckListSort;
 };
 
 export default function TemplateDecks({
@@ -71,6 +80,7 @@ export default function TemplateDecks({
   initial,
   initialTab,
   initialFilter = EMPTY_DECK_LIST_FILTER,
+  initialSort = "",
 }: Props) {
   /*
    * initial がこの描画で取られたものか(戻る操作で使い回された結果なら false)。
@@ -100,6 +110,23 @@ export default function TemplateDecks({
     onOpenChange: onFilterSheetOpenChange,
     onClose: closeFilterSheet,
   } = useDisclosure();
+  // 並び順のシートの開閉。絞り込みのシートと同じく、一覧(Decks)の外に置く
+  const {
+    isOpen: isSortSheetOpen,
+    onOpen: openSortSheet,
+    onOpenChange: onSortSheetOpenChange,
+    onClose: closeSortSheet,
+  } = useDisclosure();
+  /*
+   * 並び順(登録が新しい順・最近使った順・対戦数が多い順)。cookie に覚える(deckListPrefs)。
+   * 利用者が変える(userSort)までは、ブラウザで cookie を読み直した値。サーバ描画とハイドレーションでは
+   * サーバが読んだ値(initialSort)。アプリの中の移動で使い回されたサーバ描画は、並びを変える前のものかも
+   * しれないので、cookie を読み直す(タブと同じ)。サーバで取った1ページ目は、並びが同じときだけ使う(下)
+   */
+  const serverSort: DeckListSort = initialSort;
+  const clientInitialSort = useClientValue(readDeckListSort, serverSort);
+  const [userSort, setUserSort] = useState<DeckListSort | null>(null);
+  const sort: DeckListSort = userSort ?? clientInitialSort;
   // サーバ描画と同じタブから始める(cookie に無ければ利用中)。マウント後に再開フラグを見て決め直す
   const serverTab: DecksTab = initialTab ?? "inuse";
   /*
@@ -132,6 +159,12 @@ export default function TemplateDecks({
   const [loadState, setLoadState] = useState<DeckListLoadState>(() =>
     filterKey === initialFilterKey ? initialLoadState(initial) : INITIAL_LOAD_STATE,
   );
+  /*
+   * 一覧の上に出す件数。最後に分かった件数を持ち続け、条件・タブ・並びを変えて読み込み直している間は
+   * 前の件数を薄く出す(loadState.totalCount が null の間)。読み込みのあいだ消すと、右に並ぶチップが
+   * 件数の幅だけ動く。件数を返さない古い上流では null のままで、何も出ない
+   */
+  const [lastTotal, setLastTotal] = useState<number | null>(loadState.totalCount ?? null);
   // 利用中タブが空か（null=未判定）。デッキが1つも無い新規ユーザーの検出に使う。
   // 絞り込み中の0件は「利用中のデッキが無い」ことを意味しないので、判定に使わない
   const [inUseEmpty, setInUseEmpty] = useState<boolean | null>(() =>
@@ -194,7 +227,7 @@ export default function TemplateDecks({
    * 描画中に合わせるので、前の条件の状態のまま新しい一覧が一瞬描かれることはない
    */
   const [mountedFilterKey, setMountedFilterKey] = useState(filterKey);
-  // 条件をこの画面で一度でも変えたか。変えられたのはヘッダー(絞り込みバー)が出ていたからで、
+  // 条件(または並び順)をこの画面で一度でも変えたか。変えられたのはヘッダー(絞り込みバー)が出ていたからで、
   // 以後は読み込みを待たずにヘッダーの中身を出す(下の header)
   const [hasFilterChanged, setHasFilterChanged] = useState(false);
   if (mountedFilterKey !== filterKey) {
@@ -220,11 +253,27 @@ export default function TemplateDecks({
     setUserTab(key as TabKey);
   };
 
+  /*
+   * 並び順を変える。cookie に覚え(次に開いたときも同じ並びで、サーバ描画の時点からその並びになる)、
+   * 一覧を作り直して先頭から見せる(Decks の key に並びを入れてある。カーソルの形が並びごとに違う)。
+   * サーバで取った1ページ目はもう渡さない(あとで同じ並びに戻しても、その間にアーカイブや削除で一覧が
+   * 変わっている可能性がある。タブの切り替えと同じ扱い)
+   */
+  const handleSortChange = useCallback((next: DeckListSort) => {
+    writeDeckListSort(next);
+    setUserSort(next);
+    setInitialDecks(undefined);
+    // 並びを変えるたびに切替が骨格へ戻ると、押したボタンの真横でヘッダーがちらつく(絞り込みと同じ)
+    setHasFilterChanged(true);
+    scrollToTop();
+  }, []);
+
   // 一覧の読み込み状態を受け取る。空判定は利用中タブのときだけ使う
   // （アーカイブ済みの空はタブ表示に使わない）。
   const handleLoadStateChange = useCallback(
     (state: DeckListLoadState) => {
       setLoadState(state);
+      if (state.totalCount != null) setLastTotal(state.totalCount);
       // 絞り込み中の0件は「利用中のデッキが無い」ことを意味しない(タブを隠す判定に使わない)
       if (selectedKey !== "inuse" || isFiltered) return;
       setInUseEmpty(state.isEmpty);
@@ -290,7 +339,7 @@ export default function TemplateDecks({
   //   - 1件以上あるか、状態切替を出す(デッキが1つでもある)ならヘッダーを出す
   //     (一覧が空でも、空の利用中からアーカイブ済みへ移れるようにする)
   //   - デッキが1つも無い新規ユーザーには出さない
-  //   - 2段目は絞り込みのバー(記録一覧と同じ。ヘッダーを出すときは常に出す)
+  //   - 2段目は絞り込みのバー(記録一覧と同じ。ヘッダーを出すときは常に出す)。右端に並び順のボタン
   const showHeader = !loadState.isInitialLoaded || loadState.hasItems || !hideTabs;
   // 絞り込み中と、この画面で条件を変えたあとは、読み込みを待たずに切替を出す。条件を変えるたびに
   // 切替が骨格へ戻ると、バーを操作した指の真上でヘッダーがちらつく。絞り込み中は0件でも切替を
@@ -313,7 +362,16 @@ export default function TemplateDecks({
           {(isFiltered || !loadState.isEmpty) && <DeckViewToggle />}
         </div>
       )}
-      <DeckListFilterBar userId={userId} filter={filter} onChange={applyFilter} onOpen={openFilterSheet} />
+      <DeckListFilterBar
+        userId={userId}
+        filter={filter}
+        onChange={applyFilter}
+        onOpen={openFilterSheet}
+        total={lastTotal}
+        isTotalStale={loadState.totalCount == null}
+        sort={sort}
+        onOpenSort={openSortSheet}
+      />
     </div>
   );
 
@@ -363,6 +421,15 @@ export default function TemplateDecks({
         onApply={applyFilter}
       />
 
+      {/* 並び順のシート。ボタンはヘッダー(一覧の中)にあるが、シートは一覧の外に置く(絞り込みのシートと同じ理由) */}
+      <DeckListSortSheet
+        isOpen={isSortSheetOpen}
+        onOpenChange={onSortSheetOpenChange}
+        onClose={closeSortSheet}
+        sort={sort}
+        onChange={handleSortChange}
+      />
+
       {/* デッキが1つも無いときはフローティング（トップへ戻る／＋登録）も隠す。
           登録は空状態カード内の「デッキを登録する」ボタンから行える。 */}
       {!hideTabs && (
@@ -381,16 +448,24 @@ export default function TemplateDecks({
             出すと案内カードの直下に最大200pxの空白が付き、そこへスクロールできてしまう。 */}
         <div className="pt-2 lg:pb-6 lg:max-w-4xl lg:mx-auto">
           <Decks
-            // 条件が変わったら作り直す(読み込んだページ・カーソルを持ち越さない)
-            key={`${selectedKey}-${refreshKey}-${filterKey}`}
+            // 条件・並びが変わったら作り直す(読み込んだページ・カーソルを持ち越さない)
+            key={`${selectedKey}-${refreshKey}-${filterKey}-${sort}`}
             userId={userId}
             isArchived={selectedKey === "archived"}
-            // サーバで取った1ページ目は、そのタブ・その条件の一覧にだけ渡す
+            // サーバで取った1ページ目は、そのタブ・その条件・その並びの一覧にだけ渡す
             initialDecks={
-              selectedKey === serverTab && filterKey === initialFilterKey ? initialDecks : undefined
+              selectedKey === serverTab && filterKey === initialFilterKey && sort === serverSort
+                ? initialDecks
+                : undefined
             }
             filterQuery={filterKey}
             onClearFilter={clearFilter}
+            sort={sort}
+            // 絞り込んで0件のとき、もう片方に条件に合うデッキがあれば、そちらへ切り替えるボタンを出す。
+            // 状態切替を出していないとき(デッキが1つも無い人)は渡さない
+            onSwitchStatus={
+              hideTabs ? undefined : () => handleSelectionChange(selectedKey === "inuse" ? "archived" : "inuse")
+            }
             initialKizuna={isServerAggregateUsable ? initial?.kizuna : undefined}
             initialUsage={isServerAggregateUsable ? initial?.usage : undefined}
             isInitialFresh={isInitialFresh}

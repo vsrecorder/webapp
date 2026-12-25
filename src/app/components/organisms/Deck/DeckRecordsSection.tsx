@@ -8,6 +8,7 @@ import Records from "@app/components/organisms/Record/Records";
 import RecordListFilterBar from "@app/components/organisms/Record/Filter/RecordListFilterBar";
 
 import { useRecordListFilterInUrl } from "@app/hooks/useRecordListFilterInUrl";
+import { useRecordListTotals } from "@app/hooks/useRecordListTotals";
 import { RecordsTab } from "@app/utils/recordListPrefs";
 
 type Props = {
@@ -30,6 +31,12 @@ export default function DeckRecordsSection({ deckId, userId, hasMatches }: Props
 
   // 条件を変えても、ページのスクロール位置は動かさない(この節はページの下のほうにあり、バーは節の先頭にある)
   const { filter, filterKey, applyFilter, clearFilter } = useRecordListFilterInUrl({ fixedDeck: true });
+  // バーに出す件数(表示中のタブの、いまの条件に当たる記録の件数。一覧が通知する)
+  const { total, isTotalStale, onTotalCountChange } = useRecordListTotals({
+    tab: recordTab,
+    filterKey,
+    ownerKey: deckId,
+  });
 
   /*
    * 一覧を読み込んで分かった、このデッキに記録があるか(null は未判定)。
@@ -86,6 +93,8 @@ export default function DeckRecordsSection({ deckId, userId, hasMatches }: Props
                 onChange={applyFilter}
                 placement="inline"
                 deckId={deckId}
+                total={total}
+                isTotalStale={isTotalStale}
               />
             )}
           </div>
@@ -101,6 +110,7 @@ export default function DeckRecordsSection({ deckId, userId, hasMatches }: Props
           filter={filter}
           onClearFilter={clearFilter}
           onHasRecordsChange={recordTab === "all" ? setListHasRecords : handleFound}
+          onTotalCountChange={onTotalCountChange}
         />
       </CardBody>
     </Card>

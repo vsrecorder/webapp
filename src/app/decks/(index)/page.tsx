@@ -7,8 +7,10 @@ import TemplateDecks from "@app/components/templates/Decks";
 
 import { DeckListViewProvider } from "@app/hooks/useDeckListView";
 import {
+  DECK_LIST_SORT_COOKIE,
   DECK_LIST_VIEW_COOKIE,
   DECKS_SELECTED_TAB_COOKIE,
+  parseDeckListSort,
   parseDeckListView,
   parseDecksTab,
 } from "@app/utils/deckListPrefs";
@@ -26,11 +28,13 @@ export default async function Page({ searchParams }: Props) {
     redirectToSignIn("/decks", params);
   }
 
-  // 表示モード(リスト/ギャラリー)と選択中タブは cookie に保存されている。サーバ描画の時点で
+  // 表示モード(リスト/ギャラリー)・選択中タブ・並び順は cookie に保存されている。サーバ描画の時点で
   // その形で描き、ハイドレーション後に一覧が組み替わって見えないようにする(deckListPrefs 参照)
   const store = await cookies();
   const view = parseDeckListView(store.get(DECK_LIST_VIEW_COOKIE)?.value);
   const tab = parseDecksTab(store.get(DECKS_SELECTED_TAB_COOKIE)?.value) ?? "inuse";
+  // 並び順も cookie から読む(1ページ目をその並びで取る)
+  const sort = parseDeckListSort(store.get(DECK_LIST_SORT_COOKIE)?.value);
 
   // 1ページ目・きずな・戦績はサーバで取って HTML に載せる。
   // クライアントで取るとハイドレーション後の往復ぶん表示が遅れる。取れなければクライアントが取り直す
@@ -40,6 +44,7 @@ export default async function Page({ searchParams }: Props) {
     session.user.id,
     tab === "archived",
     deckListFilterKey(filter),
+    sort,
   );
 
   return (
@@ -49,6 +54,7 @@ export default async function Page({ searchParams }: Props) {
         initial={initial}
         initialTab={tab}
         initialFilter={filter}
+        initialSort={sort}
       />
     </DeckListViewProvider>
   );

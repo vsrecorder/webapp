@@ -89,6 +89,53 @@ describe("deckListUpstreamUrl", () => {
   });
 });
 
+describe("並び順", () => {
+  it("既定(登録が新しい順)なら何も付けない(並びを知らない上流とも同じ URL)", () => {
+    expect(deckListUpstreamUrl({ archived: false, sort: "" })).toBe(
+      "/api/v1beta/decks?limit=31&archived=false&cursor=",
+    );
+  });
+
+  it("並びは条件のあとに付ける", () => {
+    expect(deckListUpstreamUrl({ archived: true, sort: "recent" })).toBe(
+      "/api/v1beta/decks?limit=31&archived=true&cursor=&sort=recent",
+    );
+
+    const url = deckListUpstreamUrl({
+      archived: false,
+      cursor: "c1",
+      filter: { ...EMPTY_DECK_LIST_FILTER, usage: "used" },
+      sort: "matches",
+    });
+    expect(Object.fromEntries(new URL(url, "http://upstream").searchParams)).toEqual({
+      limit: "31",
+      archived: "false",
+      cursor: "c1",
+      usage_status: "used",
+      sort: "matches",
+    });
+  });
+
+  it("サーバ描画の1ページ目を、cookie の並びで取る", async () => {
+    upstream(2, 0);
+    await getDecksInitialData("u9", false, "", "recent");
+
+    const deckUrls = fetchUpstream.mock.calls.map(([url]) => url as string).filter((url) => url.includes("/decks?"));
+    expect(deckUrls).toEqual(["/api/v1beta/decks?limit=31&archived=false&cursor=&sort=recent"]);
+  });
+
+  it("件数(total_count)は、1件多く取ったぶんを切り落としても残す", async () => {
+    fetchUpstream.mockImplementation(async (url: string) =>
+      url.includes("/decks?") ? { ...page(31), total_count: 45 } : {},
+    );
+    const data = await getDecksInitialData("u10", false);
+
+    expect(data.decks?.decks).toHaveLength(30);
+    expect(data.decks?.has_next).toBe(true);
+    expect(data.decks?.total_count).toBe(45);
+  });
+});
+
 describe("getDecksInitialData の絞り込み", () => {
   const deckUrls = () =>
     fetchUpstream.mock.calls.map(([url]) => url as string).filter((url) => url.includes("/decks?"));

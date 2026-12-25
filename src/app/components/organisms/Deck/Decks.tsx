@@ -17,7 +17,7 @@ import FetchError from "@app/components/molecules/FetchError";
 import { useDeckListShape } from "@app/hooks/useDeckListShape";
 import { useDeckListView } from "@app/hooks/useDeckListView";
 
-import { LuCirclePlus, LuSearchX } from "react-icons/lu";
+import { LuArrowLeftRight, LuCirclePlus, LuSearchX } from "react-icons/lu";
 
 import {
   DeckType,
@@ -30,6 +30,7 @@ import { KizunaType } from "@app/types/kizuna";
 import { useDeckUsageAllTime } from "@app/hooks/useDeckUsageStats";
 import { useKizunaDecksState } from "@app/hooks/useKizunaLevels";
 import { stepDeckPage } from "@app/utils/deckListPage";
+import { DeckListSort } from "@app/utils/deckListPrefs";
 import { rememberDeckList } from "@app/utils/deckListShape";
 import { createLazyModal } from "@app/utils/lazyModal";
 
@@ -53,10 +54,15 @@ import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
 // APIが「未設定」を表すために返す日時のゼロ値(Goのtime.Timeのゼロ値)。
 // お気に入りの解除を再取得を待たずに画面へ反映するとき、この値を入れる。
 
-// filterQuery は絞り込みの条件(deckListFilterKey の形。BFF はページの URL と同じキーで受ける)
-async function fetchDecks(isArchived: boolean, cursor: string, filterQuery: string) {
-  const filterPart = filterQuery ? `&${filterQuery}` : "";
-  const res = await fetch(`/api/decks?archived=${isArchived}&cursor=${cursor}${filterPart}`, {
+// filterQuery は絞り込みの条件(deckListFilterKey の形。BFF はページの URL と同じキーで受ける)。
+// sort は並び順(既定の「登録が新しい順」なら付けない)
+async function fetchDecks(isArchived: boolean, cursor: string, filterQuery: string, sort: DeckListSort = "") {
+  // カーソルは base64。並びを指定したときは + や / を含むことがあり、そのまま URL に置くと + が空白に化ける
+  const params = new URLSearchParams({ archived: String(isArchived), cursor });
+  for (const [key, value] of new URLSearchParams(filterQuery)) params.append(key, value);
+  if (sort) params.set("sort", sort);
+
+  const res = await fetch(`/api/decks?${params}`, {
     cache: "no-store",
     method: "GET",
     headers: {
@@ -87,6 +93,9 @@ export type DeckListLoadState = {
   isEmpty: boolean;
   // 1件以上表示している
   hasItems: boolean;
+  // 条件(利用中かどうか・絞り込み)に当たるデッキの件数。まだ分からない・上流が返さないなら null。
+  // 一覧の上の件数表示に使う
+  totalCount?: number | null;
 };
 
 type Props = {
@@ -121,6 +130,11 @@ type Props = {
   filterQuery?: string;
   // 絞り込んで1件も無いときの「条件をクリア」
   onClearFilter?: () => void;
+  // 並び順(deckListPrefs)。変わったら、親が key で作り直すこと(カーソルの形が並びごとに違う)
+  sort?: DeckListSort;
+  // 絞り込んで1件も無いが、もう片方(利用中 ⇔ アーカイブ済み)には条件に合うデッキがあるときに出す
+  // 「アーカイブ済みを見る」「利用中を見る」。渡されなければ案内ごと出さない
+  onSwitchStatus?: () => void;
 };
 
 export default function Decks({
@@ -137,6 +151,8 @@ export default function Decks({
   header,
   filterQuery = "",
   onClearFilter,
+  sort = "",
+  onSwitchStatus,
 }: Props) {
   const isFiltered = filterQuery !== "";
   // サーバで取った1ページ目を、クライアントで取った場合と同じ手順(stepDeckPage)で初期状態にする
@@ -157,6 +173,9 @@ export default function Decks({
     () => initialStep?.nextCursor ?? "",
   );
   const [hasMore, setHasMore] = useState(() => initialStep?.hasNext ?? true);
+  // 条件に当たるデッキの件数(上流が先頭のページでだけ返す total_count)。分からなければ null。
+  // この画面で削除・アーカイブ・アーカイブの解除をしたら、そのぶん減らす(handleRemove)
+  const [totalCount, setTotalCount] = useState<number | null>(() => initialDecks?.total_count ?? null);
   const [isInitialLoaded, setIsInitialLoaded] = useState(initialStep !== null);
   /*
    * サーバで取った1ページ目を裏で取り直している間。
@@ -213,6 +232,8 @@ export default function Decks({
   // 削除・アーカイブ・アーカイブの解除のあとに、カードを一覧から外す
   const handleRemove = (id: string) => {
     setItems((prev) => prev.filter((d) => d.data.id !== id));
+    // このタブの条件に当たるデッキが1つ減る(カードは1回しか外せないので、押した回数ぶん減らしてよい)
+    setTotalCount((prev) => (prev === null ? null : Math.max(0, prev - 1)));
     // 利用中のデッキが変わると、ホームの相棒デッキも変わる
     refreshPrefetchedPages();
     // 記録の作成の使用デッキの選択肢からも外す・戻す
@@ -368,8 +389,11 @@ export default function Decks({
          * ページ数は有限で、カーソルが進まないときは打ち切るので必ず終わる。
          */
         for (;;) {
-          const page: DeckGetResponseType = await fetchDecks(isArchived, cursor, filterQuery);
+          const page: DeckGetResponseType = await fetchDecks(isArchived, cursor, filterQuery, sort);
           if (cancelled) return;
+
+          // 件数は先頭のページ(カーソルなし)でだけ返る。続きのページでは変わらないので、そのまま使う
+          if (page.total_count !== undefined) setTotalCount(page.total_count);
 
           const step = stepDeckPage(page, loadedDeckIds, cursor);
 
@@ -404,7 +428,7 @@ export default function Decks({
     return () => {
       cancelled = true;
     };
-  }, [isLoading, isArchived, nextCursor, filterQuery]);
+  }, [isLoading, isArchived, nextCursor, filterQuery, sort]);
 
   // 「更に読み込む」と、失敗後の再読み込み。読み込み中・取り直し中・続きが無いときは何もしない
   const loadMore = () => {
@@ -422,8 +446,10 @@ export default function Decks({
     let cancelled = false;
     (async () => {
       try {
-        const page = await fetchDecks(isArchived, "", filterQuery);
+        const page = await fetchDecks(isArchived, "", filterQuery, sort);
         if (cancelled) return;
+
+        if (page.total_count !== undefined) setTotalCount(page.total_count);
 
         const step = stepDeckPage(page, new Set(), "");
         const loadedDeckIds = loadedDeckIdsRef.current;
@@ -444,7 +470,7 @@ export default function Decks({
     return () => {
       cancelled = true;
     };
-  }, [initialStep, isInitialFresh, isArchived, filterQuery]);
+  }, [initialStep, isInitialFresh, isArchived, filterQuery, sort]);
 
   // 再開完了の通知は一度だけ。スクロール後も items（きずな・戦績の反映など）は
   // 更新され続けるため、通知済みかを ref で覚えておく。
@@ -550,8 +576,44 @@ export default function Decks({
   }, [isFiltered, settled, hasItems, isEmpty, isArchived, items]);
 
   useEffect(() => {
-    onLoadStateChange?.({ isInitialLoaded: settled, isEmpty, hasItems });
-  }, [settled, isEmpty, hasItems, onLoadStateChange]);
+    onLoadStateChange?.({ isInitialLoaded: settled, isEmpty, hasItems, totalCount: settled ? totalCount : null });
+  }, [settled, isEmpty, hasItems, totalCount, onLoadStateChange]);
+
+  /*
+   * 絞り込んで1件も無いとき、もう片方(利用中 ⇔ アーカイブ済み)に同じ条件で何件あるかを確かめる。
+   *
+   * 条件は両方の一覧に共通で効くので、「利用中には無いがアーカイブ済みにはある」ことがある
+   * (使わなくなってアーカイブしたデッキを探すときなど)。あれば、その場から切り替えられるボタンを出す。
+   * 無ければ何も足さない(切り替えた先でも0件、という無駄足を踏ませない)。
+   * null は確かめていない・確かめられなかった(案内を出さないだけで、一覧には影響しない)。
+   */
+  const [otherSide, setOtherSide] = useState<{ count: number; orMore: boolean } | null>(null);
+  const shouldCheckOtherSide = isEmpty && isFiltered && onSwitchStatus !== undefined;
+
+  useEffect(() => {
+    if (!shouldCheckOtherSide) return;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const page = await fetchDecks(!isArchived, "", filterQuery);
+        if (cancelled) return;
+
+        // 件数を返さない古い上流では、取れた1ページぶんの数で代える(続きがあれば「以上」)
+        setOtherSide(
+          page.total_count !== undefined
+            ? { count: page.total_count, orMore: false }
+            : { count: page.decks.length, orMore: page.has_next === true },
+        );
+      } catch (err) {
+        console.error("Error checking the other deck list:", err);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [shouldCheckOtherSide, isArchived, filterQuery]);
 
   return (
     <div className="flex flex-col items-center space-y-3 pb-3">
@@ -580,6 +642,30 @@ export default function Decks({
             <Button size="sm" radius="full" variant="flat" className="font-bold" onPress={onClearFilter}>
               条件をクリア
             </Button>
+          )}
+          {/* もう片方の一覧には条件に合うデッキがあるとき。「条件をクリア」の下に足す
+              (確かめ終えてから現れるので、上に足すと「条件をクリア」が指の下から動く) */}
+          {onSwitchStatus && otherSide !== null && otherSide.count > 0 && (
+            <div className="flex flex-col items-center gap-2 border-t border-default-200 pt-4">
+              <p className="text-sm text-default-600">
+                {isArchived ? "利用中" : "アーカイブ済み"}のデッキには
+                <span className="font-bold">
+                  {otherSide.count}件{otherSide.orMore ? "以上" : ""}
+                </span>
+                あります
+              </p>
+              <Button
+                size="sm"
+                radius="full"
+                color="primary"
+                variant="flat"
+                className="font-bold"
+                onPress={onSwitchStatus}
+              >
+                <LuArrowLeftRight className="text-sm" />
+                {isArchived ? "利用中を見る" : "アーカイブ済みを見る"}
+              </Button>
+            </div>
           )}
         </div>
       )}

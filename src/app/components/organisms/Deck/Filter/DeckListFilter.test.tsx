@@ -66,7 +66,14 @@ function Harness({ filter, onChange }: { filter: DeckListFilter; onChange: (filt
   const { isOpen, onOpen, onOpenChange, onClose } = useDisclosure();
   return (
     <>
-      <DeckListFilterBar userId="user-1" filter={filter} onChange={onChange} onOpen={onOpen} />
+      <DeckListFilterBar
+        userId="user-1"
+        filter={filter}
+        onChange={onChange}
+        onOpen={onOpen}
+        sort=""
+        onOpenSort={() => {}}
+      />
       <DeckListFilterSheet
         isOpen={isOpen}
         onOpenChange={onOpenChange}

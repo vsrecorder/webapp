@@ -119,9 +119,13 @@ describe("デッキ一覧の骨格", () => {
       const stack = bar?.firstElementChild;
       expect(stack?.className).toContain("flex-col gap-2");
       expect(stack?.children).toHaveLength(2);
-      expect(stack?.children[1].textContent).toBe("絞り込み");
+      // 左に絞り込みのボタン、右端に並び順のボタン(既定は「登録順」)
+      const row = stack?.children[1];
+      expect(row?.className).toContain("justify-between");
+      expect(Array.from(row?.children ?? []).map((child) => child.textContent)).toEqual(["絞り込み", "登録順"]);
       // 骨格の文字は読ませない
       expect(readableText(container)).not.toContain("絞り込み");
+      expect(readableText(container)).not.toContain("登録順");
       cleanup();
     }
   });

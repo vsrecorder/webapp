@@ -6,6 +6,10 @@ import {
   LIST_FILTER_BUTTON_ICON,
   LIST_FILTER_BUTTON_INNER,
   LIST_FILTER_CHIP_BASE,
+  LIST_FILTER_CHIP_REMOVE_HIT,
+  LIST_FILTER_CHIP_REMOVE_HIT_BELOW,
+  LIST_FILTER_CHIP_REMOVE_HIT_FLUSH,
+  LIST_FILTER_HIT_BELOW,
 } from "@app/components/molecules/ListFilter/listFilterChipLayout";
 
 /*
@@ -35,21 +39,45 @@ type Props = {
   onRemove: (chip: ListFilterChip) => void;
   // 「すべて解除」
   onClearAll: () => void;
+  /*
+   * いまの条件に当たる件数(一覧を最後まで読んだときの合計)。「絞り込み」のすぐ右に「12件」と出す。
+   * null・未指定なら出さない(まだ分からない・上流が件数を返さない)。条件が無いときも総数として出す。
+   */
+  total?: number | null;
+  // 件数が、いま読み込み中の一覧のものではないか(条件やタブを変えた直後の、前の件数)。薄く出す。
+  // 読み込みのあいだ件数を消すと、右に並ぶチップが件数の幅だけ左右に動くので、消さずに薄くする
+  isTotalStale?: boolean;
+  // 押せる範囲を下へ広げるか(列がバーの下の余白まで含んでいるときだけ true にする。listFilterChipLayout)
+  hitBelow?: boolean;
 };
 
 /*
- * 一覧の絞り込みのバーの中身。左に「絞り込み」(シートを開く)、右に効いている条件のチップ。
+ * 一覧の絞り込みのバーの中身。左に「絞り込み」(シートを開く)と件数、右に効いている条件のチップ。
  * チップの × でその条件だけ外せる。条件が2つ以上なら末尾に「すべて解除」を出す。
  * 並べる列(スクロール・貼り付け)は呼び出し側が受け持つ。記録一覧とデッキ一覧で共通。
  */
-export default function ListFilterChipRow({ count, chips, onOpen, onRemove, onClearAll }: Props) {
+export default function ListFilterChipRow({
+  count,
+  chips,
+  onOpen,
+  onRemove,
+  onClearAll,
+  total = null,
+  isTotalStale = false,
+  hitBelow = false,
+}: Props) {
+  const buttonHit = hitBelow ? LIST_FILTER_HIT_BELOW : "";
+  const removeHit = `${LIST_FILTER_CHIP_REMOVE_HIT} ${
+    hitBelow ? LIST_FILTER_CHIP_REMOVE_HIT_BELOW : LIST_FILTER_CHIP_REMOVE_HIT_FLUSH
+  }`;
+
   return (
     <>
       <button
         type="button"
         onClick={onOpen}
         aria-label={count > 0 ? `絞り込み(${count}件の条件)` : "絞り込み"}
-        className={`${LIST_FILTER_CHIP_BASE} ${LIST_FILTER_BUTTON_INNER} active:opacity-70 ${
+        className={`${LIST_FILTER_CHIP_BASE} ${LIST_FILTER_BUTTON_INNER} ${buttonHit} active:opacity-70 ${
           count > 0 ? "bg-primary text-white" : "bg-default-100 text-default-600"
         }`}
       >
@@ -62,6 +90,18 @@ export default function ListFilterChipRow({ count, chips, onOpen, onRemove, onCl
         )}
       </button>
 
+      {/* いまの条件に当たる件数。role="status" で、条件を変えて件数が変わったことを読み上げにも伝える */}
+      {total !== null && (
+        <span
+          role="status"
+          className={`shrink-0 text-[11px] font-bold tabular-nums text-default-500 transition-opacity ${
+            isTotalStale ? "opacity-40" : ""
+          }`}
+        >
+          {total.toLocaleString("ja-JP")}件
+        </span>
+      )}
+
       {chips.map((chip) => (
         <span
           key={chip.key}
@@ -72,7 +112,8 @@ export default function ListFilterChipRow({ count, chips, onOpen, onRemove, onCl
             type="button"
             aria-label={`${chip.label}の条件を外す`}
             onClick={() => onRemove(chip)}
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full active:bg-primary/20"
+            // 見た目は 24px 四方のまま、押せる範囲だけ広げる(removeHit)
+            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full active:bg-primary/20 ${removeHit}`}
           >
             <LuX className="text-xs" />
           </button>
@@ -83,7 +124,7 @@ export default function ListFilterChipRow({ count, chips, onOpen, onRemove, onCl
         <button
           type="button"
           onClick={onClearAll}
-          className={`${LIST_FILTER_CHIP_BASE} px-2.5 text-default-500 underline underline-offset-2 active:opacity-70`}
+          className={`${LIST_FILTER_CHIP_BASE} ${buttonHit} px-2.5 text-default-500 underline underline-offset-2 active:opacity-70`}
         >
           すべて解除
         </button>

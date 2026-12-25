@@ -23,6 +23,7 @@ import { TOP_CHROME } from "@app/utils/headerBar";
 import { EMPTY_RECORD_LIST_FILTER, RecordListFilter, recordListFilterKey } from "@app/utils/recordListFilter";
 import { useClientValue } from "@app/hooks/useClientValue";
 import { useRecordListFilterInUrl } from "@app/hooks/useRecordListFilterInUrl";
+import { useRecordListTotals } from "@app/hooks/useRecordListTotals";
 
 // 条件を変えたあと、一覧の先頭へ戻す
 function scrollToTop() {
@@ -116,6 +117,23 @@ export default function TemplateRecords({
   const initialFilterKey = recordListFilterKey(initialFilter);
 
   /*
+   * バーに出す件数(表示中のタブの、いまの条件に当たる記録の件数)。各一覧が通知した件数をタブごとに覚える。
+   * サーバで取った1ページ目があれば、そのタブの件数は最初から分かる
+   */
+  const {
+    total: shownTotal,
+    isTotalStale,
+    onTotalCountChange: handleTotalCountChange,
+  } = useRecordListTotals({
+    tab: selectedKey,
+    filterKey,
+    initial:
+      startTab === initialTab && filterKey === initialFilterKey
+        ? { tab: initialTab, total: initial?.total_count }
+        : undefined,
+  });
+
+  /*
    * 条件が変わると一覧は先頭から取り直しになる。ほかのタブは選ばれたときに取るので、
    * マウントは表示中のタブだけに戻す(見ていないタブの取り直しを走らせない)。
    * シートを閉じ終えるのを待つ間にタブが切り替わっていても、いま選んでいるタブを残す。
@@ -192,7 +210,14 @@ export default function TemplateRecords({
       {/* 記録が1件も無い人には出さない(絞り込む対象が無い)。条件付きで開いたときは出す */}
       {(allEmpty !== true || filterKey !== "") && (
         <div className={RECORD_LIST_FILTER_BAR_COLUMN}>
-          <RecordListFilterBar userId={userId} filter={filter} tab={selectedKey} onChange={applyFilter} />
+          <RecordListFilterBar
+            userId={userId}
+            filter={filter}
+            tab={selectedKey}
+            onChange={applyFilter}
+            total={shownTotal}
+            isTotalStale={isTotalStale}
+          />
         </div>
       )}
 
@@ -216,6 +241,7 @@ export default function TemplateRecords({
               onClearFilter={clearFilter}
               remembersShape
               onEmptyChange={tab === "all" ? handleAllEmptyChange : undefined}
+              onTotalCountChange={handleTotalCountChange}
             />
           )}
         </div>

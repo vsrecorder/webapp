@@ -71,6 +71,9 @@ export type RecordGetResponseType = {
   // BFF(/api/records)が付ける。1件多く取って決めた「次のページがあるか」。
   // バックエンドの生の応答には無いので任意
   has_next?: boolean;
+  // 同じ絞り込みに当たる記録の件数(続きをすべて読んだときの合計)。
+  // 上流が先頭のページ(カーソルなし)でだけ返す。続きのページと、件数を返さない古い上流では無い
+  total_count?: number;
 };
 
 export type RecordCreateRequestType = {

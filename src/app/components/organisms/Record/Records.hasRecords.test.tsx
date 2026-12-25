@@ -137,3 +137,43 @@ describe("一覧の形を覚える(次に開くときの骨格用)", () => {
     expect(remembered()).toBeUndefined();
   });
 });
+
+/*
+ * 件数の通知(onTotalCountChange)。絞り込みのバーの件数表示に使う。
+ * 上流は先頭のページでだけ total_count を返す。読み込み終えるまでは「まだ分からない」(null)。
+ */
+describe("Records の onTotalCountChange", () => {
+  const stub = (body: unknown) =>
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body))));
+
+  it("読み込み中は null、読み込み終えたら件数を通知する(event_type も添える)", async () => {
+    stub({ records: [], has_next: false, details: {}, total_count: 0 });
+    const onTotalCountChange = vi.fn();
+    renderRecords({ onTotalCountChange });
+
+    expect(onTotalCountChange).toHaveBeenLastCalledWith(null, "all");
+    await waitFor(() => expect(onTotalCountChange).toHaveBeenLastCalledWith(0, "all"));
+  });
+
+  it("件数を返さない上流では null のまま", async () => {
+    stub({ records: [], has_next: false, details: {} });
+    const onTotalCountChange = vi.fn();
+    const { onHasRecordsChange } = renderRecords({ onTotalCountChange });
+
+    await waitFor(() => expect(onHasRecordsChange).toHaveBeenCalledWith(false));
+    expect(onTotalCountChange).not.toHaveBeenCalledWith(expect.any(Number), expect.anything());
+  });
+
+  it("サーバで取った1ページ目の件数は、最初から通知する(裏の取り直しを待たない)", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})));
+    const onTotalCountChange = vi.fn();
+    renderRecords({
+      onTotalCountChange,
+      event_type: "official",
+      initialPage: { records: [], has_next: false, details: {}, total_count: 0 } as never,
+    });
+
+    await act(async () => {});
+    expect(onTotalCountChange).toHaveBeenLastCalledWith(0, "official");
+  });
+});

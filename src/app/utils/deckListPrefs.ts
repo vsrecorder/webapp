@@ -1,7 +1,7 @@
 import type { DeckCardView } from "@app/components/organisms/Deck/DeckCard";
 
 /*
- * デッキ一覧の表示設定(表示モード・タブ)の保存先と、その値の検証。
+ * デッキ一覧の表示設定(表示モード・タブ・並び順)の保存先と、その値の検証。
  *
  * どちらも cookie に持つ。以前は localStorage / sessionStorage だったが、サーバは
  * それらを読めないため、サーバ描画は常に既定(ギャラリー・利用中)の形で描かれ、
@@ -22,6 +22,52 @@ export const DECK_LIST_VIEW_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 export const DECKS_SELECTED_TAB_COOKIE = "decksSelectedTab";
 
 export type DecksTab = "inuse" | "archived";
+
+/*
+ * 並び順。1年保つ(表示の好み。よく使うデッキを上に出したい人は、開くたびに選び直したくない)。
+ * URL には持たない(絞り込みの条件と違い、その場かぎりの探し物ではなく一覧の見え方の設定)。
+ * 値は上流(GET /api/v1beta/decks)の sort と同じ。空文字は登録が新しい順(既定)で、cookie は消す。
+ */
+export const DECK_LIST_SORT_COOKIE = "deckListSort";
+export const DECK_LIST_SORT_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
+
+export type DeckListSort = "" | "recent" | "matches";
+
+/*
+ * 並び順の選択肢(シートに出す順)。
+ *   label … シートの選択肢の名前   short … 一覧の上のボタンに出す短い名前   note … シートの説明
+ * 利用中の一覧では、どの並びでもお気に入りのデッキが先頭に出る(上流が先頭のページの先頭に置く)。
+ */
+export const DECK_LIST_SORT_OPTIONS: ReadonlyArray<{
+  value: DeckListSort;
+  label: string;
+  short: string;
+  note: string;
+}> = [
+  { value: "", label: "登録が新しい順", short: "登録順", note: "あとから登録したデッキほど上に並びます" },
+  {
+    value: "recent",
+    label: "最近使った順",
+    short: "最近使った順",
+    note: "記録で使った日が新しいデッキほど上に並びます",
+  },
+  {
+    value: "matches",
+    label: "対戦数が多い順",
+    short: "対戦数順",
+    note: "対戦数が多いデッキほど上に並びます",
+  },
+];
+
+// cookie の値は誰でも書き換えられるので、既知の値以外は既定(登録が新しい順)にする
+export function parseDeckListSort(value: string | null | undefined): DeckListSort {
+  return value === "recent" || value === "matches" ? value : "";
+}
+
+// 一覧の上のボタンに出す短い名前
+export function deckListSortShortLabel(sort: DeckListSort): string {
+  return DECK_LIST_SORT_OPTIONS.find((option) => option.value === sort)?.short ?? DECK_LIST_SORT_OPTIONS[0].short;
+}
 
 // cookie の値は誰でも書き換えられるので、既知の値以外は無視する
 export function parseDeckListView(value: string | null | undefined): DeckCardView | null {

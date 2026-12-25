@@ -15,3 +15,26 @@ export const LIST_FILTER_CHIP_BASE =
 export const LIST_FILTER_BUTTON_INNER = "gap-1 px-2.5";
 // 「絞り込み」ボタンのアイコン
 export const LIST_FILTER_BUTTON_ICON = "text-xs";
+
+/*
+ * ボタン(絞り込み・すべて解除・並び順)の押せる範囲を、見た目より下へ 8px 広げる(高さ 28px → 36px)。
+ * 見た目は変えない。バーの下の余白(8px)を使うので、ほかの部品には重ならない。
+ * 上へは広げない(すぐ上のタブ・切替の押せる範囲に重なる)。
+ *
+ * チップの列は横スクロールの箱(overflow)で、箱の外へはみ出した部分は切り取られて押せない。
+ * 列が下の余白まで含んでいること(記録一覧の行は pb-2、デッキ一覧の列は -mb-2 pb-2)。
+ */
+export const LIST_FILTER_HIT_BELOW =
+  "relative after:absolute after:inset-x-0 after:top-full after:h-2 after:content-['']";
+
+/*
+ * チップの ×(見た目は 24px 四方)の押せる範囲。左へ 12px(条件の名前の末尾に少し掛かる)、右へ 6px
+ * (チップの右の余白 2px と、隣とのすき間 8px の半分)、上へ 2px(チップの上端まで)広げる。
+ * 下は、列が下の余白を含むとき(LIST_FILTER_HIT_BELOW と同じ条件)だけ 10px、そうでなければチップの下端まで。
+ * 合わせて 42×36px(下へ広げないときは 42×28px)。名前の大半は押しても外れないままにする
+ * (チップに触れただけで条件が消えると、横に送ろうとした指で外してしまう)。
+ */
+export const LIST_FILTER_CHIP_REMOVE_HIT =
+  "relative before:absolute before:-left-3 before:-right-1.5 before:-top-0.5 before:content-['']";
+export const LIST_FILTER_CHIP_REMOVE_HIT_BELOW = "before:-bottom-2.5";
+export const LIST_FILTER_CHIP_REMOVE_HIT_FLUSH = "before:-bottom-0.5";

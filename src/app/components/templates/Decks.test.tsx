@@ -41,7 +41,7 @@ vi.mock("@app/utils/modalHistory", async (importOriginal) => ({
   },
 }));
 
-type LoadState = { isInitialLoaded: boolean; isEmpty: boolean; hasItems: boolean };
+type LoadState = { isInitialLoaded: boolean; isEmpty: boolean; hasItems: boolean; totalCount?: number | null };
 
 // 一覧そのものは取りに行かせず、受け取った値を出す。読み込み状態はテストから通知する
 const mounts: string[] = [];
@@ -57,6 +57,8 @@ vi.mock("@app/components/organisms/Deck/Decks", async () => {
       onClearFilter?: () => void;
       onCreated?: () => void;
       onLoadStateChange?: (state: LoadState) => void;
+      sort?: string;
+      onSwitchStatus?: () => void;
     }) {
       useEffect(() => {
         mounts.push(`${props.isArchived ? "archived" : "inuse"}:${props.filterQuery ?? ""}`);
@@ -69,6 +71,12 @@ vi.mock("@app/components/organisms/Deck/Decks", async () => {
           <div data-testid="header">{props.header}</div>
           <span>{`filter=${props.filterQuery ?? ""}`}</span>
           <span>{props.initialDecks ? "initial" : "no-initial"}</span>
+          <span>{`sort=${props.sort ?? ""};`}</span>
+          {props.onSwitchStatus && (
+            <button type="button" onClick={props.onSwitchStatus}>
+              もう片方を見る
+            </button>
+          )}
           <button type="button" onClick={props.onClearFilter}>
             一覧の条件をクリア
           </button>
@@ -118,7 +126,11 @@ const initialOf = (n: number, patch: Partial<DecksInitialDataType> = {}) =>
   }) as unknown as DecksInitialDataType;
 
 // URL の条件でサーバが描いた、という形で描く
-function show(initial: DecksInitialDataType = initialOf(2), initialFilterQuery = window.location.search) {
+function show(
+  initial: DecksInitialDataType = initialOf(2),
+  initialFilterQuery = window.location.search,
+  initialSort: "" | "recent" | "matches" = "",
+) {
   const params = new URLSearchParams(initialFilterQuery);
   return render(
     <TemplateDecks
@@ -126,6 +138,7 @@ function show(initial: DecksInitialDataType = initialOf(2), initialFilterQuery =
       initial={initial}
       initialTab="inuse"
       initialFilter={parseDeckListFilter((key) => params.get(key))}
+      initialSort={initialSort}
     />,
   );
 }
@@ -148,6 +161,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   document.cookie = "decksSelectedTab=; path=/; max-age=0";
+  document.cookie = "deckListSort=; path=/; max-age=0";
   sessionStorage.clear();
 });
 
@@ -287,5 +301,157 @@ describe("TemplateDecks の絞り込み", () => {
 
     expect(decksText()).toContain("initial");
     expect(EMPTY_DECK_LIST_FILTER.usage).toBe("");
+  });
+});
+
+/*
+ * 並び順。cookie に覚え、変えたら一覧を作り直す(カーソルの形が並びごとに違う)。
+ */
+describe("TemplateDecks の並び順", () => {
+  const sortCookie = () => /deckListSort=([^;]*)/.exec(document.cookie)?.[1];
+  const chooseSort = async (current: string, next: RegExp) => {
+    fireEvent.click(header().getByRole("button", { name: `並び順(${current})` }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("radio", { name: next }));
+  };
+
+  it("バーの右端に並び順のボタンを出し、既定は登録順", () => {
+    show();
+
+    expect(header().getByRole("button", { name: "並び順(登録順)" })).toBeTruthy();
+    expect(decksText()).toContain("sort=;");
+    expect(decksText()).not.toContain("no-initial");
+  });
+
+  it("サーバが cookie の並びで描いたら、その並びで一覧を出し、1ページ目をそのまま使う", () => {
+    document.cookie = "deckListSort=recent; path=/";
+    show(initialOf(2), "", "recent");
+
+    expect(header().getByRole("button", { name: "並び順(最近使った順)" })).toBeTruthy();
+    expect(decksText()).toContain("sort=recent;");
+    expect(decksText()).not.toContain("no-initial");
+  });
+
+  it("使い回された古い描画(並びが cookie と違う)なら、cookie の並びで出し、1ページ目は渡さない", () => {
+    document.cookie = "deckListSort=matches; path=/";
+    show(initialOf(2), "", "");
+
+    expect(decksText()).toContain("sort=matches;");
+    expect(decksText()).toContain("no-initial");
+  });
+
+  it("シートで選ぶと、cookie に覚えて一覧を作り直し、先頭へ戻す", async () => {
+    show();
+    expect(mounts).toHaveLength(1);
+
+    await chooseSort("登録順", /最近使った順/);
+
+    expect(sortCookie()).toBe("recent");
+    expect(decksText()).toContain("sort=recent;");
+    expect(mounts).toHaveLength(2);
+    // サーバの1ページ目は前の並びのもの
+    expect(decksText()).toContain("no-initial");
+    expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "auto" });
+    expect(header().getByRole("button", { name: "並び順(最近使った順)" })).toBeTruthy();
+  });
+
+  it("既定へ戻すと cookie を消す。サーバの1ページ目は出し直さない", async () => {
+    show();
+    await chooseSort("登録順", /対戦数が多い順/);
+    await chooseSort("対戦数順", /登録が新しい順/);
+
+    expect(sortCookie()).toBeUndefined();
+    expect(decksText()).toContain("sort=;");
+    expect(decksText()).toContain("no-initial");
+  });
+
+  it("並びを変えても、絞り込みの条件と URL はそのまま", async () => {
+    window.history.replaceState(null, "", "/decks?usage=used");
+    show();
+
+    await chooseSort("登録順", /最近使った順/);
+
+    expect(window.location.search).toBe("?usage=used");
+    expect(decksText()).toContain("filter=usage=used");
+    expect(mounts.at(-1)).toBe("inuse:usage=used");
+  });
+
+  it("並びを変えたあとは、読み込みを待つ間も切替を骨格に戻さない", async () => {
+    show();
+    await chooseSort("登録順", /最近使った順/);
+    act(() => reportLoadState({ isInitialLoaded: false, isEmpty: false, hasItems: false }));
+
+    expect(header().getByRole("radiogroup", { name: "デッキの状態" })).toBeTruthy();
+    expect(header().getByRole("button", { name: "並び順(最近使った順)" })).toBeTruthy();
+  });
+});
+
+/*
+ * 件数。一覧が通知した件数を「絞り込み」の右に出す。読み込み直している間は前の件数を薄く出す。
+ */
+describe("TemplateDecks の件数", () => {
+  it("サーバの1ページ目に件数があれば、最初から出す", () => {
+    show(initialOf(2, { decks: { ...deckPage(2), total_count: 2 } as never }));
+
+    const status = header().getByRole("status");
+    expect(status.textContent).toBe("2件");
+    expect(status.className).not.toContain("opacity-40");
+  });
+
+  it("件数を返さない上流では出さない", () => {
+    show();
+    act(() => reportLoadState(LOADED));
+
+    expect(header().queryByRole("status")).toBeNull();
+  });
+
+  it("一覧が通知した件数を出し、条件を変えて読み込み直す間は前の件数を薄く出す", () => {
+    window.history.replaceState(null, "", "/decks?usage=used");
+    show();
+    act(() => reportLoadState({ ...LOADED, totalCount: 12 }));
+    expect(header().getByRole("status").textContent).toBe("12件");
+    expect(header().getByRole("status").className).not.toContain("opacity-40");
+
+    fireEvent.click(screen.getByRole("button", { name: "一覧の条件をクリア" }));
+    // 作り直した一覧が読み込み中を通知する
+    act(() => reportLoadState({ isInitialLoaded: false, isEmpty: false, hasItems: false, totalCount: null }));
+    expect(header().getByRole("status").textContent).toBe("12件");
+    expect(header().getByRole("status").className).toContain("opacity-40");
+
+    act(() => reportLoadState({ ...LOADED, totalCount: 30 }));
+    expect(header().getByRole("status").textContent).toBe("30件");
+    expect(header().getByRole("status").className).not.toContain("opacity-40");
+  });
+
+  it("絞り込んで0件なら「0件」を出す", () => {
+    window.history.replaceState(null, "", "/decks?usage=unused");
+    show(initialOf(0, { decks: { ...deckPage(0), total_count: 0 } as never }));
+    act(() => reportLoadState({ ...EMPTY, totalCount: 0 }));
+
+    expect(header().getByRole("status").textContent).toBe("0件");
+  });
+});
+
+/*
+ * 絞り込んで0件のときの、もう片方(利用中 ⇔ アーカイブ済み)への切り替え。案内は一覧(Decks)が出す。
+ */
+describe("TemplateDecks のもう片方への切り替え", () => {
+  it("一覧から呼ばれたら、条件を保ったままタブを切り替える", () => {
+    window.history.replaceState(null, "", "/decks?usage=used");
+    show(initialOf(0));
+    act(() => reportLoadState(EMPTY));
+
+    fireEvent.click(screen.getByRole("button", { name: "もう片方を見る" }));
+    expect(mounts.at(-1)).toBe("archived:usage=used");
+    expect(window.location.search).toBe("?usage=used");
+
+    fireEvent.click(screen.getByRole("button", { name: "もう片方を見る" }));
+    expect(mounts.at(-1)).toBe("inuse:usage=used");
+  });
+
+  it("デッキが1つも無い人(状態切替を出さない)には、切り替えの道を渡さない", () => {
+    show(initialOf(0, { hasArchived: false }));
+
+    expect(screen.queryByRole("button", { name: "もう片方を見る" })).toBeNull();
   });
 });

@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   DECK_LIST_SHAPE_LIMIT,
+  DECK_LIST_SORT_OPTIONS,
+  deckListSortShortLabel,
   formatDeckListShape,
+  parseDeckListSort,
   parseDeckListShape,
   parseDeckListView,
   parseDecksTab,
@@ -65,5 +68,28 @@ describe("parseDeckListShape / formatDeckListShape", () => {
     for (const value of [undefined, null, "", "101", "+.e", "12.-", "1.e.0", "1".repeat(500) + ".-"]) {
       expect(parseDeckListShape(value)).toEqual(UNKNOWN);
     }
+  });
+});
+
+describe("並び順", () => {
+  it("知っている値だけ通し、ほかは既定(登録が新しい順)にする", () => {
+    expect(parseDeckListSort("recent")).toBe("recent");
+    expect(parseDeckListSort("matches")).toBe("matches");
+    for (const value of ["", "name", "RECENT", " recent", null, undefined]) {
+      expect(parseDeckListSort(value)).toBe("");
+    }
+  });
+
+  it("選択肢は既定が先頭で、値が重ならない", () => {
+    expect(DECK_LIST_SORT_OPTIONS[0].value).toBe("");
+    expect(new Set(DECK_LIST_SORT_OPTIONS.map((option) => option.value)).size).toBe(DECK_LIST_SORT_OPTIONS.length);
+    // どの選択肢も、通した値がそのまま戻る(シートで選んだ値が cookie を通って同じ並びになる)
+    for (const option of DECK_LIST_SORT_OPTIONS) expect(parseDeckListSort(option.value)).toBe(option.value);
+  });
+
+  it("ボタンに出す短い名前", () => {
+    expect(deckListSortShortLabel("")).toBe("登録順");
+    expect(deckListSortShortLabel("recent")).toBe("最近使った順");
+    expect(deckListSortShortLabel("matches")).toBe("対戦数順");
   });
 });

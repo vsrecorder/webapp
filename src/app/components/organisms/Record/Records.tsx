@@ -14,7 +14,7 @@ import UnofficialEventRecord from "@app/components/organisms/Record/UnofficialEv
 import RecordListEmpty from "@app/components/organisms/Record/RecordListEmpty";
 import { RecordCardSkeletons } from "@app/components/organisms/Record/Skeleton/RecordCardSkeleton";
 
-import { LuCirclePlus, LuSearchX } from "react-icons/lu";
+import { LuArrowLeftRight, LuCirclePlus, LuSearchX } from "react-icons/lu";
 
 import { RecordType, RecordGetResponseType } from "@app/types/record";
 import { formatJSTYearMonth, nonZeroDate } from "@app/utils/date";
@@ -32,6 +32,30 @@ import { scrollBackToAnchor } from "@app/utils/returnTarget";
 // JST の暦日で決める(サーバ描画とブラウザで同じ見出しになるように。utils/date 参照)
 function getMonthKey(data: RecordType["data"]): string {
   return formatJSTYearMonth(nonZeroDate(data.event_date) ?? data.created_at);
+}
+
+// 条件に当たる記録の件数だけを取る(BFF の count_only。一覧の1ページを取るより軽い)。
+// 件数を返さない古い上流では null
+async function fetchRecordsCount(event_type: string, deck_id: string, filterQuery: string): Promise<number | null> {
+  const params = new URLSearchParams(filterQuery);
+  params.set("event_type", event_type);
+  params.set("deck_id", deck_id);
+  params.set("count_only", "1");
+  const res = await fetch(`/api/records?${params}`, {
+    cache: "no-store",
+    method: "GET",
+    headers: {
+      Accept: "application/json",
+    },
+  });
+
+  if (!res.ok) {
+    throw new Error("Failed to fetch");
+  }
+
+  const ret: { total_count?: number } = await res.json();
+
+  return typeof ret?.total_count === "number" ? ret.total_count : null;
 }
 
 async function fetchRecords(
@@ -118,6 +142,11 @@ type Props = {
   // 絞り込んで1件も無いときに出す「条件をクリア」の処理
   onClearFilter?: () => void;
   /*
+   * 「すべて」のタブへ切り替える。種別のタブ(公式イベント・Tonamel・自由形式)で絞り込んで1件も無いが、
+   * 「すべて」には条件に合う記録があるときに出すボタンの処理。渡されなければ案内ごと出さない
+   */
+  onShowAllTab?: () => void;
+  /*
    * いまの絞り込みに当たる記録の件数(最後まで読んだときの合計)を親へ通知する。まだ分からない間
    * (読み込み中)と、上流が件数を返さないときは null。2つ目の引数はこの一覧の event_type
    * (タブごとに一覧を持つ親が、1つの関数で受けられるように)。絞り込みのバーの件数表示に使う
@@ -145,6 +174,7 @@ export default function Records({
   holdSkeleton = false,
   filter,
   onClearFilter,
+  onShowAllTab,
   onTotalCountChange,
   remembersShape = false,
 }: Props) {
@@ -430,6 +460,38 @@ export default function Records({
     onHasRecordsChange?.(hasRecords);
   }, [hasRecords, isFiltered, onHasRecordsChange]);
 
+  /*
+   * 種別のタブで絞り込んで1件も無いとき、「すべて」のタブに同じ条件で何件あるかを確かめる。
+   *
+   * 条件は全タブに共通で効くので、「このタブには無いが、ほかの種別にはある」ことがある
+   * (キーワードで探した記録が別の種別だった、公式イベントの種別が Tonamel のタブで効いている、など)。
+   * あれば、その場から「すべて」へ移れるボタンを出す。無ければ何も足さない(移った先でも0件、にしない)。
+   * 見えていないタブ(isActive でない)では確かめない。null は確かめていない・確かめられなかった
+   */
+  const [allTabCheck, setAllTabCheck] = useState<{ key: string; count: number | null } | null>(null);
+  const shouldCheckAllTab =
+    isEmpty && isFiltered && isActive && !holdSkeleton && event_type !== "all" && onShowAllTab !== undefined;
+  // 確かめた条件。条件を変えたあと、前の条件で数えた件数を出さないために、件数と一緒に覚えておく
+  const allTabCheckKey = `${deck_id}|${filterQuery}`;
+  const allTabCount = allTabCheck?.key === allTabCheckKey ? allTabCheck.count : null;
+
+  useEffect(() => {
+    if (!shouldCheckAllTab) return;
+
+    let cancelled = false;
+    fetchRecordsCount("all", deck_id, filterQuery)
+      .then((count) => {
+        if (!cancelled) setAllTabCheck({ key: `${deck_id}|${filterQuery}`, count });
+      })
+      .catch((err) => {
+        console.error("Error checking the records of all event types:", err);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [shouldCheckAllTab, deck_id, filterQuery]);
+
   // 件数を親へ通知する。最初の読み込みが済むまでは「まだ分からない」(null)
   const reportedTotalCount = isInitialLoaded ? totalCount : null;
   useEffect(() => {
@@ -483,6 +545,28 @@ export default function Records({
             <Button size="sm" radius="full" variant="flat" className="font-bold" onPress={onClearFilter}>
               条件をクリア
             </Button>
+          )}
+          {/* 「すべて」のタブには条件に合う記録があるとき。「条件をクリア」の下に足す
+              (確かめ終えてから現れるので、上に足すと「条件をクリア」が指の下から動く)。デッキ一覧の案内と同じ形 */}
+          {onShowAllTab && shouldCheckAllTab && allTabCount !== null && allTabCount > 0 && (
+            <div className="flex flex-col items-center gap-2 border-t border-default-200 pt-4">
+              <p className="text-sm text-default-600">
+                「すべて」のタブには
+                <span className="font-bold">{allTabCount.toLocaleString("ja-JP")}件</span>
+                あります
+              </p>
+              <Button
+                size="sm"
+                radius="full"
+                color="primary"
+                variant="flat"
+                className="font-bold"
+                onPress={onShowAllTab}
+              >
+                <LuArrowLeftRight className="text-sm" />
+                すべてを見る
+              </Button>
+            </div>
           )}
         </div>
       )}

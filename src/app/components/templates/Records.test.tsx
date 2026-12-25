@@ -56,6 +56,7 @@ vi.mock("@app/components/organisms/Record/Records", async () => {
       filter?: { q: string };
       initialPage?: unknown;
       onClearFilter?: () => void;
+      onShowAllTab?: () => void;
       onTotalCountChange?: (totalCount: number | null, eventType: string) => void;
     }) {
       useEffect(() => {
@@ -71,6 +72,11 @@ vi.mock("@app/components/organisms/Record/Records", async () => {
           <button type="button" onClick={props.onClearFilter}>
             一覧の条件をクリア
           </button>
+          {props.onShowAllTab && (
+            <button type="button" onClick={props.onShowAllTab}>
+              一覧のすべてを見る
+            </button>
+          )}
         </div>
       );
     },
@@ -156,6 +162,38 @@ describe("TemplateRecords の最初のタブ", () => {
     expect(selectedTab()).toBe("公式イベント");
     await act(async () => app.unmount());
     root.remove();
+  });
+});
+
+// 絞り込んで0件の種別のタブに出す案内(「すべて」のタブには◯件あります)からの切り替え
+describe("TemplateRecords の「すべて」のタブへの切り替え", () => {
+  const selectedTab = () => document.querySelector("[role=tab][aria-selected=true]")?.textContent;
+  const page = (tab: "all" | "official") => (
+    <TemplateRecords
+      initial={initial}
+      initialTab={tab}
+      initialFilter={{ ...EMPTY_RECORD_LIST_FILTER, q: "幕張" }}
+      userId="u"
+    />
+  );
+
+  it("種別のタブの一覧から呼ぶと「すべて」に切り替わり、条件はそのまま、選んだタブも覚える", () => {
+    document.cookie = "recordsSelectedTab=official; path=/";
+    render(page("official"));
+    expect(selectedTab()).toBe("公式イベント");
+
+    fireEvent.click(screen.getByRole("button", { name: "一覧のすべてを見る" }));
+
+    expect(selectedTab()).toBe("すべて");
+    expect(screen.getByTestId("records-all").textContent).toContain("q=幕張");
+    expect(window.location.search).toContain("q=");
+    expect(document.cookie).toContain("recordsSelectedTab=all");
+  });
+
+  it("「すべて」のタブの一覧には、切り替えを渡さない(案内を出さない)", () => {
+    render(page("all"));
+
+    expect(screen.queryByRole("button", { name: "一覧のすべてを見る" })).toBeNull();
   });
 });
 

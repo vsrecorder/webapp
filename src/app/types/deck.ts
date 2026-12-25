@@ -19,6 +19,10 @@ export type DeckData = {
   pokemon_sprites: DeckPokemonSpriteType[];
   // 付与されたタグ。未設定のデッキでは空配列。
   tags: TagType[];
+  // 本人の記録で最後に使った日("2026-12-20")。一度も使っていなければ空文字。
+  // 一覧を最近使った順で取ったときと、使用デッキの選択肢の並び(sort=activity)で取ったときだけ返る
+  // (カード・選択肢の行に並びの理由を出す)。ほかでは項目が無い。
+  last_used_on?: string;
 };
 
 // 記録一覧の絞り込みで使用デッキに選べるデッキ(GET /api/decks/selectable の1件)。本人のデッキすべて

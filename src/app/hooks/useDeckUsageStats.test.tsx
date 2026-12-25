@@ -22,6 +22,8 @@ function wrapper({ children }: { children: React.ReactNode }) {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  // restoreAllMocks は stubGlobal を戻さない。差し替えた fetch を次のテストへ持ち越さない
+  vi.unstubAllGlobals();
 });
 
 describe("useDeckUsageAllTime", () => {
@@ -104,15 +106,21 @@ describe("useDeckUsageAllTime", () => {
   });
 
   it("サーバで取れた値があるときは、裏の取り直しが失敗しても数字を消さない", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => ({ ok: false, status: 500 }) as Response),
-    );
+    const fetchMock = vi.fn(async () => ({ ok: false, status: 500 }) as Response);
+    vi.stubGlobal("fetch", fetchMock);
 
     const { result } = renderHook(() => useDeckUsageAllTime("u1", usage), { wrapper });
 
-    await waitFor(() => expect(result.current.stats.get("d1")).toBeTruthy());
+    /*
+     * 裏の取り直しが失敗し終えるまで待ってから確かめる。
+     * サーバの値は最初から出ているので、待たずに確かめると、失敗が届く前にテストが終わる
+     * (失敗で数字が消える作りになっていても通ってしまううえ、終わったあとに再描画が走る)。
+     */
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await waitFor(() => expect(result.current.isValidating).toBe(false));
+
     // 表示中の戦績は残す(消すと出ていた数字が理由なく消える)
+    expect(result.current.stats.get("d1")).toBeTruthy();
     expect(result.current.failed).toBe(false);
   });
 });

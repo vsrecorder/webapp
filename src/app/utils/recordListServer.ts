@@ -149,6 +149,28 @@ function recordsUpstreamQuery({
 }
 
 /*
+ * 条件に当たる記録の件数だけを取る(絞り込んで0件のタブから、「すべて」のタブへ案内するために使う)。
+ *
+ * 一覧の1ページ(fetchRecordsPageWithDetails)は、カードの周辺情報のために上流へ 20〜30 本の取得を伴う。
+ * 件数を知りたいだけなので、上流の一覧を1件だけ取り、先頭のページに付く total_count を読む。
+ * 件数を返さない古い上流では項目を省く(呼び出し側は案内を出さない)。
+ */
+export async function fetchRecordsCount(
+  userId: string,
+  query: Omit<RecordPageQuery, "cursor">,
+): Promise<{ total_count?: number }> {
+  const params = recordsUpstreamQuery({ ...query, cursor: "" });
+  params.set("limit", "1");
+
+  const fetched = await fetchUpstream<RecordGetResponseType>(upstreamUrl`/api/v1beta/records?${params}`, {
+    method: "GET",
+    headers: authHeaders(signUpstreamToken(userId)),
+  });
+
+  return typeof fetched?.total_count === "number" ? { total_count: fetched.total_count } : {};
+}
+
+/*
  * 1ページ(limit+1 件で取って limit 件 + has_next に整える)と、その記録の周辺情報を取る。
  * 一覧本体の失敗はそのまま投げる(BFF は上流のステータスで返す。ページはクライアントに任せる)。
  */

@@ -43,6 +43,7 @@ vi.mock("@app/components/organisms/Record/Records", async () => {
       filter?: { q: string; deck: string; decks: string; type: string };
       onClearFilter?: () => void;
       onHasRecordsChange?: (has: boolean) => void;
+      onShowAllTab?: () => void;
     }) {
       useEffect(() => {
         mounts.push(`${props.event_type}:${props.filter?.q ?? ""}`);
@@ -58,6 +59,11 @@ vi.mock("@app/components/organisms/Record/Records", async () => {
           <button type="button" onClick={props.onClearFilter}>
             一覧の条件をクリア
           </button>
+          {props.onShowAllTab && (
+            <button type="button" onClick={props.onShowAllTab}>
+              一覧のすべてを見る
+            </button>
+          )}
         </div>
       );
     },
@@ -94,6 +100,25 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+});
+
+// 絞り込んで0件の種別のタブに出す案内(「すべて」のタブには◯件あります)からの切り替え
+describe("DeckRecordsSection の「すべて」のタブへの切り替え", () => {
+  it("種別のタブの一覧から呼ぶと「すべて」に切り替わり、条件はそのまま。「すべて」の一覧には渡さない", () => {
+    window.history.replaceState(null, "", "/decks/deck-1?q=%E3%82%B7%E3%83%86%E3%82%A3");
+    renderSection();
+    // 「すべて」のタブには切り替えを渡さない(案内を出さない)
+    expect(screen.queryByRole("button", { name: "一覧のすべてを見る" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("tab", { name: "公式イベント" }));
+    expect(screen.getByTestId("records").textContent).toContain("tab=official");
+
+    fireEvent.click(screen.getByRole("button", { name: "一覧のすべてを見る" }));
+
+    expect(screen.getByTestId("records").textContent).toContain("tab=all");
+    expect(screen.getByTestId("records").textContent).toContain("q=シティ");
+    expect(document.querySelector("[role=tab][aria-selected=true]")?.textContent).toBe("すべて");
+  });
 });
 
 describe("DeckRecordsSection の絞り込み", () => {

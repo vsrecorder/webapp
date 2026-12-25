@@ -38,6 +38,7 @@ import {
 } from "@app/components/molecules/Select/reactSelectStyles";
 import { useTonamelEventCheck } from "@app/hooks/useTonamelEventCheck";
 import { DECK_OPTIONS_SWR_KEY } from "@app/utils/deckOptionsClient";
+import { deckOptionDateLabel } from "@app/utils/deckOptions";
 import { forgetRecordLists } from "@app/utils/recordListShape";
 import { rememberRecordIfUnknown, rememberRecordShape } from "@app/utils/recordSkeletonHint";
 import { MatchNextTryType } from "@app/types/match_next_try";
@@ -108,6 +109,8 @@ type DeckOption = {
   value: string;
   id: string;
   created_at: string;
+  // 選択肢の行に出す日付(「最終使用：…」か「登録日：…」。並びの基準と同じ日)
+  date_label: string;
   name: string;
   private_flg: boolean;
   latest_deck_code: DeckCodeType;
@@ -187,6 +190,7 @@ function convertToDeckOption(data: DeckData): DeckOption {
     value: data.id,
     id: data.id,
     created_at: created_at,
+    date_label: deckOptionDateLabel(data),
     name: data.name,
     private_flg: data.private_flg,
     latest_deck_code: data.latest_deck_code,
@@ -1257,7 +1261,7 @@ export default function TemplateRecordCreate({
                           <div className="text-sm truncate border-1 p-2">
                             <div className="grid min-w-0">
                               <span className="truncate">
-                                登録日：{option.created_at}
+                                {option.date_label}
                               </span>
 
                               <div className="pl-0.5 flex items-center gap-2 min-w-0">
@@ -1616,7 +1620,7 @@ export default function TemplateRecordCreate({
                           <div className="text-sm truncate border-1 p-2">
                             <div className="grid min-w-0">
                               <span className="truncate">
-                                登録日：{option.created_at}
+                                {option.date_label}
                               </span>
 
                               <div className="flex items-center gap-2 min-w-0">
@@ -1936,7 +1940,7 @@ export default function TemplateRecordCreate({
                           <div className="text-sm truncate border-1 p-2">
                             <div className="grid min-w-0">
                               <span className="truncate">
-                                登録日：{option.created_at}
+                                {option.date_label}
                               </span>
 
                               <div className="flex items-center gap-2 min-w-0">

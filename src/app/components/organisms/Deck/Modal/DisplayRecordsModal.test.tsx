@@ -36,6 +36,7 @@ vi.mock("@app/components/organisms/Record/Records", () => ({
     deck_id: string;
     filter?: RecordListFilter;
     onHasRecordsChange?: (hasRecords: boolean) => void;
+    onShowAllTab?: () => void;
   }) {
     const { onHasRecordsChange, event_type } = props;
     useEffect(() => {
@@ -48,7 +49,13 @@ vi.mock("@app/components/organisms/Record/Records", () => ({
         data-deck={props.deck_id}
         data-reg={props.filter?.reg ?? ""}
         data-type={props.filter?.type ?? ""}
-      />
+      >
+        {props.onShowAllTab && (
+          <button type="button" onClick={props.onShowAllTab}>
+            一覧のすべてを見る
+          </button>
+        )}
+      </div>
     );
   },
 }));
@@ -96,6 +103,27 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+});
+
+// 絞り込んで0件の種別のタブに出す案内(「すべて」のタブには◯件あります)からの切り替え
+describe("DisplayRecordsModal の「すべて」のタブへの切り替え", () => {
+  it("種別のタブの一覧から呼ぶと「すべて」に切り替わり、条件はそのまま。「すべて」の一覧には渡さない", async () => {
+    renderModal();
+    fireEvent.click(await screen.findByRole("button", { name: "バーで条件を選ぶ" }));
+    await waitFor(() => expect(records().getAttribute("data-reg")).toBe("1"));
+    // 「すべて」のタブには切り替えを渡さない(案内を出さない)
+    expect(screen.queryByRole("button", { name: "一覧のすべてを見る" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("tab", { name: "公式イベント" }));
+    await screen.findByTestId("records-official");
+
+    fireEvent.click(screen.getByRole("button", { name: "一覧のすべてを見る" }));
+
+    await waitFor(() =>
+      expect(document.querySelector("[role=tab][aria-selected=true]")?.textContent).toBe("すべて"),
+    );
+    expect(records().getAttribute("data-reg")).toBe("1");
+  });
 });
 
 describe("DisplayRecordsModal の絞り込み", () => {

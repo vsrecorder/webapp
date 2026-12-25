@@ -76,10 +76,10 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-type CardProps = { deck: DeckGetByIdResponseType; refreshCount: number };
+type CardProps = { deck: DeckGetByIdResponseType; refreshCount: number; view?: "list" | "gallery" };
 
 // SWR のキャッシュはグローバルなので、テストごとに空のものを与える
-const cardElement = ({ deck, refreshCount }: CardProps) => (
+const cardElement = ({ deck, refreshCount, view = "list" }: CardProps) => (
   <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
     <DeckCard
       deckData={deck}
@@ -87,7 +87,7 @@ const cardElement = ({ deck, refreshCount }: CardProps) => (
       refreshCount={refreshCount}
       onRemove={() => {}}
       enableShowDeckModal
-      view="list"
+      view={view}
     />
   </SWRConfig>
 );
@@ -300,5 +300,44 @@ describe("DeckCard", () => {
         expect(screen.queryByText("集計対象外の対戦のみ1件です")).toBeNull();
       },
     );
+  });
+});
+
+/*
+ * カードの右上の日付。ふだんは登録日。一覧を最近使った順で取ったとき(上流が last_used_on を返す)は、
+ * 並びの理由が分かるよう、最後に使った日に替える。
+ */
+describe("DeckCard の右上の日付", () => {
+  const show = (lastUsedOn: string | undefined, view: "list" | "gallery" = "list") =>
+    render(cardElement({ deck: { ...deckWith(oldVersion), last_used_on: lastUsedOn }, refreshCount: 0, view }));
+
+  it("ふだん(項目が無い)は登録日", () => {
+    for (const view of ["list", "gallery"] as const) {
+      show(undefined, view);
+      expect(screen.getByText("2026年11月1日(日)")).toBeTruthy();
+      expect(screen.queryByText(/最終使用|まだ使っていません/)).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("最近使った順の一覧では、最後に使った日を出す(登録日は出さない)", () => {
+    for (const view of ["list", "gallery"] as const) {
+      show("2026-12-20", view);
+      expect(screen.getByText("最終使用 2026年12月20日(日)")).toBeTruthy();
+      expect(screen.queryByText("2026年11月1日(日)")).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("一度も使っていないデッキは、そう書く", () => {
+    show("");
+    expect(screen.getByText("まだ使っていません")).toBeTruthy();
+    expect(screen.queryByText("2026年11月1日(日)")).toBeNull();
+  });
+
+  it("読めない値なら登録日のまま", () => {
+    show("not-a-date");
+    expect(screen.getByText("2026年11月1日(日)")).toBeTruthy();
+    expect(screen.queryByText(/最終使用/)).toBeNull();
   });
 });

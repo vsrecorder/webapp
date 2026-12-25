@@ -60,7 +60,7 @@ async function changeDeck(status: number) {
         put(JSON.parse(String(init.body)));
         return new Response(JSON.stringify({ ...record, deck_id: "d1" }), { status, headers: json });
       }
-      if (String(url) === "/api/decks/all") {
+      if (String(url) === "/api/decks/all?sort=activity") {
         return new Response(JSON.stringify([deck]), { headers: json });
       }
       return new Response("[]", { headers: json });
@@ -122,7 +122,7 @@ describe("UpdateUsedDeckModal のバージョンの表記", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) => {
-        if (String(url) === "/api/decks/all") return new Response(JSON.stringify([deck]), { headers: json });
+        if (String(url) === "/api/decks/all?sort=activity") return new Response(JSON.stringify([deck]), { headers: json });
         if (String(url) === "/api/decks/d1/deckcodes") {
           // 新しい順に返る(先頭が最新 = Ver.2)
           return new Response(

@@ -4,7 +4,7 @@ const fetchCoreApi = vi.fn();
 vi.mock("@app/utils/coreApiFetch", () => ({ fetchCoreApi: (url: string) => fetchCoreApi(url) }));
 vi.mock("@app/utils/upstreamToken", () => ({ signUpstreamToken: () => "token" }));
 
-const { getQuickRecordSkeletonHint } = await import("@app/utils/quickRecordServer");
+const { getQuickRecordDecks, getQuickRecordSkeletonHint } = await import("@app/utils/quickRecordServer");
 
 const respond = (decks: () => unknown, records: () => unknown) =>
   fetchCoreApi.mockImplementation(async (url: string) =>
@@ -36,5 +36,17 @@ describe("getQuickRecordSkeletonHint", () => {
       hasDeck: undefined,
       hasRecord: undefined,
     });
+  });
+});
+
+describe("getQuickRecordDecks", () => {
+  // クライアントの取り直し(BFF の /api/decks/all?sort=activity)と並びが違うと、差し替わった瞬間に選択肢の順が入れ替わる
+  it("使用デッキの選択肢を、最近使った順で取る", async () => {
+    respond(() => ok([{ id: "d1" }]), () => ok({ records: [] }));
+
+    expect(await getQuickRecordDecks("u4")).toEqual([{ id: "d1" }]);
+    expect(fetchCoreApi.mock.calls.map(([url]) => new URL(url).pathname + new URL(url).search)).toEqual([
+      "/api/v1beta/decks/all?sort=activity",
+    ]);
   });
 });

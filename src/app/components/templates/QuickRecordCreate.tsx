@@ -93,7 +93,7 @@ const calendarDateToYmd = (d: CalendarDate) =>
   `${d.year}-${String(d.month).padStart(2, "0")}-${String(d.day).padStart(2, "0")}`;
 
 // 自分のデッキ一覧を取得する。「使用デッキ」の選択肢と、選択中デッキのスプライト表示に使う。
-// upstream の /decks/all はアーカイブ済みを除外し、作成日の新しい順で返す。
+// upstream の /decks/all はアーカイブ済みを除外し、最近使った順で返す(utils/deckOptions)。
 // 失敗時は空配列ではなく throw する。空配列を返すと SWR が「デッキ0件」として扱い、
 // サーバー側で渡した初期データ(fallbackData)を上書きして選択肢が消えてしまうため。
 async function fetchDecks(url: string): Promise<DeckData[]> {

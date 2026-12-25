@@ -1,5 +1,7 @@
 import { mutate } from "swr";
 
+import { DECK_OPTIONS_BFF_PATH } from "@app/utils/deckOptions";
+
 /*
  * 使用デッキの選択肢(記録の作成・かんたん記録・使用デッキの変更)が、SWR に持つ一覧。
  *
@@ -12,7 +14,8 @@ import { mutate } from "swr";
  * サーバ描画の新しい一覧から始まる(サーバ描画のほうは、同じ操作のあとに refreshPrefetchedPages で
  * 捨てている)。
  */
-export const DECK_OPTIONS_SWR_KEY = "/api/decks/all";
+// キーは取得先そのもの(最近使った順の指定つき。utils/deckOptions)
+export const DECK_OPTIONS_SWR_KEY = DECK_OPTIONS_BFF_PATH;
 
 // 選択肢に出るデッキ(利用中のデッキとその名前・スプライト・最新バージョン・お気に入り)を変えたあとに呼ぶ
 export function forgetDeckOptions(): void {

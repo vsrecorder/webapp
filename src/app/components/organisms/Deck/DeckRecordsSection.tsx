@@ -111,6 +111,7 @@ export default function DeckRecordsSection({ deckId, userId, hasMatches }: Props
           onClearFilter={clearFilter}
           onHasRecordsChange={recordTab === "all" ? setListHasRecords : handleFound}
           onTotalCountChange={onTotalCountChange}
+          onShowAllTab={recordTab === "all" ? undefined : () => setRecordTab("all")}
         />
       </CardBody>
     </Card>

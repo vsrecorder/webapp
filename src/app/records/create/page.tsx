@@ -6,6 +6,7 @@ import TemplateRecordCreate from "@app/components/templates/RecordCreate";
 import { DeckGetAllType } from "@app/types/deck";
 import { todayJSTDateString } from "@app/utils/date";
 import { upstreamUrl } from "@app/utils/upstream";
+import { DECK_OPTIONS_SORT } from "@app/utils/deckOptions";
 import { fetchCoreApi } from "@app/utils/coreApiFetch";
 import { signUpstreamToken } from "@app/utils/upstreamToken";
 import { redirectToSignIn } from "@app/utils/signInReturnServer";
@@ -59,7 +60,8 @@ function initialOfficialEventDate(eventDate?: string): string {
  * 失敗時は null を返し、クライアント側の取得に委ねる(「デッキ0件」と区別する)。
  */
 async function getDecks(userId: string): Promise<DeckGetAllType | null> {
-  const res = await fetchCoreApi(upstreamUrl`/api/v1beta/decks/all`, {
+  // 並びは、クライアントの取り直し(BFF)と同じ「最近使った順」(utils/deckOptions)
+  const res = await fetchCoreApi(upstreamUrl`/api/v1beta/decks/all?sort=${DECK_OPTIONS_SORT}`, {
     cache: "no-store",
     method: "GET",
     headers: {

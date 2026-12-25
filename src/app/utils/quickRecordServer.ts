@@ -3,6 +3,7 @@ import { cache } from "react";
 import { DeckData } from "@app/types/deck";
 import { RecordGetResponseType } from "@app/types/record";
 import { fetchCoreApi } from "@app/utils/coreApiFetch";
+import { DECK_OPTIONS_SORT } from "@app/utils/deckOptions";
 import { QuickRecordSkeletonHint } from "@app/utils/quickRecordSkeletonHint";
 import { upstreamUrl } from "@app/utils/upstream";
 import { signUpstreamToken } from "@app/utils/upstreamToken";
@@ -28,13 +29,14 @@ function get(userId: string, url: string): Promise<Response> {
 
 // 「使用デッキ」の選択肢を先に取ってから描画する。クライアントで取りに行くと、
 // デッキを持つユーザーでは欄が後から現れる(ポップイン)ため、初回描画に間に合わせる。
-// upstream の /decks/all はアーカイブ済みを除外し、作成日の新しい順で返す。
+// upstream の /decks/all はアーカイブ済みを除外して返す。並びは、クライアントの取り直し(BFF)と同じ
+// 「最近使った順」(utils/deckOptions。お気に入りが先頭、使った日と登録した日の新しいほうが新しい順)。
 //
 // 失敗時は null を返し、クライアント側の取得に委ねる(「デッキ0件」と区別する)。
 export const getQuickRecordDecks = cache(async function getQuickRecordDecks(
   userId: string,
 ): Promise<DeckData[] | null> {
-  const res = await get(userId, upstreamUrl`/api/v1beta/decks/all`);
+  const res = await get(userId, upstreamUrl`/api/v1beta/decks/all?sort=${DECK_OPTIONS_SORT}`);
   if (res.status !== 200) return null;
 
   const data = await res.json();

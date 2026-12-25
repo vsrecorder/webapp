@@ -2,7 +2,7 @@ import { NextResponse, NextRequest } from "next/server";
 
 import { auth } from "@app/auth";
 
-import { fetchRecordsPageWithDetails } from "@app/utils/recordListServer";
+import { fetchRecordsCount, fetchRecordsPageWithDetails } from "@app/utils/recordListServer";
 import { parseRecordListFilter } from "@app/utils/recordListFilter";
 import { fetchUpstream, upstreamErrorResponse, upstreamUrl } from "@app/utils/upstream";
 import { readJsonBody } from "@app/utils/requestBody";
@@ -29,6 +29,13 @@ export async function GET(request: NextRequest) {
 
     // 記録一覧の絞り込み(期間・使用デッキ・タグ・種別・キーワード)。ページの URL と同じキーで受ける
     const filter = parseRecordListFilter((key) => searchParams.get(key));
+
+    // 件数だけ(count_only=1)。絞り込んで0件のタブが、「すべて」のタブに当たる記録があるかを確かめるのに使う。
+    // 一覧の1ページを取るより、ずっと軽い(カードの周辺情報を取らない)
+    if (searchParams.get("count_only") === "1") {
+      const count = await fetchRecordsCount(session.user.id, { eventType, deckId, filter });
+      return NextResponse.json(count, { status: 200 });
+    }
 
     const records = await fetchRecordsPageWithDetails(session.user.id, {
       eventType,

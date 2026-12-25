@@ -20,6 +20,7 @@ import TagChips from "@app/components/molecules/TagChips";
 import { useDisclosure } from "@heroui/react";
 
 import { LuCalendar } from "react-icons/lu";
+import { LuHistory } from "react-icons/lu";
 import { LuChevronDown } from "react-icons/lu";
 import { LuSwords } from "react-icons/lu";
 import { LuStar } from "react-icons/lu";
@@ -308,6 +309,26 @@ export default function DeckCard({
   // 登録日（曜日付き）。例: 2026年7月9日(木)。カード表示とリスト表示の両方で使う
   const date = formatJSTDateWithWeekday(deck.created_at);
 
+  /*
+   * 右上に出す日付。ふだんは登録日。
+   * 一覧を最近使った順で取ったとき(上流が last_used_on を返す)は、最後に使った日に替える。
+   * 登録日のままだと、なぜその順に並んでいるのかが画面から読み取れない。
+   * 一度も使っていないデッキ(空文字)は「まだ使っていません」。読めない値なら登録日のまま。
+   */
+  const lastUsedDate = deck.last_used_on ? formatJSTDateWithWeekday(deck.last_used_on) : "";
+  const dateLine =
+    deck.last_used_on === undefined || (deck.last_used_on !== "" && lastUsedDate === "") ? (
+      <>
+        <LuCalendar className="text-xs" />
+        {date}
+      </>
+    ) : (
+      <>
+        <LuHistory className="text-xs" />
+        {deck.last_used_on === "" ? "まだ使っていません" : `最終使用 ${lastUsedDate}`}
+      </>
+    );
+
   // archived_atがゼロ値(年が1)なら未アーカイブ
   const isArchived = !isZeroDate(deck.archived_at);
 
@@ -525,8 +546,7 @@ export default function DeckCard({
           <div className="flex h-9 items-center justify-between gap-2">
             {favoriteButton ?? <span />}
             <span className="flex items-center gap-1 text-tiny text-default-400 whitespace-nowrap">
-              <LuCalendar className="text-xs" />
-              {date}
+              {dateLine}
             </span>
           </div>
 
@@ -732,8 +752,7 @@ export default function DeckCard({
               <div className="flex h-9 w-full items-center justify-between gap-2">
                 {favoriteButton ?? <span />}
                 <span className="flex items-center gap-1 whitespace-nowrap text-tiny text-default-400">
-                  <LuCalendar className="text-xs" />
-                  {date}
+                  {dateLine}
                 </span>
               </div>
               {/* スプライトを上、デッキ名を下に配置（中央揃え・フル幅で見切れを防ぐ）。

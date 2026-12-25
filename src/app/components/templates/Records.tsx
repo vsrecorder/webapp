@@ -163,6 +163,9 @@ export default function TemplateRecords({
     setMountedTabs((prev) => (prev.has(tab) ? prev : new Set(prev).add(tab)));
   };
 
+  // 「すべて」のタブへ切り替える(絞り込んで0件のタブに出す案内から)
+  const handleShowAllTab = () => handleSelectionChange("all");
+
   // スクロール位置を当てたタブ。初回マウントでは当てないための前回値
   const restoredKeyRef = useRef<RecordsTab>(selectedKey);
 
@@ -242,6 +245,8 @@ export default function TemplateRecords({
               remembersShape
               onEmptyChange={tab === "all" ? handleAllEmptyChange : undefined}
               onTotalCountChange={handleTotalCountChange}
+              // 種別のタブで絞り込んで0件でも、「すべて」に当たる記録があれば、そちらへ移るボタンを出す
+              onShowAllTab={tab === "all" ? undefined : handleShowAllTab}
             />
           )}
         </div>

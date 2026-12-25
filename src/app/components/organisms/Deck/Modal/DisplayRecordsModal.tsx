@@ -388,6 +388,7 @@ export default function DisplayRecordsModal({
                       onClearFilter={clearFilter}
                       onHasRecordsChange={hasRecordsHandlers[tab]}
                       onTotalCountChange={onTotalCountChange}
+                      onShowAllTab={tab === "all" ? undefined : () => handleSelectionChange("all")}
                     />
                   )}
                 </div>

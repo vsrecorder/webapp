@@ -139,6 +139,40 @@ export function joinRecordListTagIds(ids: readonly string[]): string {
   return ids.join(",");
 }
 
+// 期間の条件(どれか1つだけ)。記録一覧と、デッキ一覧の「使った期間」(utils/deckListFilter)が同じ形で持つ
+export type ListFilterPeriod = Pick<RecordListFilter, "month" | "year" | "env" | "season" | "mark">;
+
+export const EMPTY_LIST_FILTER_PERIOD: ListFilterPeriod = { month: "", year: "", env: "", season: "", mark: "" };
+
+/*
+ * 期間の条件を検査する。形の合わない値は捨て、複数あれば month・year・env・season・mark の順に先のものを採る。
+ * 渡す値は、前後の空白を落としたもの(parseRecordListFilter の read)。
+ */
+export function parseListFilterPeriod(raw: ListFilterPeriod): ListFilterPeriod {
+  // 0 年は上流(PostgreSQL の DATE)が扱えず 400 になる
+  const validMonth = isValidYearMonth(raw.month) && !raw.month.startsWith("0000") ? raw.month : "";
+
+  const validYear = !validMonth && YEAR_PATTERN.test(raw.year) ? raw.year : "";
+  const validEnv = !validMonth && !validYear && ENVIRONMENT_ID_PATTERN.test(raw.env) ? raw.env : "";
+  const validSeason = !validMonth && !validYear && !validEnv && YEAR_PATTERN.test(raw.season) ? raw.season : "";
+  const validMark =
+    !validMonth && !validYear && !validEnv && !validSeason && MARK_ID_PATTERN.test(raw.mark) ? raw.mark : "";
+
+  return { month: validMonth, year: validYear, env: validEnv, season: validSeason, mark: validMark };
+}
+
+// 期間の条件が1つでも入っているか
+export function hasListFilterPeriod(period: ListFilterPeriod): boolean {
+  return Boolean(period.month || period.year || period.env || period.season || period.mark);
+}
+
+// タグの条件(カンマ区切りの ID)を検査する。形の合わない ID と重複は捨て、上限を超えたぶんは落とす(全体は捨てない)
+export function parseListFilterTag(tag: string): string {
+  return joinRecordListTagIds(
+    [...new Set(tag.split(",").filter((id) => ULID_PATTERN.test(id)))].slice(0, RECORD_LIST_TAG_MAX_COUNT),
+  );
+}
+
 /*
  * URL(または BFF のクエリ)から条件を読む。形の合わない値は黙って捨てる(URL は手で書き換えられるので、
  * 壊れた値でページごと失敗させない)。期間が複数あれば month・year・env・season・mark の順に先のものを採る。
@@ -160,28 +194,12 @@ export function parseRecordListFilter(get: (key: string) => string | null | unde
   const q = read("q");
   const stats = read("stats");
 
-  // 0 年は上流(PostgreSQL の DATE)が扱えず 400 になる
-  const validMonth = isValidYearMonth(month) && !month.startsWith("0000") ? month : "";
-
-  const validYear = !validMonth && YEAR_PATTERN.test(year) ? year : "";
-  const validEnv = !validMonth && !validYear && ENVIRONMENT_ID_PATTERN.test(env) ? env : "";
-  const validSeason = !validMonth && !validYear && !validEnv && YEAR_PATTERN.test(season) ? season : "";
-  const validMark =
-    !validMonth && !validYear && !validEnv && !validSeason && MARK_ID_PATTERN.test(mark) ? mark : "";
-
   return {
-    month: validMonth,
-    year: validYear,
-    env: validEnv,
-    season: validSeason,
-    mark: validMark,
+    ...parseListFilterPeriod({ month, year, env, season, mark }),
     reg: RECORD_LIST_REGULATION_OPTIONS.some((option) => option.value === reg) ? reg : "",
     decks: (RECORD_LIST_DECK_STATUSES as readonly string[]).includes(decks) ? decks : "",
     deck: ULID_PATTERN.test(deck) ? deck : "",
-    // 形の合わない ID と重複は捨て、上限を超えたぶんは落とす(全体は捨てない)
-    tag: joinRecordListTagIds(
-      [...new Set(tag.split(",").filter((id) => ULID_PATTERN.test(id)))].slice(0, RECORD_LIST_TAG_MAX_COUNT),
-    ),
+    tag: parseListFilterTag(tag),
     type: OFFICIAL_EVENT_TYPE_OPTIONS.some((option) => option.value === type) ? type : "",
     q: isValidRecordListKeyword(q) ? q : "",
     stats: RECORD_LIST_STATS_OPTIONS.some((option) => option.value === stats) ? stats : "",
@@ -235,15 +253,29 @@ export function countRecordListFilter(filter: RecordListFilter): number {
  * 期間は1つだけ渡す(parseRecordListFilter が1つに絞っているが、念のためここでも先のものだけにする)。
  */
 export function toUpstreamRecordFilterQuery(filter: RecordListFilter): Record<string, string> {
+  return {
+    ...toUpstreamPeriodQuery(filter),
+    regulation_id: filter.reg,
+    // デッキを選んでいれば deck_id だけで絞る(デッキの状態が後から変わっても当たるように)
+    deck_status: filter.deck ? "" : filter.decks,
+    keyword: filter.q,
+    tag_id: filter.tag,
+    official_type_id: filter.type,
+    stats_status: filter.stats,
+  };
+}
+
+// 期間の条件を、上流の期間のクエリ(記録一覧と、デッキ一覧の「使った期間」で共通)にする
+export function toUpstreamPeriodQuery(period: ListFilterPeriod): Record<string, string> {
   let fromDate = "";
   let toDate = "";
 
-  if (filter.month) {
-    fromDate = `${filter.month}-01`;
-    toDate = `${filter.month}-${String(daysInMonth(filter.month)).padStart(2, "0")}`;
-  } else if (filter.year) {
-    fromDate = `${filter.year}-01-01`;
-    toDate = `${filter.year}-12-31`;
+  if (period.month) {
+    fromDate = `${period.month}-01`;
+    toDate = `${period.month}-${String(daysInMonth(period.month)).padStart(2, "0")}`;
+  } else if (period.year) {
+    fromDate = `${period.year}-01-01`;
+    toDate = `${period.year}-12-31`;
   }
 
   // 日付の期間(年月・年)があれば、ほかの期間は渡さない
@@ -252,16 +284,9 @@ export function toUpstreamRecordFilterQuery(filter: RecordListFilter): Record<st
   return {
     from_date: fromDate,
     to_date: toDate,
-    environment_id: byDate ? "" : filter.env,
-    season: byDate || filter.env ? "" : filter.season,
-    standard_regulation_id: byDate || filter.env || filter.season ? "" : filter.mark,
-    regulation_id: filter.reg,
-    // デッキを選んでいれば deck_id だけで絞る(デッキの状態が後から変わっても当たるように)
-    deck_status: filter.deck ? "" : filter.decks,
-    keyword: filter.q,
-    tag_id: filter.tag,
-    official_type_id: filter.type,
-    stats_status: filter.stats,
+    environment_id: byDate ? "" : period.env,
+    season: byDate || period.env ? "" : period.season,
+    standard_regulation_id: byDate || period.env || period.season ? "" : period.mark,
   };
 }
 

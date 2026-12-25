@@ -8,6 +8,8 @@ import {
   DeckListEmptyInUse,
 } from "@app/components/organisms/Deck/DeckListEmpty";
 import DeckViewToggleBar from "@app/components/organisms/Deck/DeckViewToggleBar";
+import DeckListFilterBarSkeleton from "@app/components/organisms/Deck/Filter/DeckListFilterBarSkeleton";
+import { DECK_LIST_HEADER_STACK } from "@app/components/organisms/Deck/Filter/deckListFilterBarLayout";
 import {
   DeckCardSkeletons,
   DeckViewToggleSkeleton,
@@ -58,9 +60,13 @@ export default function DeckListPageSkeleton({ initialTab, initialShape }: Props
               骨格(DeckViewToggleBar)を共有し、切り替え時にバーが跳ばないようにする。 */}
           {!hideTabs && (
             <DeckViewToggleBar>
-              {/* 0件のときは表示切替(右半分)が出ず、状態切替だけになる */}
-              <div className={isEmpty ? "w-1/2 pr-[3px]" : "w-full"}>
-                <DeckViewToggleSkeleton />
+              {/* 実体(templates/Decks の header)と同じ2段。1段目が状態切替・表示切替、2段目が絞り込み */}
+              <div className={DECK_LIST_HEADER_STACK}>
+                {/* 0件のときは表示切替(右半分)が出ず、状態切替だけになる */}
+                <div className={isEmpty ? "w-1/2 pr-[3px]" : "w-full"}>
+                  <DeckViewToggleSkeleton />
+                </div>
+                <DeckListFilterBarSkeleton />
               </div>
             </DeckViewToggleBar>
           )}

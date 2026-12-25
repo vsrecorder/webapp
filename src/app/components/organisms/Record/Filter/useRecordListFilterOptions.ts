@@ -23,7 +23,7 @@ import { sortTagsPresetFirst } from "@app/utils/tagOrder";
  * 入っていてチップに名前を出す必要があるとき(need*)だけ取る。
  */
 
-async function fetchArray<T>(url: string): Promise<T[]> {
+export async function fetchArray<T>(url: string): Promise<T[]> {
   const res = await fetch(url, { headers: { Accept: "application/json" } });
   if (!res.ok) throw new Error("Failed to fetch");
 
@@ -51,6 +51,11 @@ type Params = {
    * 使用デッキの選択肢は取らず、年月の選択肢はそのデッキの最も古い記録から作る。
    */
   deckId?: string;
+  /*
+   * 期間の選択肢だけを使う(デッキ一覧の絞り込み。useDeckListFilterOptions)。
+   * 使用デッキと、記録に付けるタグの選択肢は、シートを開いても取らない。
+   */
+  periodOnly?: boolean;
 };
 
 export function useRecordListFilterOptions({
@@ -62,6 +67,7 @@ export function useRecordListFilterOptions({
   needDecks = false,
   needTags = false,
   deckId,
+  periodOnly = false,
 }: Params) {
   /*
    * 一度シートを開いたら、閉じても取得の対象から外さない。
@@ -71,6 +77,8 @@ export function useRecordListFilterOptions({
   const [opened, setOpened] = useState(enabled);
   if (enabled && !opened) setOpened(true);
   const active = enabled || opened;
+  // 使用デッキ・記録のタグまで取るか(期間だけを使う一覧では取らない)
+  const activeForRecord = active && !periodOnly;
 
   const { data: environments } = useSWR<EnvironmentType[]>(
     active || needEnvironments ? "/api/environments" : null,
@@ -97,16 +105,16 @@ export function useRecordListFilterOptions({
     isLoading: isDecksLoading,
     isError: isDecksError,
     retry: retryDecks,
-  } = useSelectableDecks((active || needDecks) && !deckId);
+  } = useSelectableDecks((activeForRecord || needDecks) && !deckId);
 
   // 記録に付けられるタグ(大会順位のプリセットと、自分のタグ)
   const { data: myTags } = useSWR<TagType[]>(
-    active || needTags ? "/api/tags" : null,
+    activeForRecord || needTags ? "/api/tags" : null,
     fetchArray<TagType>,
     STATIC_OPTIONS,
   );
   const { data: presetTags } = useSWR<TagType[]>(
-    active || needTags ? "/api/tags/presets?category=placement" : null,
+    activeForRecord || needTags ? "/api/tags/presets?category=placement" : null,
     fetchArray<TagType>,
     STATIC_OPTIONS,
   );
@@ -165,6 +173,8 @@ export function useRecordListFilterOptions({
   }, [presetTags, myTags]);
 
   return {
+    // シートを一度でも開いたか(開いたあとは閉じても true)
+    active,
     monthOptions,
     yearOptions,
     environmentOptions,

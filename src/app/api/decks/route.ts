@@ -5,7 +5,9 @@ import { auth } from "@app/auth";
 import { fetchUpstream, upstreamErrorResponse, upstreamUrl } from "@app/utils/upstream";
 import { readJsonBody } from "@app/utils/requestBody";
 import { signUpstreamToken } from "@app/utils/upstreamToken";
-import { DECK_PAGE_LIMIT, toDeckPage } from "@app/utils/deckListPage";
+import { toDeckPage } from "@app/utils/deckListPage";
+import { deckListUpstreamUrl } from "@app/utils/deckListServer";
+import { DeckListFilter, parseDeckListFilter } from "@app/utils/deckListFilter";
 
 import {
   DeckGetResponseType,
@@ -17,11 +19,12 @@ async function getDecks(
   token: string,
   archived: boolean,
   cursor: string,
+  filter: DeckListFilter,
 ): Promise<DeckGetResponseType> {
   // バックエンドは次ページの有無を返さないので、1件多く取ってはみ出しの有無で決める。
   // クライアントが次ページを先読みして判定していた頃は、その往復ぶん初回表示が遅れていた
   const fetched = await fetchUpstream<DeckGetResponseType>(
-    upstreamUrl`/api/v1beta/decks?limit=${DECK_PAGE_LIMIT + 1}&archived=${archived}&cursor=${cursor}`,
+    deckListUpstreamUrl({ archived, cursor, filter }),
     {
       method: "GET",
       headers: {
@@ -48,7 +51,10 @@ export async function GET(request: NextRequest) {
     const archived = archivedParam === "true";
     const cursor = searchParams.get("cursor") ?? "";
 
-    const decks = await getDecks(token, archived, cursor);
+    // 絞り込み(記録での使用と期間・タグ・キーワード)。ページの URL と同じキーで受ける
+    const filter = parseDeckListFilter((key) => searchParams.get(key));
+
+    const decks = await getDecks(token, archived, cursor, filter);
 
     return NextResponse.json(decks, { status: 200 });
   } catch (error) {

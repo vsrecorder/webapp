@@ -12,6 +12,7 @@ import {
   parseDeckListView,
   parseDecksTab,
 } from "@app/utils/deckListPrefs";
+import { deckListFilterKey, parseDeckListFilterFromSearchParams } from "@app/utils/deckListFilter";
 import { getDecksInitialData } from "@app/utils/deckListServer";
 
 type Props = {
@@ -20,8 +21,9 @@ type Props = {
 
 export default async function Page({ searchParams }: Props) {
   const session = await auth();
+  const params = await searchParams;
   if (!session) {
-    redirectToSignIn("/decks", await searchParams);
+    redirectToSignIn("/decks", params);
   }
 
   // 表示モード(リスト/ギャラリー)と選択中タブは cookie に保存されている。サーバ描画の時点で
@@ -32,11 +34,22 @@ export default async function Page({ searchParams }: Props) {
 
   // 1ページ目・きずな・戦績はサーバで取って HTML に載せる。
   // クライアントで取るとハイドレーション後の往復ぶん表示が遅れる。取れなければクライアントが取り直す
-  const initial = await getDecksInitialData(session.user.id, tab === "archived");
+  // 絞り込みの条件は URL に持たせている(utils/deckListFilter)。1ページ目もその条件で取る
+  const filter = parseDeckListFilterFromSearchParams(params);
+  const initial = await getDecksInitialData(
+    session.user.id,
+    tab === "archived",
+    deckListFilterKey(filter),
+  );
 
   return (
     <DeckListViewProvider initialView={view}>
-      <TemplateDecks userId={session.user.id} initial={initial} initialTab={tab} />
+      <TemplateDecks
+        userId={session.user.id}
+        initial={initial}
+        initialTab={tab}
+        initialFilter={filter}
+      />
     </DeckListViewProvider>
   );
 }

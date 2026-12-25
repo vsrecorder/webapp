@@ -62,6 +62,8 @@ import {
   fetchOpponentDeckCandidates,
   toDeckHistories,
 } from "@app/utils/opponentDeckCandidates";
+import { matchesNameOrSprites } from "@app/utils/searchText";
+import { usePokemonSpriteNames } from "@app/hooks/usePokemonSpriteNames";
 import { OpponentDeckCandidatesGetResponseType } from "@app/types/opponent_deck_candidate";
 import { isIOS } from "@app/utils/platform";
 import { useClientValue } from "@app/hooks/useClientValue";
@@ -77,10 +79,6 @@ import {
   isBO3GamesFilled,
 } from "@app/utils/bo3";
 import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
-
-// ひらがなをカタカナに統一して比較できるようにする
-const toKatakana = (str: string) =>
-  str.replace(/[ぁ-ゖ]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) + 0x60));
 
 function CardDeckName({ text }: { text: string }) {
   const spanRef = useRef<HTMLSpanElement>(null);
@@ -240,14 +238,18 @@ export default function CreateMatchModal({
   );
   const isCandidatesLoading = candidates === undefined;
 
-  // 入力テキストにマッチする候補（空入力は全件）
+  /*
+   * 入力テキストにマッチする候補(空入力は全件)。表記か、アイコンのポケモン名のどれかに含まれれば当たる
+   * (「ドラパ」と書いた候補も、アイコンがドラパルトなら「ドラパルト」で出る)。
+   * ポケモン名の一覧は、何か打たれてから取る。届くまでは表記だけで探す
+   */
+  const spriteNames = usePokemonSpriteNames(opponentsDeckInfo.trim() !== "");
   const filteredHistories = useMemo(() => {
     if (!opponentsDeckInfo.trim()) return activeCandidates;
-    const query = toKatakana(opponentsDeckInfo.toLowerCase());
     return activeCandidates.filter((h) =>
-      toKatakana(h.deckInfo.toLowerCase()).includes(query),
+      matchesNameOrSprites(opponentsDeckInfo, h.deckInfo, [h.sprite1, h.sprite2], spriteNames),
     );
-  }, [opponentsDeckInfo, activeCandidates]);
+  }, [opponentsDeckInfo, activeCandidates, spriteNames]);
 
   const [activePokemonSpriteSlot, setActivePokemonSpriteSlot] = useState<1 | 2>(1);
 

@@ -6,7 +6,10 @@ import {
   OpponentDeckType,
 } from "@app/types/opponent_deck";
 import { MatchPokemonSpriteType, PokemonSpriteType } from "@app/types/pokemon_sprite";
+import { SpriteNames, matchesNameOrSprites, normalizeForSearch } from "@app/utils/searchText";
 import { getSpriteBySlot } from "@app/utils/spriteSlot";
+
+const NO_SPRITE_NAMES: SpriteNames = new Map();
 
 export type OpponentDeckOrder = "recent" | "count" | "name";
 
@@ -19,26 +22,24 @@ export function opponentDeckKey(spec: OpponentDeckSpecType): string {
   ].join("|");
 }
 
-/*
- * 検索用に表記を正規化する。全角・半角(NFKC)、大文字・小文字、カタカナ・ひらがなの違いを無視する。
- * 表記ゆれを探すための検索なので、「どらぱ」でも「ドラパ」「ﾄﾞﾗﾊﾟ」が引けるようにしている
- */
-export function normalizeForSearch(text: string): string {
-  return text
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60))
-    .replace(/\s+/g, "");
-}
+// 表記の正規化は、ほかの検索(選択肢・候補)と共通(utils/searchText)。ここからも使えるようにしておく
+export { normalizeForSearch };
 
+/*
+ * 一覧を検索語で絞る。表記か、アイコンのポケモン名のどれかに含まれれば当たる
+ * (「ドラパ」と書いた組み合わせも、アイコンがドラパルトなら「ドラパルト」で引ける)。
+ * spriteNames を渡さない・まだ届いていないあいだは、表記だけで探す。
+ */
 export function filterOpponentDecks(
   decks: OpponentDeckType[],
   query: string,
+  spriteNames: SpriteNames = NO_SPRITE_NAMES,
 ): OpponentDeckType[] {
-  const q = normalizeForSearch(query);
-  if (!q) return decks;
+  if (!normalizeForSearch(query)) return decks;
 
-  return decks.filter((deck) => normalizeForSearch(deck.opponents_deck_info).includes(q));
+  return decks.filter((deck) =>
+    matchesNameOrSprites(query, deck.opponents_deck_info, deck.pokemon_sprites, spriteNames),
+  );
 }
 
 /*

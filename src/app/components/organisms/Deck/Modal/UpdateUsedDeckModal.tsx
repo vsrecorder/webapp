@@ -28,6 +28,8 @@ import { DeckCodeType } from "@app/types/deck_code";
 import { DeckPokemonSpriteType } from "@app/types/pokemon_sprite";
 import { DECK_OPTIONS_SWR_KEY } from "@app/utils/deckOptionsClient";
 import { deckOptionDateLabel } from "@app/utils/deckOptions";
+import { matchesNameOrSprites } from "@app/utils/searchText";
+import { usePokemonSpriteNames } from "@app/hooks/usePokemonSpriteNames";
 import { deckSelectionSprites } from "@app/utils/deckSprite";
 
 import { triggerNotificationsRefresh } from "@app/utils/notificationEvents";
@@ -170,6 +172,10 @@ export default function UpdateUsedDeckModal({
   const [isLoadingDeckCodeOptions, setIsLoadingDeckCodeOptions] = useState<boolean>(true);
 
   const [isDeckChangedByUser, setIsDeckChangedByUser] = useState(false);
+
+  // デッキの検索。デッキ名か、アイコンのポケモン名のどれかに含まれれば当たる(記録作成の選択欄と同じ)。
+  // ポケモン名の一覧は、モーダルを開いてから取る。届くまではデッキ名だけで探す
+  const deckSpriteNames = usePokemonSpriteNames(isOpen);
 
   const [isUpdating, setIsUpdating] = useState<boolean>(false);
 
@@ -588,6 +594,10 @@ export default function UpdateUsedDeckModal({
                       isSearchable={true}
                       noOptionsMessage={() => deckOptionsMessage}
                       options={deckOptions}
+                      filterOption={(option, input) => {
+                        const deck = option.data as DeckOption;
+                        return matchesNameOrSprites(input, deck.name, deck.pokemon_sprites, deckSpriteNames);
+                      }}
                       value={selectedDeckOption}
                       onChange={(option) => {
                         setSelectedDeckCodeOption(null);

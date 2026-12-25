@@ -904,8 +904,10 @@ export default function DisplayDeckCodesModal({
                                                 />
                                               </button>
                                             )}
+                                            {/* 番号つきの呼び名は「Ver.◯」にそろえる(デッキ詳細の DeckVersionPanel・
+                                                上の勝率パネル DeckVersionStats と同じ表記) */}
                                             <div className="font-bold text-small">
-                                              バージョン{displayDeckCodes.length - index}
+                                              Ver.{displayDeckCodes.length - index}
                                             </div>
                                             {index === 0 && (
                                               <span className="text-tiny font-bold text-white bg-primary rounded-full px-2 py-0.5">

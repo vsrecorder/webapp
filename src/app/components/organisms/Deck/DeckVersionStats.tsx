@@ -135,7 +135,7 @@ export function DeckVersionWinRateOverview({
                         .getElementById(deckVersionElementId(dc.id))
                         ?.scrollIntoView({ behavior: "smooth", block: "start" })
                     }
-                    aria-label={`バージョン${versionNo}へ移動`}
+                    aria-label={`Ver.${versionNo}へ移動`}
                     className={`flex w-12 flex-col items-center gap-1 rounded-lg px-1 py-1.5 active:opacity-70 ${
                       isBest ? "bg-primary/10" : "bg-content1"
                     }`}

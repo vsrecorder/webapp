@@ -111,6 +111,20 @@ const pickDeck = (dialog: HTMLElement, name: string | RegExp) => {
 };
 
 describe("RecordListFilterBar", () => {
+  it("シートの選択肢のチップは、中央に寄せて並べる(デッキ一覧のシートと同じ)", async () => {
+    renderBar();
+    const dialog = await openSheet();
+
+    // 期間の選び方・レギュレーション・公式イベントの種別・タグ・戦績の集計
+    for (const name of ["月別", "スタンダード", "シティリーグ", "ボムあり", "集計対象外"]) {
+      const chip = within(dialog)
+        .getAllByRole("button")
+        .find((button) => button.textContent?.includes(name) && button.hasAttribute("aria-pressed"));
+      expect(chip, name).toBeTruthy();
+      expect(chip!.parentElement?.className, name).toContain("justify-center");
+    }
+  });
+
   it("条件が無いときはボタンだけを出す", () => {
     renderBar();
 

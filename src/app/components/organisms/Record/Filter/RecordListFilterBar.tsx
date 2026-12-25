@@ -4,8 +4,10 @@ import { useCallback, useRef } from "react";
 
 import { useDisclosure } from "@heroui/react";
 
-import { LuSlidersHorizontal, LuX } from "react-icons/lu";
-
+import ListFilterChipRow, {
+  LIST_FILTER_CHIP_ROW_SCROLL,
+  ListFilterChip,
+} from "@app/components/molecules/ListFilter/ListFilterChipRow";
 import RecordListFilterSheet from "@app/components/organisms/Record/Filter/RecordListFilterSheet";
 import { useRecordListFilterOptions } from "@app/components/organisms/Record/Filter/useRecordListFilterOptions";
 
@@ -37,9 +39,8 @@ import {
   recordListYearLabel,
 } from "@app/utils/recordListFilter";
 
-const CHIP_BASE = "flex h-8 shrink-0 items-center rounded-full text-xs font-bold";
-
-type ChipItem = { key: string; label: string; clear: Partial<RecordListFilter> };
+// チップと、× で外す条件
+type ChipItem = ListFilterChip & { clear: Partial<RecordListFilter> };
 
 type Props = {
   userId: string;
@@ -67,12 +68,8 @@ type Props = {
   deckId?: string;
 };
 
-// チップの列のスクロール。横にだけ送れる列にする(縦は外の一覧へ渡す)。
-// overscroll-x-contain は、横の端まで送ったときにモーダルの外枠・ページへ伝えないため。
-// overscroll-y-auto は、列の上から始めた縦の動きを外の一覧へ渡すため(モーダルの中では react-aria が
-// 全要素に contain を付け、WebKit は contain の向きを親へ渡さない。縦は明示して auto に戻す)
-const CHIP_ROW_SCROLL =
-  "overflow-x-auto overflow-y-hidden overscroll-x-contain overscroll-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
+// チップの列のスクロール(横にだけ送れる列。理由は ListFilterChipRow の定義を参照)
+const CHIP_ROW_SCROLL = LIST_FILTER_CHIP_ROW_SCROLL;
 
 // はみ出していない間の列(inline だけ)。両方の向きを visible にして、スクロールの箱でなくす。
 // 片方だけ visible にしても、もう片方が hidden・auto なら CSS の決まりで auto に計算され、箱のまま残る
@@ -179,51 +176,13 @@ export default function RecordListFilterBar({
 
   // ボタン・チップ・すべて解除(置き方によらず同じ)
   const rowContent = (
-    <>
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-label={count > 0 ? `絞り込み(${count}件の条件)` : "絞り込み"}
-        className={`${CHIP_BASE} gap-1.5 px-3 active:opacity-70 ${
-          count > 0 ? "bg-primary text-white" : "bg-default-100 text-default-600"
-        }`}
-      >
-        <LuSlidersHorizontal className="text-sm" />
-        絞り込み
-        {count > 0 && (
-          <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-1 text-[10px] text-primary">
-            {count}
-          </span>
-        )}
-      </button>
-
-      {chips.map((chip) => (
-        <span
-          key={chip.key}
-          className={`${CHIP_BASE} max-w-[14rem] gap-1 bg-primary/10 pl-3 pr-1 text-primary`}
-        >
-          <span className="truncate">{chip.label}</span>
-          <button
-            type="button"
-            aria-label={`${chip.label}の条件を外す`}
-            onClick={() => onChange({ ...filter, ...chip.clear })}
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full active:bg-primary/20"
-          >
-            <LuX className="text-sm" />
-          </button>
-        </span>
-      ))}
-
-      {chips.length >= 2 && (
-        <button
-          type="button"
-          onClick={() => onChange(EMPTY_RECORD_LIST_FILTER)}
-          className={`${CHIP_BASE} px-3 text-default-500 underline underline-offset-2 active:opacity-70`}
-        >
-          すべて解除
-        </button>
-      )}
-    </>
+    <ListFilterChipRow
+      count={count}
+      chips={chips}
+      onOpen={onOpen}
+      onRemove={(chip) => onChange({ ...filter, ...chips.find((item) => item.key === chip.key)?.clear })}
+      onClearAll={() => onChange(EMPTY_RECORD_LIST_FILTER)}
+    />
   );
 
   const sheet = (

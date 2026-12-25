@@ -17,7 +17,7 @@ import FetchError from "@app/components/molecules/FetchError";
 import { useDeckListShape } from "@app/hooks/useDeckListShape";
 import { useDeckListView } from "@app/hooks/useDeckListView";
 
-import { LuCirclePlus } from "react-icons/lu";
+import { LuCirclePlus, LuSearchX } from "react-icons/lu";
 
 import {
   DeckType,
@@ -53,8 +53,10 @@ import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
 // APIが「未設定」を表すために返す日時のゼロ値(Goのtime.Timeのゼロ値)。
 // お気に入りの解除を再取得を待たずに画面へ反映するとき、この値を入れる。
 
-async function fetchDecks(isArchived: boolean, cursor: string) {
-  const res = await fetch(`/api/decks?archived=${isArchived}&cursor=${cursor}`, {
+// filterQuery は絞り込みの条件(deckListFilterKey の形。BFF はページの URL と同じキーで受ける)
+async function fetchDecks(isArchived: boolean, cursor: string, filterQuery: string) {
+  const filterPart = filterQuery ? `&${filterQuery}` : "";
+  const res = await fetch(`/api/decks?archived=${isArchived}&cursor=${cursor}${filterPart}`, {
     cache: "no-store",
     method: "GET",
     headers: {
@@ -114,6 +116,11 @@ type Props = {
   // 一覧ヘッダー(状態切替・表示切替)の中身。undefined ならヘッダーの行ごと出さない。
   // 何を出すか(スケルトン・切替・非表示)は親が読み込み状態(onLoadStateChange)から決める。
   header?: React.ReactNode;
+  // 絞り込みの条件(deckListFilterKey の形 = ページの URL のクエリ)。空文字なら絞り込まない。
+  // 条件が変わったら、親が key で作り直すこと(読み込んだページ・カーソルを持ち越さない)
+  filterQuery?: string;
+  // 絞り込んで1件も無いときの「条件をクリア」
+  onClearFilter?: () => void;
 };
 
 export default function Decks({
@@ -128,7 +135,10 @@ export default function Decks({
   isReopenTargetTab = false,
   onReopenSettled,
   header,
+  filterQuery = "",
+  onClearFilter,
 }: Props) {
+  const isFiltered = filterQuery !== "";
   // サーバで取った1ページ目を、クライアントで取った場合と同じ手順(stepDeckPage)で初期状態にする
   const [initialStep] = useState(() =>
     initialDecks ? stepDeckPage(initialDecks, new Set(), "") : null,
@@ -358,7 +368,7 @@ export default function Decks({
          * ページ数は有限で、カーソルが進まないときは打ち切るので必ず終わる。
          */
         for (;;) {
-          const page: DeckGetResponseType = await fetchDecks(isArchived, cursor);
+          const page: DeckGetResponseType = await fetchDecks(isArchived, cursor, filterQuery);
           if (cancelled) return;
 
           const step = stepDeckPage(page, loadedDeckIds, cursor);
@@ -394,7 +404,7 @@ export default function Decks({
     return () => {
       cancelled = true;
     };
-  }, [isLoading, isArchived, nextCursor]);
+  }, [isLoading, isArchived, nextCursor, filterQuery]);
 
   // 「更に読み込む」と、失敗後の再読み込み。読み込み中・取り直し中・続きが無いときは何もしない
   const loadMore = () => {
@@ -412,7 +422,7 @@ export default function Decks({
     let cancelled = false;
     (async () => {
       try {
-        const page = await fetchDecks(isArchived, "");
+        const page = await fetchDecks(isArchived, "", filterQuery);
         if (cancelled) return;
 
         const step = stepDeckPage(page, new Set(), "");
@@ -434,7 +444,7 @@ export default function Decks({
     return () => {
       cancelled = true;
     };
-  }, [initialStep, isInitialFresh, isArchived]);
+  }, [initialStep, isInitialFresh, isArchived, filterQuery]);
 
   // 再開完了の通知は一度だけ。スクロール後も items（きずな・戦績の反映など）は
   // 更新され続けるため、通知済みかを ref で覚えておく。
@@ -518,24 +528,26 @@ export default function Decks({
   // ハイドレーションまで一覧が空のままになる(PWA 起動やリロードで目立つ)
   const showSkeletons = !settled || isLoading;
 
-  // 前に開いたときのこのタブの形。最初の読み込みの骨格を合わせるのに使う
+  // 前に開いたときのこのタブの形。最初の読み込みの骨格を合わせるのに使う。
+  // 絞り込み中は使わない(覚えているのは条件なしの一覧の形で、条件付きの一覧の形とは合わない)
   const { inuse: inuseShape, archived: archivedShape } = useDeckListShape();
-  const rememberedShape = isArchived ? archivedShape : inuseShape;
+  const rememberedShape = isFiltered ? null : isArchived ? archivedShape : inuseShape;
   const showEmptySkeleton = !settled && !error && rememberedShape?.length === 0;
 
   // 読み込み状態を親へ通知する(ヘッダーの出し分けと、デッキが1つも無い判定に使う)。
   const isEmpty = settled && !isLoading && !hasMore && items.length === 0;
   const hasItems = items.length > 0;
 
-  // 次に開くときの骨格のために、いまの形を覚える。取得に失敗して空のときは覚えない
+  // 次に開くときの骨格のために、いまの形を覚える。取得に失敗して空のときは覚えない。
+  // 絞り込み中の形も覚えない(次に条件なしで開いたときの骨格が、絞り込んだ件数になってしまう)
   useEffect(() => {
-    if (!settled || (!hasItems && !isEmpty)) return;
+    if (isFiltered || !settled || (!hasItems && !isEmpty)) return;
 
     rememberDeckList(
       isArchived ? "archived" : "inuse",
       items.map((item) => !!item.data.latest_deck_code?.code),
     );
-  }, [settled, hasItems, isEmpty, isArchived, items]);
+  }, [isFiltered, settled, hasItems, isEmpty, isArchived, items]);
 
   useEffect(() => {
     onLoadStateChange?.({ isInitialLoaded: settled, isEmpty, hasItems });
@@ -550,8 +562,31 @@ export default function Decks({
           位置を測るので、後ろに置くと空状態の高さぶん計算がずれてバーが浮く。 */}
       {header !== undefined && <DeckViewToggleBar>{header}</DeckViewToggleBar>}
 
+      {/* 絞り込んで1件も無いとき。デッキの登録ではなく、条件を見直す道を出す(記録一覧と同じ見た目) */}
+      {isEmpty && isFiltered && (
+        <div className="flex flex-col items-center justify-center py-10 px-4 gap-4 text-center">
+          <div className="p-4 rounded-full bg-default-100">
+            <LuSearchX className="w-10 h-10 text-default-400" />
+          </div>
+          <div className="flex flex-col gap-1">
+            <p className="font-bold">条件に合うデッキはありません</p>
+            <p className="text-sm text-default-500">
+              {isArchived
+                ? "アーカイブ済みのデッキの中から探しています。条件を変えるか、クリアしてください"
+                : "利用中のデッキの中から探しています。条件を変えるか、クリアしてください"}
+            </p>
+          </div>
+          {onClearFilter && (
+            <Button size="sm" radius="full" variant="flat" className="font-bold" onPress={onClearFilter}>
+              条件をクリア
+            </Button>
+          )}
+        </div>
+      )}
+
       {/* 空状態 */}
       {isEmpty &&
+        !isFiltered &&
         (isArchived ? (
           <DeckListEmptyArchived />
         ) : (

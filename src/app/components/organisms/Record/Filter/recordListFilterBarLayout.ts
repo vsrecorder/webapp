@@ -36,5 +36,6 @@ export const RECORD_LIST_FILTER_BAR_SLOT = "-mt-1";
 // 地色はページのドット背景と同じ .app-dot-bg-plain(不透明。半透明だと下を流れるカードが透けて揺らぐ)
 export const RECORD_LIST_FILTER_BAR_BOX =
   "app-dot-bg-plain top-25 z-40 border-b border-default-200/60 pt-2 lg:top-39";
-// ボタンとチップの行
-export const RECORD_LIST_FILTER_BAR_ROW = "flex items-center gap-2 px-5 pb-2";
+// ボタンとチップの行。px-2 は箱(画面の端まで)の中で、左端をカードの左端にそろえるため。
+// デッキ一覧の絞り込みのボタン(deckListFilterBarLayout)とも同じ位置になる
+export const RECORD_LIST_FILTER_BAR_ROW = "flex items-center gap-2 px-2 pb-2";

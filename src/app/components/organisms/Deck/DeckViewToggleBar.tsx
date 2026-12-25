@@ -52,8 +52,9 @@ export default function DeckViewToggleBar({ children }: { children: React.ReactN
           top はヘッダーの下端(h-14 / lg は非対応バナーが乗って h-28。utils/headerBar.ts):
             〜lg: top-14(56px) / lg〜: top-28(112px)
           ヘッダーとのあいだにすき間を作らない(作ると、スクロールで上へ流れるカードがすき間から
-          見える)。そのぶん上の余白を pt-3 にして、中身はヘッダーから 12px 下に置く。 */}
-      <div ref={barRef} className="app-dot-bg-plain top-14 lg:top-28 z-40 pt-3 pb-2">
+          見える)。中身はヘッダーから 4px 下(pt-1)に置く。記録一覧のタブと同じ位置・同じ縦幅(40px)になり、
+          2段目の絞り込みのボタンの位置も記録一覧とそろう。 */}
+      <div ref={barRef} className="app-dot-bg-plain top-14 lg:top-28 z-40 pt-1 pb-2">
         {children}
       </div>
     </div>

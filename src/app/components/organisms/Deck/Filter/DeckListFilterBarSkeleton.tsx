@@ -2,6 +2,11 @@ import { Skeleton } from "@heroui/react";
 
 import { LuSlidersHorizontal } from "react-icons/lu";
 
+import {
+  LIST_FILTER_BUTTON_ICON,
+  LIST_FILTER_BUTTON_INNER,
+  LIST_FILTER_CHIP_BASE,
+} from "@app/components/molecules/ListFilter/listFilterChipLayout";
 import { DECK_LIST_FILTER_BAR_ROW } from "@app/components/organisms/Deck/Filter/deckListFilterBarLayout";
 
 /*
@@ -16,8 +21,8 @@ export default function DeckListFilterBarSkeleton() {
     <div className={DECK_LIST_FILTER_BAR_ROW}>
       <Skeleton className="shrink-0 rounded-full">
         {/* 寸法を取るためだけの中身(Skeleton が見えなくする) */}
-        <div aria-hidden className="flex h-8 items-center gap-1.5 px-3 text-xs font-bold">
-          <LuSlidersHorizontal className="text-sm" />
+        <div aria-hidden className={`${LIST_FILTER_CHIP_BASE} ${LIST_FILTER_BUTTON_INNER}`}>
+          <LuSlidersHorizontal className={LIST_FILTER_BUTTON_ICON} />
           絞り込み
         </div>
       </Skeleton>

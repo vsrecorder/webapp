@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import SegmentedButtons from "@app/components/molecules/SegmentedButtons";
 
@@ -8,6 +8,8 @@ const OPTIONS = [
   { key: "list", label: "リスト" },
   { key: "gallery", label: "ギャラリー" },
 ] as const;
+
+afterEach(cleanup);
 
 describe("SegmentedButtons", () => {
   it("group では aria-pressed で選択中を示し、押すと onChange にキーを渡す", () => {
@@ -31,5 +33,14 @@ describe("SegmentedButtons", () => {
     expect(screen.getByRole("radiogroup", { name: "デッキの状態" })).toBeTruthy();
     expect(screen.getByRole("radio", { name: "ギャラリー" }).getAttribute("aria-checked")).toBe("true");
     expect(screen.getByRole("radio", { name: "リスト" }).getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("size=lg は画面上部のタブと同じ縦幅(つまみ h-8 + 溝の p-1 = 40px)にする", () => {
+    render(
+      <SegmentedButtons options={OPTIONS} value="list" onChange={() => {}} ariaLabel="表示モード" size="lg" />,
+    );
+
+    expect(screen.getByRole("group", { name: "表示モード" }).className).toContain("p-1");
+    expect(screen.getByRole("button", { name: "リスト" }).className).toContain("h-8");
   });
 });

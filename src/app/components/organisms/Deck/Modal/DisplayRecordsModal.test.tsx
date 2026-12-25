@@ -148,10 +148,10 @@ describe("DisplayRecordsModal の絞り込み", () => {
     const list = await screen.findByTestId("records-all");
     await act(async () => {});
     expect(screen.queryByRole("button", { name: "バーで条件を選ぶ" })).toBeNull();
-    // バーの場所(h-10)は最初からある(出たときに一覧が動かない)
+    // バーの場所(h-9)は最初からある(出たときに一覧が動かない)
     const sticky = list.parentElement?.previousElementSibling as HTMLElement;
     expect(sticky.className).toContain("sticky");
-    expect(sticky.firstElementChild?.className).toContain("h-10");
+    expect(sticky.firstElementChild?.className).toContain("h-9");
   });
 
   it("「すべて」が読み込み中でも、ほかのタブに記録があればバーを出す", async () => {

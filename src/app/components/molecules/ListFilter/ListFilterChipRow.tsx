@@ -2,7 +2,11 @@
 
 import { LuSlidersHorizontal, LuX } from "react-icons/lu";
 
-const CHIP_BASE = "flex h-8 shrink-0 items-center rounded-full text-xs font-bold";
+import {
+  LIST_FILTER_BUTTON_ICON,
+  LIST_FILTER_BUTTON_INNER,
+  LIST_FILTER_CHIP_BASE,
+} from "@app/components/molecules/ListFilter/listFilterChipLayout";
 
 /*
  * チップの列のスクロール。横にだけ送れる列にする(縦は外の一覧へ渡す)。
@@ -45,11 +49,11 @@ export default function ListFilterChipRow({ count, chips, onOpen, onRemove, onCl
         type="button"
         onClick={onOpen}
         aria-label={count > 0 ? `絞り込み(${count}件の条件)` : "絞り込み"}
-        className={`${CHIP_BASE} gap-1.5 px-3 active:opacity-70 ${
+        className={`${LIST_FILTER_CHIP_BASE} ${LIST_FILTER_BUTTON_INNER} active:opacity-70 ${
           count > 0 ? "bg-primary text-white" : "bg-default-100 text-default-600"
         }`}
       >
-        <LuSlidersHorizontal className="text-sm" />
+        <LuSlidersHorizontal className={LIST_FILTER_BUTTON_ICON} />
         絞り込み
         {count > 0 && (
           <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-1 text-[10px] text-primary">
@@ -61,7 +65,7 @@ export default function ListFilterChipRow({ count, chips, onOpen, onRemove, onCl
       {chips.map((chip) => (
         <span
           key={chip.key}
-          className={`${CHIP_BASE} max-w-[14rem] gap-1 bg-primary/10 pl-3 pr-1 text-primary`}
+          className={`${LIST_FILTER_CHIP_BASE} max-w-[14rem] gap-0.5 bg-primary/10 pl-2.5 pr-0.5 text-primary`}
         >
           <span className="truncate">{chip.label}</span>
           <button
@@ -70,7 +74,7 @@ export default function ListFilterChipRow({ count, chips, onOpen, onRemove, onCl
             onClick={() => onRemove(chip)}
             className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full active:bg-primary/20"
           >
-            <LuX className="text-sm" />
+            <LuX className="text-xs" />
           </button>
         </span>
       ))}
@@ -79,7 +83,7 @@ export default function ListFilterChipRow({ count, chips, onOpen, onRemove, onCl
         <button
           type="button"
           onClick={onClearAll}
-          className={`${CHIP_BASE} px-3 text-default-500 underline underline-offset-2 active:opacity-70`}
+          className={`${LIST_FILTER_CHIP_BASE} px-2.5 text-default-500 underline underline-offset-2 active:opacity-70`}
         >
           すべて解除
         </button>

@@ -71,7 +71,7 @@ export function DeckListRowSkeleton({
 
 // リスト/ギャラリー切り替えトグル用スケルトン（横幅いっぱい、実際のトグル高さに合わせる）。
 export function DeckViewToggleSkeleton() {
-  return <Skeleton className="h-8 w-full rounded-lg" />;
+  return <Skeleton className="h-10 w-full rounded-xl" />;
 }
 
 export function DeckCardSkeleton({

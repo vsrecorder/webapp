@@ -15,11 +15,12 @@ const OPTIONS = [
 /*
  * デッキ一覧のリスト／ギャラリー表示の切り替え。表示モードは localStorage に保存され
  * (useDeckListView)、一覧(Decks)がそれを購読して並びを変える。
+ * 縦幅は画面上部のタブ(記録一覧など)と同じ 40px(lg)。
  */
 export default function DeckViewToggle() {
   const view = useDeckListView();
 
   return (
-    <SegmentedButtons options={OPTIONS} value={view} onChange={setDeckListView} ariaLabel="表示モード" />
+    <SegmentedButtons options={OPTIONS} value={view} onChange={setDeckListView} ariaLabel="表示モード" size="lg" />
   );
 }

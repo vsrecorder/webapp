@@ -7,6 +7,8 @@ type DeckStatus = "inuse" | "archived";
 type Props = {
   value: DeckStatus;
   onChange: (value: DeckStatus) => void;
+  // デッキ一覧のヘッダーでは lg(画面上部のタブと同じ縦幅)。シートなどの中では既定の md
+  size?: "md" | "lg";
 };
 
 const OPTIONS = [
@@ -23,7 +25,7 @@ const OPTIONS = [
  * 収まるピル型(SegmentedButtons)にした。上段のセグメントは、みんなの公開デッキの
  * 提供の終了(2026-12-25)で外したので、いま固定バーはこの行の1段だけ。
  */
-export default function DeckStatusToggle({ value, onChange }: Props) {
+export default function DeckStatusToggle({ value, onChange, size }: Props) {
   // 色は以前の固定タブと同じ。利用中を選ぶと緑のつまみに赤い地、アーカイブ済みを選ぶと
   // 赤いつまみに緑の地になり、「もう一方へ移る」ことが色でも分かるようにしている。
   // 背景が固定のパステル色のため、ダークモードでも文字色をライトモードの見た目に固定する
@@ -41,6 +43,7 @@ export default function DeckStatusToggle({ value, onChange }: Props) {
       trackClassName={trackClassName}
       selectedClassName={selectedClassName}
       className="light"
+      size={size}
     />
   );
 }

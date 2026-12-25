@@ -305,7 +305,7 @@ export default function TemplateDecks({
           {/* 左右を同じ幅(2列グリッド)にし、状態切替と表示切替を同じ大きさで揃える
               (文字の大きさ・余白・折り返し禁止は SegmentedButtons が持つ) */}
           <div className="min-w-0">
-            {!hideTabs && <DeckStatusToggle value={selectedKey} onChange={handleSelectionChange} />}
+            {!hideTabs && <DeckStatusToggle value={selectedKey} onChange={handleSelectionChange} size="lg" />}
           </div>
           {/* 表示切替は「空だと確定した」ときだけ隠す。1件以上あるときに限ると、取得に失敗して
               0件のまま再読み込みを待っている間も消えてしまい、ヘッダーの右半分が欠ける。

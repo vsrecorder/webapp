@@ -27,9 +27,9 @@ type TabKey = "all" | "official" | "tonamel" | "unofficial";
 const TAB_KEYS: TabKey[] = ["all", "official", "tonamel", "unofficial"];
 
 // 本文の上端で、タブ(本文の上に浮いている)と絞り込みのバーに隠れる高さ(px)。
-// 貼り付けた枠の pt-12(48) + バーの場所 h-10(40) に、カードとの間の 8px を足したもの。
+// 貼り付けた枠の pt-12(48) + バーの場所 h-9(36) に、カードとの間の 8px を足したもの。
 // 再開時に対象カードを戻す予備の位置に使う(Records の scrollContainerTopInset)
-const BODY_TOP_INSET = 96;
+const BODY_TOP_INSET = 92;
 
 // 記録一覧ページと同様に、選択タブを sessionStorage に保存・復元する。
 // 詳細ページから戻った際、遷移前に選択していたタブを復元するために使う。
@@ -339,11 +339,11 @@ export default function DisplayRecordsModal({
                 絞り込みのバー。本文のスクロールに対して上端(タブの下)に貼り付ける(sticky)。
                 タブは本文の上に浮いている(absolute)ので、その高さぶんの余白(pt-12)ごと貼り付け、
                 不透明な地色で下を流れるカードを隠す。
-                バーの場所(h-10)は、バーを出さないときも空けておく。記録があるかは一覧を読み込むまで
+                バーの場所(h-9。ボタン 28px + 下の 8px)は、バーを出さないときも空けておく。記録があるかは一覧を読み込むまで
                 分からず、分かってから場所を作ると一覧が上下に動くため
               */}
               <div className="sticky -top-2 z-40 -mx-2 -mt-2 bg-content1 px-3 pt-12">
-                <div className="h-10">
+                <div className="h-9">
                   {deck && (hasRecords === true || filterKey !== "") && (
                     <RecordListFilterBar
                       userId={deck.user_id}

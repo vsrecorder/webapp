@@ -13,7 +13,7 @@ import { HEADER_BAR_X } from "@app/utils/headerBar";
  * 空き枠を 4px 持ち上げて(-mt-1)、ハイドレーションの前後でも貼り付き位置と流れの位置を一致させる
  * (ハイドレーション後は useFixedBarAlignment が実測で上書きする)。
  * ボタンの上下の余白はそろえる(箱の pt-2 と行の pb-2 で 8px ずつ。ボタンは 108px)。以前は pt-3・pb-1 で
- * 上 12px・下 4px と上が広く、タブから離れて見えていた。箱の高さ(49px)は変えていないので、一覧の位置は同じ。
+ * 上 12px・下 4px と上が広く、タブから離れて見えていた。ボタンは 28px(listFilterChipLayout)なので、箱の高さは 45px。
  */
 
 /*

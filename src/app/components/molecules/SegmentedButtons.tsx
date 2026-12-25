@@ -19,7 +19,13 @@ type Props<K extends string> = {
   trackClassName?: string;
   selectedClassName?: string;
   className?: string;
+  // md は全体で 32px。lg は 40px で、画面上部のタブ(記録一覧・記録作成・大会結果)と同じ縦幅
+  size?: "md" | "lg";
 };
+
+// 溝とつまみの寸法。lg はタブ(tab h-8 + tabList p-1)と同じ組み立て
+const TRACK_SIZE = { md: "rounded-lg p-0.5", lg: "rounded-xl p-1" } as const;
+const BUTTON_SIZE = { md: "rounded-md py-1.5", lg: "h-8 rounded-lg" } as const;
 
 /*
  * 左右(または複数)に等分したピル型の切り替え。デッキ一覧のヘッダ行で
@@ -28,7 +34,7 @@ type Props<K extends string> = {
  * (狭い端末(360px幅)でも「ギャラリー」「アーカイブ済み」が折り返さない値)。
  *
  * 行の高さ(leading-4)も明示する。素の line-height 1.5 だと 16.5px になって全体が 32.5px になり、
- * 読み込み中の骨格(h-8=32px)と 0.5px ずれて、実体に切り替わった瞬間に一覧が 1px 下がる。
+ * 読み込み中の骨格(md は h-8=32px)と 0.5px ずれて、実体に切り替わった瞬間に一覧が 1px 下がる。
  */
 export default function SegmentedButtons<K extends string>({
   options,
@@ -39,12 +45,13 @@ export default function SegmentedButtons<K extends string>({
   trackClassName = "bg-default-100",
   selectedClassName = "bg-background text-foreground shadow-sm",
   className = "",
+  size = "md",
 }: Props<K>) {
   return (
     <div
       role={role}
       aria-label={ariaLabel}
-      className={`flex w-full items-center gap-0.5 rounded-lg p-0.5 ${trackClassName} ${className}`}
+      className={`flex w-full items-center gap-0.5 ${TRACK_SIZE[size]} ${trackClassName} ${className}`}
     >
       {options.map((option) => {
         const selected = value === option.key;
@@ -57,7 +64,7 @@ export default function SegmentedButtons<K extends string>({
             aria-pressed={role === "group" ? selected : undefined}
             title={option.title}
             onClick={() => onChange(option.key)}
-            className={`flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-md px-1.5 py-1.5 text-[0.6875rem] leading-4 font-bold transition-colors ${
+            className={`flex flex-1 items-center justify-center gap-1 whitespace-nowrap px-1.5 ${BUTTON_SIZE[size]} text-[0.6875rem] leading-4 font-bold transition-colors ${
               selected ? selectedClassName : "text-default-500"
             }`}
           >

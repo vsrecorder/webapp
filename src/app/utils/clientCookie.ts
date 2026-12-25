@@ -21,3 +21,8 @@ export function writeClientCookie(name: string, value: string, maxAgeSeconds?: n
 
   document.cookie = `${name}=${encodeURIComponent(value)}; Path=/; SameSite=Lax${maxAge}${secure}`;
 }
+
+// cookie を消す(writeClientCookie と同じ Path で、期限を過去にして上書きする)
+export function deleteClientCookie(name: string): void {
+  writeClientCookie(name, "", 0);
+}

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -206,5 +206,240 @@ describe("Decks の絞り込み", () => {
     renderFiltered({ "": { decks: [deck("d1", "A")] } }, { filterQuery: "" });
     await star("A");
     await waitFor(() => expect(rememberDeckList).toHaveBeenCalledWith("inuse", [false]));
+  });
+});
+
+/*
+ * 並び順(親が cookie に持ち、ここへは値で渡す)。続きを取るカーソルは上流が並びごとに作る。
+ */
+describe("Decks の並び順", () => {
+  function renderSorted(pages: Record<string, unknown>, props: Partial<React.ComponentProps<typeof Decks>> = {}) {
+    const fetchMock = vi.fn(async (url: string) => {
+      const cursor = new URL(url, "http://localhost").searchParams.get("cursor") ?? "";
+      return Response.json(pages[cursor] ?? { decks: [] });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <SWRConfig value={{ provider: () => new Map() }}>
+        <Decks
+          userId="u1"
+          isArchived={false}
+          initialKizuna={{ decks: [] } as never}
+          initialUsage={{ decks: [] } as never}
+          isInitialFresh
+          {...props}
+        />
+      </SWRConfig>,
+    );
+    return () => fetchMock.mock.calls.map(([url]) => url as string);
+  }
+
+  it("並びを付けて取り、続きにも同じ並びを付ける", async () => {
+    // 並びを指定したときのカーソルは base64 で、+ や / や = を含むことがある
+    const cursor = "eyJz+3J0/A==";
+    const urls = renderSorted(
+      {
+        "": { decks: [{ ...deck("d1", "A"), cursor }], has_next: true },
+        [cursor]: { decks: [deck("d2", "B")] },
+      },
+      { sort: "recent" },
+    );
+
+    await star("A");
+    expect(urls()).toEqual(["/api/decks?archived=false&cursor=&sort=recent"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "更に読み込む" }));
+    await star("B");
+    // + が空白に化けないよう、カーソルはエスケープして送る
+    expect(urls()[1]).toBe(`/api/decks?archived=false&cursor=${encodeURIComponent(cursor)}&sort=recent`);
+    expect(new URL(urls()[1], "http://localhost").searchParams.get("cursor")).toBe(cursor);
+  });
+
+  it("絞り込みと並びを両方付ける", async () => {
+    const urls = renderSorted({ "": { decks: [deck("d1", "A")] } }, { sort: "matches", filterQuery: "usage=used" });
+
+    await star("A");
+    expect(urls()).toEqual(["/api/decks?archived=false&cursor=&usage=used&sort=matches"]);
+  });
+
+  it("使い回しの1ページ目を取り直すときも、並びを付ける", async () => {
+    const urls = renderSorted({}, { initialDecks, isInitialFresh: false, sort: "recent" });
+
+    await waitFor(() => expect(urls()).toContain("/api/decks?archived=false&cursor=&sort=recent"));
+  });
+});
+
+/*
+ * 件数(上流が先頭のページでだけ返す total_count)。一覧の上の件数表示のために、親へ通知する。
+ */
+describe("Decks の件数", () => {
+  function renderCounted(pages: Record<string, unknown>, props: Partial<React.ComponentProps<typeof Decks>> = {}) {
+    const onLoadStateChange = vi.fn();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const cursor = new URL(url, "http://localhost").searchParams.get("cursor") ?? "";
+        return Response.json(pages[cursor] ?? { decks: [] });
+      }),
+    );
+    render(
+      <SWRConfig value={{ provider: () => new Map() }}>
+        <Decks
+          userId="u1"
+          isArchived={false}
+          initialKizuna={{ decks: [] } as never}
+          initialUsage={{ decks: [] } as never}
+          isInitialFresh
+          onLoadStateChange={onLoadStateChange}
+          {...props}
+        />
+      </SWRConfig>,
+    );
+    return () => onLoadStateChange.mock.calls.at(-1)?.[0].totalCount;
+  }
+
+  it("サーバで取った1ページ目の件数を、最初から通知する", async () => {
+    const total = renderCounted({}, { initialDecks: { ...initialDecks, total_count: 2 } });
+
+    await star("A");
+    expect(total()).toBe(2);
+  });
+
+  it("取り終えるまでは「まだ分からない」、取れたら件数を通知する", async () => {
+    const total = renderCounted({ "": { decks: [deck("d1", "A")], has_next: true, total_count: 40 } });
+    expect(total()).toBeNull();
+
+    await star("A");
+    await waitFor(() => expect(total()).toBe(40));
+  });
+
+  it("続きのページは件数を返さない。先頭のページの件数を保つ", async () => {
+    const total = renderCounted({
+      "": { decks: [deck("d1", "A")], has_next: true, total_count: 40 },
+      d1: { decks: [deck("d2", "B")] },
+    });
+    await star("A");
+
+    fireEvent.click(screen.getByRole("button", { name: "更に読み込む" }));
+    await star("B");
+    expect(total()).toBe(40);
+  });
+
+  it("件数を返さない上流では、分からないまま(一覧は出す)", async () => {
+    const total = renderCounted({ "": { decks: [deck("d1", "A")] } });
+
+    await star("A");
+    expect(total()).toBeNull();
+  });
+
+  it("削除・アーカイブでデッキが外れたら、そのぶん減らす", async () => {
+    const total = renderCounted({}, { initialDecks: { ...initialDecks, total_count: 2 } });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Aを外す" }));
+    await waitFor(() => expect(total()).toBe(1));
+  });
+});
+
+/*
+ * 絞り込んで0件のとき、もう片方(利用中 ⇔ アーカイブ済み)に条件に合うデッキがあれば、そちらへ移る道を出す。
+ */
+describe("Decks の0件のときの、もう片方への案内", () => {
+  const FILTER = "usage=used";
+
+  // archived=true / false ごとに応答を決める
+  function renderEmpty(
+    other: unknown | Error,
+    props: Partial<React.ComponentProps<typeof Decks>> = {},
+  ) {
+    const isArchived = props.isArchived ?? false;
+    const fetchMock = vi.fn(async (url: string) => {
+      const archived = new URL(url, "http://localhost").searchParams.get("archived") === "true";
+      if (archived === isArchived) return Response.json({ decks: [], total_count: 0 });
+      if (other instanceof Error) return new Response("error", { status: 500 });
+      return Response.json(other);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const onSwitchStatus = vi.fn();
+    render(
+      <SWRConfig value={{ provider: () => new Map() }}>
+        <Decks
+          userId="u1"
+          isArchived={false}
+          initialKizuna={{ decks: [] } as never}
+          initialUsage={{ decks: [] } as never}
+          isInitialFresh
+          filterQuery={FILTER}
+          onClearFilter={() => {}}
+          onSwitchStatus={onSwitchStatus}
+          {...props}
+        />
+      </SWRConfig>,
+    );
+    return { onSwitchStatus, urls: () => fetchMock.mock.calls.map(([url]) => url as string) };
+  }
+
+  it("アーカイブ済みに条件に合うデッキがあれば、件数と切り替えのボタンを出す", async () => {
+    const { onSwitchStatus, urls } = renderEmpty({ decks: [deck("d9", "Z")], total_count: 3 });
+
+    expect(await screen.findByText("条件に合うデッキはありません")).toBeTruthy();
+    const button = await screen.findByRole("button", { name: "アーカイブ済みを見る" });
+    expect(button.closest("div")?.textContent).toContain("アーカイブ済みのデッキには3件あります");
+    // 同じ条件で、もう片方の先頭のページを1回だけ取る
+    expect(urls().filter((url) => url.includes("archived=true"))).toEqual([
+      `/api/decks?archived=true&cursor=&${FILTER}`,
+    ]);
+
+    fireEvent.click(button);
+    expect(onSwitchStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it("アーカイブ済みの一覧からは、利用中へ案内する", async () => {
+    renderEmpty({ decks: [deck("d9", "Z")], total_count: 1 }, { isArchived: true });
+
+    const button = await screen.findByRole("button", { name: "利用中を見る" });
+    expect(button.closest("div")?.textContent).toContain("利用中のデッキには1件あります");
+  });
+
+  it("もう片方も0件なら、何も足さない(切り替えた先でも0件、という無駄足を踏ませない)", async () => {
+    const { urls } = renderEmpty({ decks: [], total_count: 0 });
+
+    await screen.findByText("条件に合うデッキはありません");
+    await waitFor(() => expect(urls().some((url) => url.includes("archived=true"))).toBe(true));
+    await act(async () => {});
+    expect(screen.queryByRole("button", { name: "アーカイブ済みを見る" })).toBeNull();
+  });
+
+  it("件数を返さない上流では、取れたぶんの数で出す(続きがあれば「以上」)", async () => {
+    renderEmpty({ decks: [deck("d8", "Y"), deck("d9", "Z")], has_next: true });
+
+    const button = await screen.findByRole("button", { name: "アーカイブ済みを見る" });
+    expect(button.closest("div")?.textContent).toContain("2件以上あります");
+  });
+
+  it("確かめられなくても、0件の案内はそのまま出す", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    renderEmpty(new Error("500"));
+
+    await screen.findByText("条件に合うデッキはありません");
+    await waitFor(() => expect(console.error).toHaveBeenCalled());
+    expect(screen.getByRole("button", { name: "条件をクリア" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "アーカイブ済みを見る" })).toBeNull();
+  });
+
+  it("切り替えの道が無い置き場(状態切替を出していない)では、確かめにも行かない", async () => {
+    const { urls } = renderEmpty({ decks: [deck("d9", "Z")], total_count: 3 }, { onSwitchStatus: undefined });
+
+    await screen.findByText("条件に合うデッキはありません");
+    await act(async () => {});
+    expect(urls().some((url) => url.includes("archived=true"))).toBe(false);
+  });
+
+  it("条件なしの0件では確かめない(登録の案内を出す場面)", async () => {
+    const { urls } = renderEmpty({ decks: [deck("d9", "Z")], total_count: 3 }, { filterQuery: "" });
+
+    await screen.findByRole("button", { name: "デッキを登録する" });
+    await act(async () => {});
+    expect(urls().some((url) => url.includes("archived=true"))).toBe(false);
+    expect(screen.queryByRole("button", { name: "アーカイブ済みを見る" })).toBeNull();
   });
 });

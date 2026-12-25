@@ -4,8 +4,10 @@ import DeckListPageSkeleton from "@app/components/organisms/Deck/Skeleton/DeckLi
 import { DeckListViewProvider } from "@app/hooks/useDeckListView";
 import {
   DECK_LIST_SHAPE_COOKIE,
+  DECK_LIST_SORT_COOKIE,
   DECK_LIST_VIEW_COOKIE,
   DECKS_SELECTED_TAB_COOKIE,
+  parseDeckListSort,
   parseDeckListView,
   parseDecksTab,
 } from "@app/utils/deckListPrefs";
@@ -25,6 +27,7 @@ export default async function Loading() {
       <DeckListPageSkeleton
         initialTab={tab}
         initialShape={store.get(DECK_LIST_SHAPE_COOKIE)?.value}
+        initialSort={parseDeckListSort(store.get(DECK_LIST_SORT_COOKIE)?.value)}
       />
     </DeckListViewProvider>
   );

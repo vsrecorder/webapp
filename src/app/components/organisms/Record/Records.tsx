@@ -117,6 +117,12 @@ type Props = {
   filter?: RecordListFilter;
   // 絞り込んで1件も無いときに出す「条件をクリア」の処理
   onClearFilter?: () => void;
+  /*
+   * いまの絞り込みに当たる記録の件数(最後まで読んだときの合計)を親へ通知する。まだ分からない間
+   * (読み込み中)と、上流が件数を返さないときは null。2つ目の引数はこの一覧の event_type
+   * (タブごとに一覧を持つ親が、1つの関数で受けられるように)。絞り込みのバーの件数表示に使う
+   */
+  onTotalCountChange?: (totalCount: number | null, eventType: string) => void;
   // 一覧の形(枚数・月の区切り・種別)を覚え、次に開くときの骨格に使うか。記録一覧ページだけ。
   // ほかの画面(デッキの記録一覧など)の形を覚えると、記録一覧の骨格が合わなくなる
   remembersShape?: boolean;
@@ -139,6 +145,7 @@ export default function Records({
   holdSkeleton = false,
   filter,
   onClearFilter,
+  onTotalCountChange,
   remembersShape = false,
 }: Props) {
   const filterQuery = filter ? recordListFilterKey(filter) : "";
@@ -175,6 +182,8 @@ export default function Records({
     if (limit !== 0 && initialStep.appended.length >= limit) return false;
     return initialStep.hasNext;
   });
+  // 絞り込みに当たる記録の件数(上流が先頭のページでだけ返す total_count)。分からなければ null
+  const [totalCount, setTotalCount] = useState<number | null>(() => initialPage?.total_count ?? null);
   const [isInitialLoaded, setIsInitialLoaded] = useState(initialStep !== null);
   /*
    * サーバで取った1ページ目を裏で取り直している間。
@@ -310,6 +319,9 @@ export default function Records({
       .then((page) => {
         if (cancelled) return;
 
+        // 件数は先頭のページ(カーソルなし)でだけ返る。続きのページでは変わらないので、そのまま使う
+        if (page.total_count !== undefined) setTotalCount(page.total_count);
+
         const step = stepRecordPage(page, loadedIdsRef.current, nextCursor);
 
         let appended = step.appended;
@@ -357,6 +369,8 @@ export default function Records({
       try {
         const page = await fetchRecords(apiEventType, deck_id, "", filterQuery);
         if (cancelled) return;
+
+        if (page.total_count !== undefined) setTotalCount(page.total_count);
 
         const step = stepRecordPage(page, new Set(), "");
         const appended = limit !== 0 ? step.appended.slice(0, limit) : step.appended;
@@ -415,6 +429,12 @@ export default function Records({
     if (isFiltered || hasRecords === null) return;
     onHasRecordsChange?.(hasRecords);
   }, [hasRecords, isFiltered, onHasRecordsChange]);
+
+  // 件数を親へ通知する。最初の読み込みが済むまでは「まだ分からない」(null)
+  const reportedTotalCount = isInitialLoaded ? totalCount : null;
+  useEffect(() => {
+    onTotalCountChange?.(reportedTotalCount, event_type);
+  }, [reportedTotalCount, event_type, onTotalCountChange]);
 
   // 月見出しの判定に使うキー(件数ぶんの日付整形を描画ごとに繰り返さない)
   const monthKeys = useMemo(() => items.map((record) => getMonthKey(record.data)), [items]);

@@ -66,6 +66,10 @@ type Props = {
   placement?: "page" | "inline";
   // デッキが決まっている一覧(デッキの記録一覧モーダル)なら、そのデッキの ID。シートに使用デッキの項目を出さない
   deckId?: string;
+  // いまの条件に当たる記録の件数(表示中のタブ)。分からなければ null・未指定(出さない)
+  total?: number | null;
+  // 件数が、いま読み込み中の一覧のものではないか(条件やタブを変えた直後の、前の件数)
+  isTotalStale?: boolean;
 };
 
 // チップの列のスクロール(横にだけ送れる列。理由は ListFilterChipRow の定義を参照)
@@ -76,7 +80,7 @@ const CHIP_ROW_SCROLL = LIST_FILTER_CHIP_ROW_SCROLL;
 const CHIP_ROW_STILL = "overflow-visible";
 
 /*
- * 記録一覧の絞り込みのバー。左に「絞り込み」(シートを開く)、右に効いている条件のチップ。
+ * 記録一覧の絞り込みのバー。左に「絞り込み」(シートを開く)と件数、右に効いている条件のチップ。
  * チップの × でその条件だけ外せる。条件が2つ以上なら末尾に「すべて解除」を出す。
  *
  * タブの直下に貼り付き、一覧をスクロールしても見え続ける(寸法は recordListFilterBarLayout)。
@@ -89,6 +93,8 @@ export default function RecordListFilterBar({
   onChange,
   placement = "page",
   deckId,
+  total = null,
+  isTotalStale = false,
 }: Props) {
   const { isOpen, onOpen, onOpenChange, onClose } = useDisclosure();
 
@@ -182,6 +188,11 @@ export default function RecordListFilterBar({
       onOpen={onOpen}
       onRemove={(chip) => onChange({ ...filter, ...chips.find((item) => item.key === chip.key)?.clear })}
       onClearAll={() => onChange(EMPTY_RECORD_LIST_FILTER)}
+      total={total}
+      isTotalStale={isTotalStale}
+      // ページの行は下の余白(pb-2)まで含むので、押せる範囲を下へ広げられる。
+      // モーダルの中(inline)は行のすぐ下に一覧のカードが来るので広げない
+      hitBelow={placement === "page"}
     />
   );
 

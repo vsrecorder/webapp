@@ -46,6 +46,8 @@ vi.mock("@app/utils/modalHistory", async (importOriginal) => ({
 
 // 一覧そのものは取りに行かせず、受け取った値だけを出す
 const mounts: string[] = [];
+// タブごとの一覧から、件数を通知する(テストから呼ぶ)
+const reportTotals: Record<string, (totalCount: number | null) => void> = {};
 vi.mock("@app/components/organisms/Record/Records", async () => {
   const { useEffect } = await import("react");
   return {
@@ -54,10 +56,14 @@ vi.mock("@app/components/organisms/Record/Records", async () => {
       filter?: { q: string };
       initialPage?: unknown;
       onClearFilter?: () => void;
+      onTotalCountChange?: (totalCount: number | null, eventType: string) => void;
     }) {
       useEffect(() => {
         mounts.push(`${props.event_type}:${props.filter?.q ?? ""}`);
       }, [props.event_type, props.filter?.q]);
+      useEffect(() => {
+        reportTotals[props.event_type] = (totalCount) => props.onTotalCountChange?.(totalCount, props.event_type);
+      });
       return (
         <div data-testid={`records-${props.event_type}`}>
           <span>{`q=${props.filter?.q ?? ""}`}</span>
@@ -301,5 +307,71 @@ describe("TemplateRecords の絞り込み", () => {
     pendingApplies[0]();
 
     expect(window.location.pathname + window.location.search).toBe("/decks");
+  });
+});
+
+/*
+ * 件数。各タブの一覧が通知した件数を「絞り込み」の右に出す。読み込み中は前の件数を薄く出す。
+ */
+describe("TemplateRecords の件数", () => {
+  const show = (page: RecordGetResponseType = initial) =>
+    render(
+      <TemplateRecords
+        initial={page}
+        initialTab="all"
+        initialFilter={{ ...EMPTY_RECORD_LIST_FILTER, q: "幕張" }}
+        userId="user-1"
+      />,
+    );
+  const status = () => screen.queryByRole("status");
+
+  it("サーバの1ページ目に件数があれば、最初から出す", () => {
+    show({ ...initial, total_count: 7 });
+
+    expect(status()?.textContent).toBe("7件");
+    expect(status()?.className).not.toContain("opacity-40");
+  });
+
+  it("件数を返さない上流では出さない", () => {
+    show();
+    act(() => reportTotals.all(null));
+
+    expect(status()).toBeNull();
+  });
+
+  it("一覧が通知した件数を出す", () => {
+    show();
+    act(() => reportTotals.all(12));
+
+    expect(status()?.textContent).toBe("12件");
+  });
+
+  it("条件を変えて読み込み直す間は前の件数を薄く出し、取れたら新しい件数にする", () => {
+    show({ ...initial, total_count: 7 });
+
+    fireEvent.click(screen.getByRole("button", { name: "「幕張」の条件を外す" }));
+    expect(status()?.textContent).toBe("7件");
+    expect(status()?.className).toContain("opacity-40");
+
+    act(() => reportTotals.all(40));
+    expect(status()?.textContent).toBe("40件");
+    expect(status()?.className).not.toContain("opacity-40");
+  });
+
+  it("タブごとの件数を出す(戻ったタブは、取り直さずに前の件数を出す)", () => {
+    show({ ...initial, total_count: 7 });
+
+    fireEvent.click(screen.getByRole("tab", { name: "公式イベント" }));
+    // まだ読み込み中のタブでは、前のタブの件数を薄く出す
+    expect(status()?.textContent).toBe("7件");
+    expect(status()?.className).toContain("opacity-40");
+
+    act(() => reportTotals.official(3));
+    expect(status()?.textContent).toBe("3件");
+    expect(status()?.className).not.toContain("opacity-40");
+
+    fireEvent.click(screen.getByRole("tab", { name: "すべて" }));
+    expect(status()?.textContent).toBe("7件");
+    expect(status()?.className).not.toContain("opacity-40");
   });
 });

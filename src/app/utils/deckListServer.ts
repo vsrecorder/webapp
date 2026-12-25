@@ -10,6 +10,7 @@ import {
   upstreamDeckFilterQueryString,
 } from "@app/utils/deckListFilter";
 import { DECK_PAGE_LIMIT, toDeckPage } from "@app/utils/deckListPage";
+import { DeckListSort } from "@app/utils/deckListPrefs";
 import { DECK_USAGE_ALL_TIME_QUERY } from "@app/utils/excludeDefaultMatches";
 import { fetchUpstream, upstreamUrl } from "@app/utils/upstream";
 import { signUpstreamToken } from "@app/utils/upstreamToken";
@@ -35,17 +36,25 @@ export function deckListUpstreamUrl({
   archived,
   cursor = "",
   filter,
+  sort = "",
   limit = DECK_PAGE_LIMIT + 1,
 }: {
   archived: boolean;
+  // 続きを取るカーソル(直前のページの最後のデッキの cursor)。形は並びごとに違い、上流は別の並びの
+  // カーソルを 400 にする。並びを変えたら先頭(空)から取り直すこと
   cursor?: string;
   filter?: DeckListFilter;
+  // 並び順。既定(登録が新しい順)なら何も付けない(並びを知らない古い上流とも同じ URL になる)
+  sort?: DeckListSort;
   limit?: number;
 }): string {
+  // カーソルは base64 で、並びを指定したときは + や / を含むことがある。upstreamUrl が値をエスケープする
   const base = upstreamUrl`/api/v1beta/decks?limit=${limit}&archived=${archived}&cursor=${cursor}`;
   const filterQuery = filter ? upstreamDeckFilterQueryString(filter) : "";
+  const sortQuery = sort ? `sort=${sort}` : "";
+  const query = [filterQuery, sortQuery].filter(Boolean).join("&");
 
-  return filterQuery ? `${base}&${filterQuery}` : base;
+  return query ? `${base}&${query}` : base;
 }
 
 async function getFirst<T>(label: string, url: string, headers: HeadersInit): Promise<T | null> {
@@ -60,9 +69,14 @@ async function getFirst<T>(label: string, url: string, headers: HeadersInit): Pr
 // 選択中タブ(利用中/アーカイブ済み)のデッキの1ページ目・きずな・全期間の戦績。
 // 同じリクエスト内で同じ引数で二度呼ばれても1回で済ませる。
 // filterQuery は絞り込みの条件(deckListFilterKey の形 = ページの URL のクエリ)。cache の引数は
-// 同じ値どうしで比べるので、オブジェクトではなく文字列で受ける
+// 同じ値どうしで比べるので、オブジェクトではなく文字列で受ける。sort は並び順(cookie から読んだ値)
 export const getDecksInitialData = cache(
-  async (userId: string, archived: boolean, filterQuery: string = ""): Promise<DecksInitialDataType> => {
+  async (
+    userId: string,
+    archived: boolean,
+    filterQuery: string = "",
+    sort: DeckListSort = "",
+  ): Promise<DecksInitialDataType> => {
   const headers: HeadersInit = {
     Accept: "application/json",
     Authorization: "Bearer " + signUpstreamToken(userId),
@@ -76,7 +90,7 @@ export const getDecksInitialData = cache(
     getFirst<DeckGetResponseType>(
       "decks",
       // BFF(/api/decks)と同じく1件多く取り、次ページの有無を決める
-      deckListUpstreamUrl({ archived, filter }),
+      deckListUpstreamUrl({ archived, filter, sort }),
       headers,
     ),
     getFirst<KizunaType>("kizuna", upstreamUrl`/api/v1beta/users/${userId}/kizuna`, headers),

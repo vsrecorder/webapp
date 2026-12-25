@@ -17,6 +17,7 @@ import {
 import { useDeckListShape } from "@app/hooks/useDeckListShape";
 import { useDeckListView } from "@app/hooks/useDeckListView";
 import { DecksTab, readDecksInitialTab } from "@app/utils/decksSelectedTab";
+import { DeckListSort, readDeckListSort } from "@app/utils/deckListSort";
 
 // 選択中タブは cookie に保存されていて、この骨格を表示している間には変わらない
 const subscribeNoop = () => () => {};
@@ -26,6 +27,8 @@ type Props = {
   initialTab: DecksTab;
   // 前に開いたときの一覧の形(utils/deckListPrefs の DECK_LIST_SHAPE_COOKIE の値)
   initialShape?: string;
+  // サーバ(loading.tsx)が cookie から読んだ並び順(並び順のボタンの骨格の幅を合わせる)
+  initialSort?: DeckListSort;
 };
 
 /*
@@ -37,11 +40,13 @@ type Props = {
  * クライアント部品なのは、アプリの中の移動では先読みした時点の cookie で描かれた骨格が
  * 出るため。ブラウザで読み直して、いまの値に合わせる。
  */
-export default function DeckListPageSkeleton({ initialTab, initialShape }: Props) {
+export default function DeckListPageSkeleton({ initialTab, initialShape, initialSort = "" }: Props) {
   const view = useDeckListView();
   // 直前まで開いていたタブ(利用中/アーカイブ済み)。実体(TemplateDecks)と同じ規則で決める
   const tab = useSyncExternalStore(subscribeNoop, readDecksInitialTab, () => initialTab);
   const shape = useDeckListShape(initialShape);
+  // 並び順(ボタンに出す名前の長さが並び順で違う)。タブと同じく、ブラウザで読み直す
+  const sort = useSyncExternalStore(subscribeNoop, readDeckListSort, () => initialSort);
 
   const hasCodes = tab === "inuse" ? shape.inuse : shape.archived;
   const isEmpty = hasCodes?.length === 0;
@@ -66,7 +71,7 @@ export default function DeckListPageSkeleton({ initialTab, initialShape }: Props
                 <div className={isEmpty ? "w-1/2 pr-[3px]" : "w-full"}>
                   <DeckViewToggleSkeleton />
                 </div>
-                <DeckListFilterBarSkeleton />
+                <DeckListFilterBarSkeleton sort={sort} />
               </div>
             </DeckViewToggleBar>
           )}

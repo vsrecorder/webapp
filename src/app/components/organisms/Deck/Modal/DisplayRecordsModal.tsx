@@ -12,6 +12,7 @@ import { DeckGetByIdResponseType } from "@app/types/deck";
 import { useFittedTabList } from "@app/hooks/useFittedTabList";
 import { useModalDragToClose } from "@app/hooks/useModalDragToClose";
 import { useModalEntered } from "@app/hooks/useModalEntered";
+import { useRecordListTotals } from "@app/hooks/useRecordListTotals";
 import { closingPassthroughClassNames } from "@app/utils/modal";
 import { isZeroDate } from "@app/utils/date";
 import { REOPEN_MODAL_RECORD_ID } from "@app/utils/recordModalReopen";
@@ -126,6 +127,13 @@ export default function DisplayRecordsModal({
     shouldRestoreState(deck?.id) ? resolveRestoredFilter() : EMPTY_RECORD_LIST_FILTER,
   );
   const filterKey = recordListFilterKey(filter);
+  // バーに出す件数(表示中のタブの、いまの条件に当たる記録の件数。一覧が通知する)。
+  // 別のデッキで開き直したら、前のデッキの件数は出さない(ownerKey)
+  const { total, isTotalStale, onTotalCountChange } = useRecordListTotals({
+    tab: selectedKey,
+    filterKey,
+    ownerKey: deck?.id ?? "",
+  });
 
   /*
    * このデッキに記録があるか(null は未判定)。無ければ絞り込みのバーを出さない(絞り込む対象が無い)。
@@ -352,6 +360,8 @@ export default function DisplayRecordsModal({
                       onChange={applyFilter}
                       placement="inline"
                       deckId={deck.id}
+                      total={total}
+                      isTotalStale={isTotalStale}
                     />
                   )}
                 </div>
@@ -377,6 +387,7 @@ export default function DisplayRecordsModal({
                       filter={filter}
                       onClearFilter={clearFilter}
                       onHasRecordsChange={hasRecordsHandlers[tab]}
+                      onTotalCountChange={onTotalCountChange}
                     />
                   )}
                 </div>

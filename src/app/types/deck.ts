@@ -46,6 +46,9 @@ export type DeckGetResponseType = {
   // バックエンドの生の応答には無いので任意
   has_next?: boolean;
   next_first_id?: string;
+  // 同じ条件(利用中かどうか・絞り込み)に当たるデッキの件数(続きをすべて読んだときの合計)。
+  // 上流が先頭のページ(カーソルなし)でだけ返す。続きのページと、件数を返さない古い上流では無い
+  total_count?: number;
 };
 
 // デッキ一覧(/decks)の初期表示のためにサーバで取っておくデータ。

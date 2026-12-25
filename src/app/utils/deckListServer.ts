@@ -12,7 +12,7 @@ import { signUpstreamToken } from "@app/utils/upstreamToken";
  * デッキ一覧(/decks)の初期表示に要るデータを、サーバ側(ページの描画)から上流へ直接取る。
  * ブラウザからは BFF(/api/decks・/api/users/[id]/kizuna・/api/users/[id]/deck-usage)を使う。
  *
- * みんなの公開デッキ(deckCodePostServer)と同じ型。クライアントで取ると
+ * クライアントで取ると
  * 「HTML → JS → ハイドレーション → API 3本 → 描画」の直列になり、サーバで取れば
  * HTML(RSC)の時点でカードが載る。上流は本番 p50 で 30〜70ms なので、3本を並列に取っても
  * ページの応答が遅れるのはその程度で、クライアント側の往復(端末では 100〜300ms)が丸ごと消える。

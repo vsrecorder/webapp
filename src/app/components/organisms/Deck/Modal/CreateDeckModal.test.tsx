@@ -62,7 +62,7 @@ const renderModal = (props: {
   );
 
 describe("CreateDeckModal", () => {
-  // みんなの公開デッキの「デッキ登録」は createLazyModal 経由で、開かれてから初めて
+  // 大会結果の入賞デッキの「デッキを登録」は createLazyModal 経由で、開かれてから初めて
   // マウントされる(＝最初の描画時点で既に isOpen)。初期値の入れ直しが isOpen の
   // 変化頼みだと、この経路でだけアイコンが空のままになる
   it("開いた状態でマウントされても初期スプライトが入る", () => {

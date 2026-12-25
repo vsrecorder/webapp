@@ -29,19 +29,16 @@ import DisplaySimilarDecksModal from "@app/components/organisms/Deck/Modal/Displ
 
 import DeckCodeCard from "@app/components/organisms/Deck/DeckCodeCard";
 import CardListAccordion from "@app/components/organisms/Deck/CardListAccordion";
-import DeckCodePostPublishRow from "@app/components/organisms/DeckCodePost/DeckCodePostPublishRow";
 import { useKizunaLevel } from "@app/hooks/useKizunaLevels";
 import KizunaDeckSprites from "@app/components/molecules/KizunaDeckSprites";
 import TagChips from "@app/components/molecules/TagChips";
 import { useDeckCodes } from "@app/hooks/useDeckCodes";
-import { useDeckActivePosts } from "@app/hooks/useDeckActivePosts";
 
 import { LuExternalLink } from "react-icons/lu";
 import { LuFolderInput } from "react-icons/lu";
 import { LuFolderOutput } from "react-icons/lu";
 import { LuFileText } from "react-icons/lu";
 import { LuLayers } from "react-icons/lu";
-import { LuUsers } from "react-icons/lu";
 import { LuBookPlus } from "react-icons/lu";
 import { LuTrash2 } from "react-icons/lu";
 import { LuFilePen } from "react-icons/lu";
@@ -229,26 +226,6 @@ export default function ShowDeckModal({
   const { deckcodes } = useDeckCodes(deck?.id, deckcode?.id);
   const versionCount = deckcodes?.length ?? null;
 
-  // みんなの公開デッキに載っているバージョンの数。バージョン履歴のボタンに印を出す。
-  // 運営により非表示のものは「公開中」と言えないので数えない(履歴の各行で分かる)。
-  // 公開スイッチ(DeckCodePostPublishRow)と同じ SWR キャッシュなので取得は増えず、
-  // 履歴側で公開・取り下げすればこの数も揃う。
-  const { byDeckCodeId: activePostsByDeckCodeId, isLoading: isActivePostsLoading } =
-    useDeckActivePosts(deck?.id);
-
-  /*
-   * 取得前は「0件」と見分けがつかないので、確定するまでは件数を持たない(null)。
-   *
-   * 確定を待って印が遅れて出ても、この行のレイアウトは動かない。印が入る箱は
-   * ml-auto で右端に寄せてあり、印はバージョン件数の左隣に足されるため、
-   * 件数の位置も「バージョン履歴」の文字の位置も変わらないため。
-   * (骨格で場所を取る手もあるが、公開していないデッキでは確定後に骨格が消えるだけで、
-   * かえって動いて見える)
-   */
-  const publishedCount = isActivePostsLoading
-    ? null
-    : Array.from(activePostsByDeckCodeId.values()).filter((post) => !post.hidden).length;
-
   // 新バージョン作成時のベース（差分・プレースホルダの基準）にするバージョン。
   // 「バージョン履歴」の各バージョンから作成する場合に、そのバージョンを基準にする。
   // 未指定(null)のときは現在表示中の最新バージョン(deckcode)を基準にする。
@@ -369,15 +346,6 @@ export default function ShowDeckModal({
                     <DeckCodeCard deckcode={deckcode} hideImage />
 
                     <CardListAccordion code={deckcode.code} />
-
-                    {/* みんなの公開デッキの公開スイッチ(対象は表示中の最新バージョン)。
-                        別のバージョンを公開したいときはバージョン履歴の各行から行う */}
-                    <DeckCodePostPublishRow
-                      deckId={deck.id}
-                      deckCodeId={deckcode.id}
-                      versionLabel="最新バージョン"
-                      isArchived={isArchived}
-                    />
                   </>
                 )}
               </ModalBody>
@@ -403,20 +371,9 @@ export default function ShowDeckModal({
                       >
                         <LuLayers className="text-base shrink-0" />
                         <span className="font-bold text-small">バージョン履歴</span>
-                        <div className="ml-auto flex shrink-0 items-center gap-1">
-                          {/* みんなの公開デッキに載せているバージョンがあることの印。
-                              どのバージョンかは履歴を開けば各行の公開スイッチで分かる */}
-                          {publishedCount !== null && publishedCount > 0 && (
-                            <span className="flex items-center gap-0.5 bg-white text-primary rounded-full px-2 py-0.5 text-tiny font-bold">
-                              <LuUsers className="text-[0.6875rem]" />
-                              {publishedCount}
-                              <span className="sr-only">件を公開中</span>
-                            </span>
-                          )}
-                          <span className="bg-white/15 rounded-full px-2 py-0.5 text-tiny font-bold">
-                            {versionCount ?? "…"}件
-                          </span>
-                        </div>
+                        <span className="ml-auto shrink-0 bg-white/15 rounded-full px-2 py-0.5 text-tiny font-bold">
+                          {versionCount ?? "…"}件
+                        </span>
                       </button>
 
                       {isArchived ? (

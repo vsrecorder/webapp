@@ -147,8 +147,8 @@ describe("proxy の、他サイトからの書き込みの検査", () => {
 
   it.each(["cross-site", "same-site"])("Sec-Fetch-Site が %s の書き込みは 400 で断る", async (site) => {
     for (const method of writes) {
-      // 本文を読む route も、本文の無い route(削除・いいね・既読)も同じ
-      for (const path of ["/api/records", "/api/api_tokens/abc", "/api/deck_code_posts/abc/like"]) {
+      // 本文を読む route も、本文の無い route(削除・既読)も同じ
+      for (const path of ["/api/records", "/api/api_tokens/abc", "/api/notifications/abc/read"]) {
         const res = send(method, path, { "sec-fetch-site": site });
 
         expect(res.status, `${method} ${path}`).toBe(400);

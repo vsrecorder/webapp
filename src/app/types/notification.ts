@@ -13,7 +13,9 @@ export type NotificationCategory =
   | "yearly_report"
   | "reminder"
   | "env_news"
-  // みんなの公開デッキの投稿へのいいね(日次のまとめ)
+  // みんなの公開デッキの投稿へのいいね(日次のまとめ)。みんなの公開デッキは 2026-12-25 に提供を
+  // 終了したので新しくは届かないが、届いた通知は一覧に残っている(リンク先は /shared_decks/{id}?d=…で、
+  // 開くと提供の終了の案内が出る)
   | "like";
 
 export type NotificationType = {

@@ -30,7 +30,7 @@ export default async function Page({ searchParams }: Props) {
   const view = parseDeckListView(store.get(DECK_LIST_VIEW_COOKIE)?.value);
   const tab = parseDecksTab(store.get(DECKS_SELECTED_TAB_COOKIE)?.value) ?? "inuse";
 
-  // 1ページ目・きずな・戦績はサーバで取って HTML に載せる(みんなの公開デッキと同じ型)。
+  // 1ページ目・きずな・戦績はサーバで取って HTML に載せる。
   // クライアントで取るとハイドレーション後の往復ぶん表示が遅れる。取れなければクライアントが取り直す
   const initial = await getDecksInitialData(session.user.id, tab === "archived");
 

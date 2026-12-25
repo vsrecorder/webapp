@@ -31,7 +31,7 @@ import { refreshPrefetchedPages } from "@app/utils/routerCacheClient";
 import { scrollIntoViewAfterKeyboard } from "@app/utils/keyboard";
 import { MAX_DECK_NAME_LENGTH, countTextLength } from "@app/utils/textLength";
 import { normalizeDeckCode } from "@app/utils/deckCode";
-import { swrFetcher } from "@app/utils/deckCodePost";
+import { swrFetcher } from "@app/utils/swrFetcher";
 import { spriteImageUrl } from "@app/utils/sprite";
 import { getSpriteBySlot } from "@app/utils/spriteSlot";
 import { useSyncOnChange } from "@app/hooks/useSyncOnChange";
@@ -62,8 +62,8 @@ function toInitialSprite(
 
 type Props = {
   deck_code: string;
-  // 開いたときにデッキ名・アイコンへ入れておく初期値。みんなの公開デッキの「取り込む」が、
-  // 元の投稿のデッキ名とスプライトを引き継ぐために使う。無ければ空で始まる
+  // 開いたときにデッキ名・アイコンへ入れておく初期値。大会結果の入賞デッキの「このデッキコードで
+  // デッキを登録」が、デッキの分類の名前とスプライトを引き継ぐために使う。無ければ空で始まる
   initialName?: string;
   initialSprites?: DeckPokemonSpriteType[];
   isOpen: boolean;
@@ -96,7 +96,7 @@ export default function CreateDeckModal({
    * 初期値は下の initialSource(開いたときの入れ直し)だけには任せられない。このモーダルは
    * createLazyModal 経由で「開かれてから初めてマウントされる」ため、マウント直後は isOpen に
    * 差分が無く入れ直しが走らない。デッキ名(useState(initialName))と同じく、マウント時ぶんは
-   * ここで入れる(みんなの公開デッキの「デッキ登録」で、初回だけアイコンが空だった原因)。
+   * ここで入れる(ここで入れないと、初回だけアイコンが空になる)。
    */
   const [sprite1, setSprite1] = useState<PokemonSpriteType | null>(() =>
     toInitialSprite(initialSprites, 1),

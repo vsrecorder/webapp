@@ -34,10 +34,6 @@ type Props = {
  * (記録一覧・記録作成・シティリーグ結果)はすべて size="md" で、タブの高さは
  * classNames でも h-8 に揃えられている。
  *
- * デッキ一覧・みんなの公開デッキは骨格をやめ、loading.tsx でも実体の
- * DeckSegmentedControl をそのまま描いている(タブがグレーの棒に化けて戻る
- * ちらつきを無くすため。理由はそちらのコメント)。同じ手はここを使う画面にも使える。
- *
  *   tabList → p-1 gap-2 rounded-medium   タブの入れ物
  *   tab     → h-8 rounded-small(8px)     タブ1つ
  *

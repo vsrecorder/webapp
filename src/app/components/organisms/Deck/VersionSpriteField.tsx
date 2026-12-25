@@ -13,7 +13,7 @@ import PokemonSpriteSelectButton from "@app/components/molecules/PokemonSpriteSe
 import PokemonSpriteModal from "@app/components/organisms/Match/Modal/PokemonSpriteModal";
 
 import { DeckPokemonSpriteType, PokemonSpriteType } from "@app/types/pokemon_sprite";
-import { swrFetcher } from "@app/utils/deckCodePost";
+import { swrFetcher } from "@app/utils/swrFetcher";
 import { hasVersionSprites } from "@app/utils/deckSprite";
 import { spriteImageUrl } from "@app/utils/sprite";
 import { getSpriteBySlot } from "@app/utils/spriteSlot";

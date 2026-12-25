@@ -66,7 +66,7 @@ src/
 | ------------------------------------------------------------------------ | -------------------------------------------------- |
 | `VSRECORDER_DOMAIN` / `VSRECORDER_JWT_SECRET`                            | バックエンド（core-apiserver）連携用               |
 | `VSRECORDER_UPSTREAM_ORIGIN`                                             | サーバ側から core-apiserver へ直接つなぐオリジン（任意。未設定なら `https://VSRECORDER_DOMAIN` 経由） |
-| `VSLAB_ORIGIN`                                                           | バトラボ（vslab）のオリジン。シティリーグ結果の入賞デッキに添えるデッキ分類と、「類似デッキ」（類似している入賞デッキ。デッキ詳細・みんなの公開デッキ・大会結果の入賞デッキから開く）を引く（任意。未設定なら `https://lab.vsrecorder.mobi`） |
+| `VSLAB_ORIGIN`                                                           | バトラボ（vslab）のオリジン。シティリーグ結果の入賞デッキに添えるデッキ分類と、「類似デッキ」（類似している入賞デッキ。デッキ詳細・大会結果の入賞デッキから開く）を引く（任意。未設定なら `https://lab.vsrecorder.mobi`） |
 | `AUTH_URL` / `AUTH_SECRET` / `AUTH_TRUST_HOST`                           | NextAuth (Auth.js) 設定                            |
 | `FIREBASE_PROJECT_ID` / `FIREBASE_CLIENT_EMAIL` / `FIREBASE_PRIVATE_KEY` | Firebase Admin SDK（サービスアカウント）           |
 | `NEXT_PUBLIC_FIREBASE_*`                                                 | クライアント用 Firebase 設定                       |
@@ -142,8 +142,8 @@ standalone 出力には `.next/static` が含まれず、`public/` もビルド�
 テストはファイル先頭に `// @vitest-environment jsdom` を書いて jsdom に切り替える
 (`@testing-library/react` の `renderHook` / `render` が使える)。
 
-対象にしているのは、純粋関数(日付・スプライトの枠解決・みんなの公開デッキの表示ヘルパー)と、
-状態機械を持つフック(`useOffsetPagination`)、見た目を共通化した小さな部品(`SegmentedButtons`)。
+対象にしているのは、純粋関数(日付・スプライトの枠解決など)と、
+状態機械を持つフック(`useReturnPosition` など)、見た目を共通化した小さな部品(`SegmentedButtons`)。
 ページ全体の描画やログイン必須の画面は対象外で、そこは `tsc` / `next build` と手動確認で見る。
 
 `vendor/` 配下(上流に修正版が無く、手を入れて同梱している依存。いまは `vendor/deepmerge`)の

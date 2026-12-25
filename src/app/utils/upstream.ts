@@ -64,7 +64,7 @@ export class BadRequestError extends Error {
 // ルートハンドラ側の所有者チェック（session.user.id !== id で403）も、この経路では迂回される。
 //
 // encodeURIComponent は "." を残すため、値がちょうど "." や ".." だとセグメントごと
-// 正規化されて一つ上のパスへ飛ぶ(/users/../deck_code_posts → /deck_code_posts)。
+// 正規化されて一つ上のパスへ飛ぶ(/users/../badges → /badges)。
 // 本番は手前の nginx が %2E%2E を正規化して届かないが、ここでも拒否して 400 にする。
 export function upstreamUrl(
   strings: TemplateStringsArray,

@@ -403,7 +403,7 @@ html[data-footer-in-view]:has(.dark .app-footer) {
 /*
  * グラデーション本体は .dark / .light でも定義し直す。カスタムプロパティは定義した要素で
  * 値が確定するので、:root だけに書くと、部分的に .dark を付けた領域(/kizuna)や .light で
- * 固定した領域(DeckSegmentedControl)で淡い版の濃さが切り替わらない。
+ * 固定した領域で淡い版の濃さが切り替わらない。
  */
 :root,
 .dark,

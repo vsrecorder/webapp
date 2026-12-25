@@ -18,7 +18,6 @@ export const VSLAB_PUBLIC_ORIGIN = "https://lab.vsrecorder.mobi";
 
 // BFF のパス。デッキコードで引く(deckcards の各口と同じく、コード文字列が鍵)。
 // date(JST の暦日 YYYY-MM-DD)を添えると、その日の環境の入賞デッキと比べる
-// (みんなの公開デッキは投稿された日の環境で比べる)
 export function similarDecksApiPath(code: string, date?: string | null): string {
   const path = `/api/deckcards/${encodeURIComponent(code)}/similar`;
 

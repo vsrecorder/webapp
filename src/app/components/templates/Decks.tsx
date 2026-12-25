@@ -21,8 +21,6 @@ import { DeckViewToggleSkeleton } from "@app/components/organisms/Deck/Skeleton/
 
 import { useScreenLockLoading } from "@app/hooks/useScreenLockLoading";
 
-
-import DeckSegmentedControl from "@app/components/molecules/DeckSegmentedControl";
 import DeckStatusToggle from "@app/components/molecules/DeckStatusToggle";
 import DeckViewToggle from "@app/components/molecules/DeckViewToggle";
 
@@ -286,10 +284,9 @@ export default function TemplateDecks({ userId, initial, initialTab }: Props) {
           <CreateDeckFloating onCreated={handleCreatedDeck} />
         </>
       )}
-      <div className="pt-12 w-full">
-        {/* 「自分のデッキ｜みんなの公開デッキ」はデッキの有無によらず常に最上部に出す */}
-        <DeckSegmentedControl selected="mine" isLoggedIn />
-
+      {/* 上の余白(pt-2)は、すぐ下の pt-2 と合わせて DeckViewToggleBar の空き枠の既定値(-mt-4)の
+          前提になっている。変えるときはそちらも合わせること */}
+      <div className="pt-2 w-full">
         {/* 最下部のカードがフローティングボタン（＋/トップへ戻る）と重ならないよう余白を確保するが、
             末尾がボタンに掛からないときは余白を出さず、空白へスクロールできてしまうのを防ぐ
             （FloatingButtonClearance が不足分だけ余白を出し分ける）。

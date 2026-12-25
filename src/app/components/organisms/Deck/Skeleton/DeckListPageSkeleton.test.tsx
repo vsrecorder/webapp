@@ -11,7 +11,6 @@ import DeckListPageSkeleton from "@app/components/organisms/Deck/Skeleton/DeckLi
 import { DeckListViewProvider } from "@app/hooks/useDeckListView";
 import { DECK_LIST_SHAPE_COOKIE } from "@app/utils/deckListPrefs";
 
-vi.mock("@app/components/molecules/DeckSegmentedControl", () => ({ default: () => null }));
 vi.mock("@app/components/organisms/Deck/DeckViewToggleBar", () => ({
   default: ({ children }: { children: React.ReactNode }) => (
     <div data-testid="bar">{children}</div>

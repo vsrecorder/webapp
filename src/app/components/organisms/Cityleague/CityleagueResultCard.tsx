@@ -101,7 +101,7 @@ const CreateDeckModal = createLazyModal(
 
 /*
  * 類似している入賞デッキのシートも、押すまで読み込まない(結果カードの枚数ぶんマウントしない)。
- * デッキ詳細・みんなの公開デッキと同じシートを使う。
+ * デッキ詳細と同じシートを使う。
  */
 const DisplaySimilarDecksModal = createLazyModal(
   () => import("@app/components/organisms/Deck/Modal/DisplaySimilarDecksModal"),
@@ -315,7 +315,7 @@ export default function CityleagueResultCard({
     ` デッキコード ${result.deck_code}`;
 
   // 「このデッキコードでデッキを登録」の初期値。分類が付いていれば、主デッキ名(型名は含めない)と
-  // アイコンを入れた状態で登録モーダルを開く(みんなの公開デッキの「取り込む」と同じ。登録前に変えられる)
+  // アイコンを入れた状態で登録モーダルを開く(登録前に変えられる)
   const deckDraft = deckArchetypeToDeckDraft(deckArchetype);
 
   return (
@@ -329,7 +329,7 @@ export default function CityleagueResultCard({
         onCreated={() => {}}
       />
 
-      {/* 入賞デッキも自分のデッキではないので、検索元は「このデッキ」と呼ぶ(みんなの公開デッキと同じ) */}
+      {/* 入賞デッキも自分のデッキではないので、検索元は「このデッキ」と呼ぶ */}
       {similarAvailable && (
         <DisplaySimilarDecksModal
           code={result.deck_code}

@@ -24,8 +24,8 @@ type Props = {
 /*
  * ソーシャルログインを載せたモーダルの共通部分。
  * ログイン処理中(成功後のリダイレクト待ちを含む)は閉じられないようにする。
- * ヘッダのログインボタン(MobileSignIn)と、みんなの公開デッキでログインが要る操作をしたときの
- * 案内(LoginPromptModal)で同じ挙動になるように1つにまとめている。
+ * ヘッダのログインボタン(MobileSignIn)と、ログインが要るページを未ログインで開いたときの
+ * 案内(SignInRequiredPrompt)で同じ挙動になるように1つにまとめている。
  */
 export default function SignInModal({
   isOpen,

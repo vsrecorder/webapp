@@ -2,8 +2,6 @@ import { SetStateAction, Dispatch } from "react";
 
 import { useEffect, useRef, useState } from "react";
 
-import { mutate } from "swr";
-
 import { useSession } from "next-auth/react";
 
 import {
@@ -39,7 +37,6 @@ import {
 import { Modal } from "@app/components/atoms/AppModal";
 import DeckCardDiff from "@app/components/organisms/Deck/DeckCardDiff";
 import CardListAccordion from "@app/components/organisms/Deck/CardListAccordion";
-import DeckCodePostPublishRow from "@app/components/organisms/DeckCodePost/DeckCodePostPublishRow";
 import FetchError from "@app/components/molecules/FetchError";
 import CopyableDeckCode from "@app/components/atoms/CopyableDeckCode";
 import ZoomableDeckImage from "@app/components/atoms/ZoomableDeckImage";
@@ -62,7 +59,6 @@ import {
 import { useModalDragToClose } from "@app/hooks/useModalDragToClose";
 import { useSeededResource } from "@app/hooks/useSeededResource";
 import { useRevalidateDeckCodes } from "@app/hooks/useDeckCodes";
-import { deckActivePostsKey } from "@app/hooks/useDeckActivePosts";
 import { useModalEntered } from "@app/hooks/useModalEntered";
 import { useDeckCodeUsage } from "@app/hooks/useDeckCodeUsage";
 import { pickBestVersionId } from "@app/utils/deckVersionStats";
@@ -324,13 +320,6 @@ export default function DisplayDeckCodesModal({
       refreshPrefetchedPages();
       // 記録の作成の使用デッキの選択肢は、最新バージョンを持っている
       forgetDeckOptions();
-
-      // サーバはバージョンの削除と同時に、そのバージョンの投稿(みんなの公開デッキ)も
-      // 取り下げる(DeckCode.Delete の UnpublishByDeckCodeId)。公開中の数を出している
-      // 側はそれを知らないので、ここで取り直す
-      if (deck?.id) {
-        mutate(deckActivePostsKey(deck.id));
-      }
 
       // deckcodeをリセット
       setDisplayDeckCode(null);
@@ -972,17 +961,6 @@ export default function DisplayDeckCodesModal({
                                           code={deckcode.code}
                                           background="content1"
                                         />
-
-                                        {/* みんなの公開デッキの公開スイッチ。バージョンごとに公開できる */}
-                                        {deck && (
-                                          <DeckCodePostPublishRow
-                                            deckId={deck.id}
-                                            deckCodeId={deckcode.id}
-                                            background="content1"
-                                            isArchived={isArchived}
-                                            versionLabel={index === 0 ? "最新バージョン" : undefined}
-                                          />
-                                        )}
 
                                         {(index !== displayDeckCodes.length - 1 ||
                                           deckcode.memo ||

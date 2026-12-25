@@ -199,21 +199,21 @@ describe("upstreamUrl", () => {
     );
   });
 
-  // Next.js はパスパラメータをデコードして渡すので、/users/%2E%2E/deck_code_posts は
+  // Next.js はパスパラメータをデコードして渡すので、/users/%2E%2E/badges は
   // id が ".." になる。encodeURIComponent は "." を残すため、そのまま組むと URL パーサが
-  // 一つ上のパス(/deck_code_posts)へ正規化してしまう。
+  // 一つ上のパス(/badges)へ正規化してしまう。
   it("値が . や .. のときは 400 になる BadRequestError を投げる", () => {
     vi.stubEnv("VSRECORDER_UPSTREAM_ORIGIN", "http://upstream.test");
 
-    expect(() => upstreamUrl`/api/v1beta/users/${".."}/deck_code_posts`).toThrow(
+    expect(() => upstreamUrl`/api/v1beta/users/${".."}/badges`).toThrow(
       BadRequestError,
     );
-    expect(() => upstreamUrl`/api/v1beta/users/${"."}/deck_code_posts`).toThrow(
+    expect(() => upstreamUrl`/api/v1beta/users/${"."}/badges`).toThrow(
       BadRequestError,
     );
     // ドットを含むだけの値は通す(セグメントとしては別物)
-    expect(upstreamUrl`/api/v1beta/users/${"..x"}/deck_code_posts`).toBe(
-      "http://upstream.test/api/v1beta/users/..x/deck_code_posts",
+    expect(upstreamUrl`/api/v1beta/users/${"..x"}/badges`).toBe(
+      "http://upstream.test/api/v1beta/users/..x/badges",
     );
 
     const error: unknown = (() => {

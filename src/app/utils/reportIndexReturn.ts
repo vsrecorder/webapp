@@ -9,8 +9,7 @@ import { writeSessionStorage } from "@app/utils/sessionStorageStore";
  *
  * 一覧の材料はクライアントで取得するので、戻ってから取り直すと取得中は文書が縮み、
  * 位置を合わせられるのは届いた後になる(先頭に出てから飛ぶ)。そこで進む直前に
- * 一覧の中身ごと控え、戻ったら控えから描いてすぐ位置を合わせ、裏で取り直す
- * (みんなの公開デッキの一覧と同じ考え方。utils/sharedDecksReturn)。
+ * 一覧の中身ごと控え、戻ったら控えから描いてすぐ位置を合わせ、裏で取り直す。
  */
 
 export const REPORT_INDEX_RETURN_KEY = "reportIndexReturn";

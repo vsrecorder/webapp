@@ -6,7 +6,7 @@ import { DeckArchetypeType } from "@app/types/deck_archetype";
 
 type Props = {
   archetype: DeckArchetypeType;
-  // スプライト 1 枠の一辺(px)。デッキ一覧のギャラリー表示・みんなの公開デッキと同じ 48
+  // スプライト 1 枠の一辺(px)。デッキ一覧のギャラリー表示と同じ 48
   size?: number;
   // 未分類(label が null)のときに名前の行へ出す文言。デッキコードが無い入賞では「デッキコード未掲載」
   unclassifiedName?: string;
@@ -15,7 +15,7 @@ type Props = {
 /*
  * 入賞デッキの種類(バトラボのデッキ分類)を、スプライトを上・名前を下に中央揃えで出す。
  *
- * デッキ一覧のギャラリー表示(DeckCard)やみんなの公開デッキ(DeckCodePostCard)と同じ形で、
+ * デッキ一覧のギャラリー表示(DeckCard)と同じ形で、
  * デッキ画像の上に置く。画像に重ねる形にしないのは、デッキ画像は明るいことが多く
  * 重ね文字が読みづらいため(ギャラリー表示と同じ判断)。
  *

@@ -96,7 +96,7 @@ export default function ZoomableDeckImage({ code, disableZoom = false, alt, load
   // 角丸は rounded-lg。この画像の下には、同じ幅でデッキコード欄(CopyableDeckCode)と
   // カードリスト(CardListAccordion)が並ぶ場所が多く、どちらも rounded-lg なので、
   // 画像だけ rounded-md だと縦に並んだ3つの角の丸みが揃わない。
-  // 場所取りの骨格(DeckCardSkeleton / DeckCodeCardSkeleton / DeckCodePostCardSkeleton)も
+  // 場所取りの骨格(DeckCardSkeleton / DeckCodeCardSkeleton)も
   // もともと rounded-lg なので、実体と骨格の角も揃う。
   const frameClass = `relative w-full aspect-2/1 block overflow-hidden rounded-lg${imageFailed ? " bg-default-100" : ""}`;
 

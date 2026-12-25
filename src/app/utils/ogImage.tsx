@@ -4,14 +4,8 @@ import { join } from "node:path";
 import { ImageResponse } from "next/og";
 
 import { OfficialEventType } from "@app/types/official_event";
-import { DeckCodePostType } from "@app/types/deck_code_post";
-import { designationForTier } from "@app/utils/designationTier";
-import { rankForTier } from "@app/utils/designationRank";
-import { getSpriteBySlot } from "@app/utils/spriteSlot";
 import { spriteImageUrl } from "@app/utils/sprite";
 import { spriteFitBox } from "@app/utils/spriteFit";
-import { deckImageUrl } from "@app/utils/deckImage";
-import { isTrustedImageUrl } from "@app/utils/trustedImageUrl";
 import { ChampionsleagueScheduleType } from "@app/types/championsleague_schedule";
 import { deckNameFontSize, textWidthEm } from "@app/utils/ogText";
 import type { DateWinnerDeck } from "@app/utils/cityleagueDateShare";
@@ -54,7 +48,7 @@ type OgAssets = {
 // 店舗名には任意の漢字が現れるため、グリフのサブセット化はできない。
 let ogAssetsPromise: Promise<OgAssets> | null = null;
 
-// フォント(約 11MB)と アイコンはプロセス内で1回だけ読む。みんなの公開デッキの投稿ごとに描画が走るため、
+// フォント(約 11MB)と アイコンはプロセス内で1回だけ読む。ページごとに描画が走るため、
 // 毎回ディスクから読み直すと個別ページの初回表示が遅くなる。
 function loadOgAssets(): Promise<OgAssets> {
   if (!ogAssetsPromise) {
@@ -145,10 +139,10 @@ function Footer({ iconSrc }: { iconSrc: string }) {
 // フッター(ロゴ・サービス名・ドメイン)が帯に隠れないようにしている。
 const X_CARD_OVERLAY_SAFE_AREA = 130;
 
-// みんなの公開デッキのOGPで、スプライト1体に与える正方形の枠(px)。
+// デッキのスプライトを大きく並べるOGP(大会の個別ページの優勝デッキ)で、スプライト1体に与える正方形の枠(px)。
 // 枠自体は描かず、この大きさを基準にキャラを正規化して置く。
 //
-// タイムラインで最初に目に入るのはデッキのスプライトなので、OGPでも主役として大きく置く。
+// デッキを見分ける手がかりはスプライトなので、OGPでも主役として大きく置く。
 // 2体を少し重ねて並べ、占める横幅を抑えたまま1体ずつを大きくしている
 // (正規化後のキャラは枠の中で上下に余白を持つため、重ねてもキャラ同士は重ならない)。
 const OG_SPRITE_FRAME = 280;
@@ -159,13 +153,6 @@ const OG_SPRITE_CENTER_Y = 110 + OG_SPRITE_FRAME / 2;
 // スプライトが1体だけのときに2枠目へ出すプレースホルダ(白いモンスターボール)の枠の割合。
 // キャラと同じ大きさで置くと「無い方」が主役に見えてしまうため、一回り小さくする。
 const OG_UNKNOWN_FRAME_RATIO = 0.65;
-
-// デッキ名を描く枠の幅。左の余白72から、右のスプライト(x=616 から)に掛からない 572 までに収める。
-const OG_TITLE_WIDTH = 500;
-// スプライトが無い投稿は右側を空けないため、左右の余白を除いた全幅を使う。
-const OG_TITLE_WIDTH_FULL = 1056;
-const OG_TITLE_FONT_MAX = 52;
-const OG_TITLE_FONT_MAX_FULL = 64;
 
 const canvasStyle = {
   width: "100%",
@@ -324,7 +311,7 @@ function shopNameFontSize(shopName: string): number {
   return 38;
 }
 
-// 優勝デッキを載せるときの、左の列の文字の寸法。スプライトはみんなの公開デッキの OGP と同じく
+// 優勝デッキを載せるときの、左の列の文字の寸法。スプライトは
 // 右に大きく置く(OgLargeSprites)ので、文字は左の列(2 体なら幅 612)に縦に積む。
 // 店舗名は折り返さず、全幅(スプライトの上を通る)で 1 行に収まるまで縮める。それでも溢れる名前は末尾を省略する
 const OG_EVENT_SHOP_FONT_MAX = 48;
@@ -345,8 +332,8 @@ const OG_EVENT_SPRITE_TOP = 200;
 /*
  * シティリーグの個別イベント用。
  *
- * winner(優勝デッキの分類。cityleagueEventOg の eventOgWinner)を渡すと、みんなの公開デッキの OGP と
- * 同じく右に優勝デッキのスプライトを大きく置き、左の列に大会名・店舗名・日付・優勝デッキ名・定型文を積む。
+ * winner(優勝デッキの分類。cityleagueEventOg の eventOgWinner)を渡すと、
+ * 右に優勝デッキのスプライトを大きく置き、左の列に大会名・店舗名・日付・優勝デッキ名・定型文を積む。
  * シェアされたときに「何が勝ったか」が画像だけで伝わるようにするため。
  * 渡さない(分類の無い旧シーズン・索引にまだ無い)ときは従来どおり店舗名と日付だけの画像にする。
  */
@@ -743,68 +730,6 @@ export async function renderCityleagueDateOgImage(
   );
 }
 
-// data URI に埋め込む画像の上限。CDN のデッキ画像(JPEG)とアイコン(PNG、アップロード上限 1MB)が
-// 収まればよく、それを超える応答は取得先の異常とみなして埋め込まない(メモリを食わせないため)。
-const MAX_EMBED_IMAGE_BYTES = 8 * 1024 * 1024;
-
-// 応答ボディを上限つきで読む。超えたらその場で打ち切って null を返す。
-async function readBodyWithLimit(res: Response, limit: number): Promise<Buffer | null> {
-  if (!res.body) return null;
-
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-
-    total += value.byteLength;
-    if (total > limit) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-
-  return Buffer.concat(chunks);
-}
-
-// 外部の画像(投稿者のアイコンなど)を短いタイムアウトで取り、data URI にして返す。
-// satori は描画中に <img> の取得に失敗すると画像全体の生成が失敗するため、
-// 信頼できない URL は先に取っておき、取れなければ null(その要素を出さない)にする。
-//
-// 取得先は isTrustedImageUrl の許可ホストに限る。投稿者のアイコン URL は本人が自由に
-// 設定できる値なので、ここで絞らないと内部ネットワークへ向けた GET を webapp サーバに
-// 撃たせられる(SSRF)。リダイレクトも追わない(許可ホストから外へ転送される経路を塞ぐ)。
-async function fetchImageAsDataUri(url: string, timeoutMs: number): Promise<string | null> {
-  if (!isTrustedImageUrl(url)) return null;
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, {
-      signal: controller.signal,
-      cache: "no-store",
-      redirect: "error",
-    });
-    const contentType = res.headers.get("content-type") ?? "";
-    if (!res.ok || !contentType.startsWith("image/")) return null;
-
-    const declaredLength = Number(res.headers.get("content-length") ?? 0);
-    if (declaredLength > MAX_EMBED_IMAGE_BYTES) return null;
-
-    const body = await readBodyWithLimit(res, MAX_EMBED_IMAGE_BYTES);
-    if (!body) return null;
-
-    return `data:${contentType.split(";")[0]};base64,${body.toString("base64")}`;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 // スプライトを並べたときの横幅(2 体目以降は overlap ずつ重ねる)
 function largeSpritesWidth(
   count: number,
@@ -815,7 +740,7 @@ function largeSpritesWidth(
 }
 
 /*
- * 右上にスプライトを大きく並べる(みんなの公開デッキ・大会の個別ページの優勝デッキ)。
+ * 右上にスプライトを大きく並べる(大会の個別ページの優勝デッキ)。
  *
  * 枠(背景・角丸)は出さず、キャラだけを大きく置く。元画像はキャラの周りに余白があり大きさもまちまちなので、
  * アプリ内と同じ正規化(spriteFitBox: 身長に応じた枠占有率・水平中央・下端接地)で枠いっぱいに揃える。
@@ -887,169 +812,6 @@ function FooterAtBottom({ iconSrc }: { iconSrc: string }) {
         <Footer iconSrc={iconSrc} />
       </div>
     </div>
-  );
-}
-
-// 背景に敷くデッキ画像に重ねる幕。上はカードを見せ、下(投稿者・ACE SPEC・フッター)へ向けて
-// 紺の単色に落とす。文字が乗る帯をほぼ不透明にすることで、現行と同じ読みやすさを保つ。
-//
-// 幕は1要素にまとめている。satori は絶対配置の div を3枚重ねると3枚目を描かないため、
-// 幕を複数使う場合も backgroundImage にカンマ区切りで並べること。
-const DECK_IMAGE_VEIL =
-  "linear-gradient(180deg, rgba(15,23,42,0.65) 0%, rgba(15,23,42,0.92) 45%, #0f172a 80%)";
-
-// デッキ画像(2:1)は 1200×630 に対して縦が足りないので、高さを合わせて 1260×630 に伸ばし、
-// はみ出す左右 30px ずつを切る。
-const DECK_IMAGE_WIDTH = 1260;
-
-function DeckImageBackground({ src }: { src: string }) {
-  return (
-    <div
-      style={{
-        position: "absolute",
-        left: 0,
-        top: 0,
-        width: OG_SIZE.width,
-        height: OG_SIZE.height,
-        display: "flex",
-      }}
-    >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={src}
-        alt=""
-        width={DECK_IMAGE_WIDTH}
-        height={OG_SIZE.height}
-        style={{ position: "absolute", left: (OG_SIZE.width - DECK_IMAGE_WIDTH) / 2, top: 0 }}
-      />
-      <div
-        style={{
-          position: "absolute",
-          left: 0,
-          top: 0,
-          width: OG_SIZE.width,
-          height: OG_SIZE.height,
-          display: "flex",
-          backgroundImage: DECK_IMAGE_VEIL,
-        }}
-      />
-    </div>
-  );
-}
-
-/*
- * みんなの公開デッキの個別ページ(公開したデッキコード)のOGP画像。
- *
- * 左にデッキ名・投稿者(アイコン・名前・ランクと称号)・ACE SPEC、右にデッキのスプライト2体を
- * 横に揃えて置く。背景にはそのデッキのデッキ画像を敷き、上から紺の幕(DECK_IMAGE_VEIL)で
- * 落として文字を読ませる。デッキ画像が取れない投稿は他のOGPと同じ紺の単色になる。
- * スプライトが未登録の投稿は右側を空けず、デッキ名を1段大きくする。
- * 称号の絵文字は satori が絵文字フォントを持たないため画像には載せず、名前だけを出す。
- */
-export async function renderDeckCodePostOgImage(post: DeckCodePostType): Promise<Buffer> {
-  const assets = await loadOgAssets();
-  // 投稿者のアイコン(外部の Google / X)と背景のデッキ画像(CDN)は、取得に失敗しても
-  // 画像全体が落ちないよう先に取る。デッキ画像は生成前・削除済みで404があり得るので、
-  // 取れなければ背景なし(紺の単色)で描く。
-  const [avatarSrc, deckImageSrc] = await Promise.all([
-    fetchImageAsDataUri(post.user.image_url, 2000),
-    fetchImageAsDataUri(deckImageUrl(post.code), 2500),
-  ]);
-
-  const designation = designationForTier(post.user.designation_tier);
-  const rank = rankForTier(post.user.designation_tier);
-
-  const first = getSpriteBySlot(post.pokemon_sprites, 1);
-  const second = getSpriteBySlot(post.pokemon_sprites, 2);
-  // 1体だけなら2体目は unknown(id が無い枠。画像は同梱の白いモンスターボールを使う)
-  const spriteIds: (string | undefined)[] = first ? [first.id, second?.id] : [];
-
-  // デッキ名は長さに上限が無い。枠に収まるサイズまで小さくし、それでも収まらない長さは
-  // lineClamp:1 で末尾を省略する(折り返すと下の投稿者・ACE SPEC が押し出されるため)。
-  const titleWidth = spriteIds.length === 0 ? OG_TITLE_WIDTH_FULL : OG_TITLE_WIDTH;
-  const titleFontSize = deckNameFontSize(
-    post.deck_name,
-    titleWidth,
-    spriteIds.length === 0 ? OG_TITLE_FONT_MAX_FULL : OG_TITLE_FONT_MAX,
-  );
-
-  return toPngBuffer(
-    <div style={{ ...canvasStyle, justifyContent: "flex-start", position: "relative" }}>
-      {deckImageSrc ? <DeckImageBackground src={deckImageSrc} /> : null}
-
-      <div style={{ display: "flex", flexDirection: "column", gap: 18, width: titleWidth }}>
-        <Chip>みんなの公開デッキ</Chip>
-
-        <div
-          style={{
-            display: "flex",
-            fontSize: titleFontSize,
-            fontWeight: 700,
-            lineHeight: 1.2,
-            lineClamp: 1,
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-          }}
-        >
-          {post.deck_name}
-        </div>
-
-        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-          {avatarSrc ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={avatarSrc} alt="" width={56} height={56} style={{ borderRadius: 28 }} />
-          ) : null}
-          <div style={{ display: "flex", fontSize: 30, fontWeight: 700 }}>{post.user.name}</div>
-          {designation ? (
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-                fontSize: 22,
-                fontWeight: 700,
-                padding: "4px 14px",
-                borderRadius: 999,
-                backgroundColor: "rgba(255,255,255,0.12)",
-              }}
-            >
-              {rank ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={rank.image} alt="" width={26} height={26} />
-              ) : null}
-              <span>{designation.name}</span>
-            </div>
-          ) : null}
-        </div>
-
-        {post.ace_spec_card_name ? (
-          <div
-            style={{
-              display: "flex",
-              alignSelf: "flex-start",
-              padding: "8px 22px",
-              borderRadius: 999,
-              border: "1px solid rgba(244,114,182,0.5)",
-              backgroundColor: "rgba(236,72,153,0.16)",
-              fontSize: 24,
-              fontWeight: 700,
-              color: "#f9a8d4",
-            }}
-          >
-            ACE SPEC · {post.ace_spec_card_name}
-          </div>
-        ) : null}
-      </div>
-
-      {/* 左の本文(x=72 から 500 幅 → 572 まで)に被らないよう、2体で 524 に収めて右端 60 に寄せる */}
-      {spriteIds.length > 0 ? (
-        <OgLargeSprites spriteIds={spriteIds} unknownSrc={assets.unknownSpriteSrc} />
-      ) : null}
-
-      <FooterAtBottom iconSrc={assets.iconSrc} />
-    </div>,
-    assets,
   );
 }
 

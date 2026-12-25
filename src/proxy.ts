@@ -36,8 +36,7 @@ import { signInQuery } from "@app/utils/signInReturn";
 // 以前は config.matcher でこの範囲だけを対象にしていたが、UTM の着地はトップページや
 // /deck_meta など未ログインのページで起きるため、matcher は全ページに広げ、
 // 「どこをガードするか」はこの配列で持つようにした。
-// みんなの公開デッキ(/shared_decks)はログイン不要の公開ページなので、この配下には置いていない
-// (置くとここで弾く例外や robots の除外が要る)。
+// /shared_decks(みんなの公開デッキの提供の終了の案内)は、未ログインの人にも見せるので入れていない。
 const PROTECTED_PATHS = ["/decks", "/records", "/users", "/calendar"];
 
 function isProtectedPath(pathname: string): boolean {

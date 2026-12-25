@@ -3,7 +3,6 @@
 import { useSyncExternalStore } from "react";
 
 import FloatingButtonClearance from "@app/components/atoms/Floating/FloatingButtonClearance";
-import DeckSegmentedControl from "@app/components/molecules/DeckSegmentedControl";
 import {
   DeckListEmptyArchived,
   DeckListEmptyInUse,
@@ -28,7 +27,7 @@ type Props = {
 };
 
 /*
- * デッキ一覧(templates/Decks)の骨格。「上部固定セグメント＋(状態切替＋表示切替)＋デッキ一覧」の
+ * デッキ一覧(templates/Decks)の骨格。「(状態切替＋表示切替)＋デッキ一覧」の
  * 枠を実体と同じ並び・同じ余白で出す。
  *
  * 表示モード・タブ・前に開いたときの形(枚数と、デッキコードの有無)に合わせる。形が分から
@@ -48,14 +47,9 @@ export default function DeckListPageSkeleton({ initialTab, initialShape }: Props
   const hideTabs = tab === "inuse" && isEmpty && shape.hasArchived !== true;
 
   return (
-    <div className="pt-12 w-full">
-      {/* 自分のデッキ｜みんなの公開デッキ。骨格ではなく実体をそのまま出す
-          (タブの見た目はデータに依存しないので、骨格に差し替えるとラベルと選択位置が
-          一瞬グレーの棒になって戻るだけのちらつきになる)。
-          /decks は proxy.ts が未ログインを弾くので、ここに来るのはログイン済みだけ。
-          利用中/アーカイブ済みは固定タブではなく、下の表示切替バーの中に入る */}
-      <DeckSegmentedControl selected="mine" isLoggedIn />
-
+    // 上の余白は実体(templates/Decks)と同じ pt-2。利用中/アーカイブ済みは固定タブではなく、
+    // 下の表示切替バーの中に入る
+    <div className="pt-2 w-full">
       <div className="pt-2 lg:pb-6 lg:max-w-4xl lg:mx-auto">
         {/* 実体(Decks)と同じ骨格で包む。space-y-3 と pb-3 まで揃えないと、
             実データに切り替わった瞬間に一覧全体が縦へずれる。 */}

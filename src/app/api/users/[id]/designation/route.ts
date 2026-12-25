@@ -37,8 +37,7 @@ export async function GET(
   }
 
   const { id } = await params;
-  // 称号の進捗は本人の活動記録そのもので、他人向けの画面は無い
-  // (公開デッキに載る称号は deck_code_posts の応答が持つ)。
+  // 称号の進捗は本人の活動記録そのもので、他人向けの画面は無い。
   // 上流も本人以外を403で弾くが、無駄な往復を避けるため手前で弾く。
   if (session.user.id !== id) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });

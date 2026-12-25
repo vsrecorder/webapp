@@ -73,6 +73,8 @@ import {
   fetchOpponentDeckCandidates,
   toDeckHistories,
 } from "@app/utils/opponentDeckCandidates";
+import { matchesNameOrSprites } from "@app/utils/searchText";
+import { usePokemonSpriteNames } from "@app/hooks/usePokemonSpriteNames";
 import {
   MAX_EVENT_TITLE_LENGTH,
   MAX_OPPONENTS_DECK_INFO_LENGTH,
@@ -83,10 +85,6 @@ import { fetchOpponentMatchup, OpponentMatchup } from "@app/utils/deckMatchup";
 import { JST_TIME_ZONE } from "@app/utils/date";
 import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
 import { markRecordFormSubmitted, useRecordFormSteps } from "@app/hooks/useRecordFormSteps";
-
-// ひらがなをカタカナに統一して比較できるようにする
-const toKatakana = (str: string) =>
-  str.replace(/[ぁ-ゖ]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) + 0x60));
 
 // CalendarDate を YYYY-MM-DD 文字列へ変換する(公式イベント検索やISO日付生成に使う)
 const calendarDateToYmd = (d: CalendarDate) =>
@@ -252,13 +250,18 @@ export default function TemplateQuickRecordCreate({
     [candidates],
   );
   const isCandidatesLoading = candidates === undefined;
+  /*
+   * 入力テキストにマッチする候補(空入力は全件)。表記か、アイコンのポケモン名のどれかに含まれれば当たる
+   * (「ドラパ」と書いた候補も、アイコンがドラパルトなら「ドラパルト」で出る)。
+   * ポケモン名の一覧は、何か打たれてから取る。届くまでは表記だけで探す
+   */
+  const spriteNames = usePokemonSpriteNames(opponentsDeckInfo.trim() !== "");
   const filteredHistories = useMemo(() => {
     if (!opponentsDeckInfo.trim()) return activeCandidates;
-    const query = toKatakana(opponentsDeckInfo.toLowerCase());
     return activeCandidates.filter((h) =>
-      toKatakana(h.deckInfo.toLowerCase()).includes(query),
+      matchesNameOrSprites(opponentsDeckInfo, h.deckInfo, [h.sprite1, h.sprite2], spriteNames),
     );
-  }, [opponentsDeckInfo, activeCandidates]);
+  }, [opponentsDeckInfo, activeCandidates, spriteNames]);
 
   // 上限を超えたままではAPIが400を返すため、記録ボタンを押せないようにする
   const isOpponentsDeckInfoTooLong = exceedsTextLength(

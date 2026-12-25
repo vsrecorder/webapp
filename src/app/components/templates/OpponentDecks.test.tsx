@@ -129,13 +129,21 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+// ポケモン名の一覧(検索で、アイコンのポケモン名を引くのに使う)
+const spritesBody = [
+  { id: "0006", name: "リザードン", image_url: "" },
+  { id: "0887", name: "ドラパルト", image_url: "" },
+];
+
 const renderPage = () => {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
     init?.method === "PUT"
       ? json({ updated_count: 3 })
       : String(input).startsWith("/api/matches/opponent_decks/matches")
         ? json(matchesBody)
-        : json(decksBody),
+        : String(input) === "/api/pokemon-sprites"
+          ? json(spritesBody)
+          : json(decksBody),
   );
   vi.stubGlobal("fetch", fetchMock);
 
@@ -166,6 +174,22 @@ describe("OpponentDecks(相手のデッキの一括編集)", () => {
 
     await waitFor(() => expect(screen.queryByText("ドラパ")).toBeNull());
     expect(screen.getByText("ドラパルトex")).toBeTruthy();
+  });
+
+  // 表記は「ドラパルトex」でも、2体目のアイコンがリザードンなので「りざーどん」で引ける
+  it("アイコンのポケモン名でも検索できる。ポケモン名の一覧は、検索語を打つまで取らない", async () => {
+    const { fetchMock } = renderPage();
+    await waitForList();
+    const spriteCalls = () => fetchMock.mock.calls.filter(([input]) => String(input) === "/api/pokemon-sprites");
+    expect(spriteCalls()).toHaveLength(0);
+
+    fireEvent.change(screen.getByLabelText("相手のデッキを検索"), {
+      target: { value: "りざーどん" },
+    });
+
+    await waitFor(() => expect(screen.getByText("ドラパルトex")).toBeTruthy());
+    expect(screen.queryByText("ドラパ")).toBeNull();
+    expect(spriteCalls()).toHaveLength(1);
   });
 
   it("既にある組み合わせに揃えると、確認のあと from と to を送って一覧を取り直す", async () => {

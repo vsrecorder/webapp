@@ -154,3 +154,73 @@ describe("UpdateUsedDeckModal のバージョンの表記", () => {
     expect(screen.queryByText(/バージョン：/)).toBeNull();
   });
 });
+
+/*
+ * デッキの検索。デッキ名のほかに、アイコンのポケモン名でも探せる
+ * (「ドラパ」と名付けたデッキも、アイコンがドラパルトなら「ドラパルト」で出る)。
+ */
+describe("UpdateUsedDeckModal のデッキの検索", () => {
+  const decks = [
+    { ...deck, id: "d1", name: "ドラパ", pokemon_sprites: [{ id: "0887", position: 1 }] },
+    { ...deck, id: "d2", name: "サナ", pokemon_sprites: [{ id: "0282", position: 1 }] },
+    { ...deck, id: "d3", name: "リザードンex", pokemon_sprites: [] },
+  ];
+  const sprites = [
+    { id: "0282", name: "サーナイト", image_url: "" },
+    { id: "0887", name: "ドラパルト", image_url: "" },
+  ];
+
+  const renderWith = (spritesResponse: () => Response) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (String(url) === "/api/decks/all?sort=activity") return new Response(JSON.stringify(decks), { headers: json });
+        if (String(url) === "/api/pokemon-sprites") return spritesResponse();
+        return new Response("[]", { headers: json });
+      }),
+    );
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <UpdateUsedDeckModal record={record} setRecord={vi.fn()} isOpen onOpenChange={vi.fn()} />
+      </SWRConfig>,
+    );
+  };
+
+  const search = async (text: string) => {
+    const input = await screen.findByLabelText("デッキ");
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.change(input, { target: { value: text } });
+  };
+  const optionNames = () =>
+    [...document.querySelectorAll("[role=option]")].map((o) => decks.find((d) => o.textContent?.includes(d.name))?.name);
+
+  it("アイコンのポケモン名で探せる", async () => {
+    renderWith(() => new Response(JSON.stringify(sprites), { headers: json }));
+
+    await search("どらぱると");
+    await waitFor(() => expect(optionNames()).toEqual(["ドラパ"]));
+
+    await search("サーナイト");
+    await waitFor(() => expect(optionNames()).toEqual(["サナ"]));
+  });
+
+  it("デッキ名でも、これまでどおり探せる(ひらがな・カタカナ、全角・半角を区別しない)", async () => {
+    renderWith(() => new Response(JSON.stringify(sprites), { headers: json }));
+
+    await search("りざーどんＥＸ");
+    await waitFor(() => expect(optionNames()).toEqual(["リザードンex"]));
+
+    await search("さな");
+    await waitFor(() => expect(optionNames()).toEqual(["サナ"]));
+  });
+
+  it("ポケモン名の一覧を取れなくても、デッキ名では探せる", async () => {
+    renderWith(() => new Response("error", { status: 500 }));
+
+    await search("どらぱ");
+    await waitFor(() => expect(optionNames()).toEqual(["ドラパ"]));
+
+    await search("どらぱると");
+    await waitFor(() => expect(optionNames()).toEqual([]));
+  });
+});

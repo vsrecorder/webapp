@@ -27,6 +27,7 @@ import type { SpriteSlot } from "@app/components/molecules/PokemonSpriteSelectBu
 import GameStreak from "@app/components/organisms/Match/GameStreak";
 import PokemonSpriteModal from "@app/components/organisms/Match/Modal/PokemonSpriteModal";
 
+import { usePokemonSpriteNames } from "@app/hooks/usePokemonSpriteNames";
 import { useSessionStorageItem } from "@app/hooks/useSessionStorageItem";
 import { refreshPrefetchedPages } from "@app/utils/routerCacheClient";
 
@@ -420,6 +421,8 @@ function EditOpponentDeck({
   // 候補を絞る文字列。入力欄に打ったときだけ変わる(候補を選んで表記が入ったときに、
   // 候補がその 1 件に絞られて他を選び直せなくならないよう、表記とは別に持つ)
   const [typed, setTyped] = useState("");
+  // 候補を、アイコンのポケモン名でも探せるようにする(一覧は、何か打たれてから取る)
+  const spriteNames = usePokemonSpriteNames(typed.trim() !== "");
   const [sprite1, setSprite1] = useState<PokemonSpriteType | null>(fromSprite1);
   const [sprite2, setSprite2] = useState<PokemonSpriteType | null>(fromSprite2);
   const [isConfirming, setIsConfirming] = useState(false);
@@ -450,8 +453,8 @@ function EditOpponentDeck({
         d.opponents_deck_info.trim() !== "" &&
         opponentDeckKey(d) !== opponentDeckKey(deck),
     );
-    return filterOpponentDecks(others, typed).slice(0, MAX_SUGGESTIONS);
-  }, [decks, deck, typed]);
+    return filterOpponentDecks(others, typed, spriteNames).slice(0, MAX_SUGGESTIONS);
+  }, [decks, deck, typed, spriteNames]);
 
   async function submit() {
     if (!canSubmit || isSubmitting) return;
@@ -709,6 +712,8 @@ export default function OpponentDecks() {
     });
 
   const [query, setQuery] = useState("");
+  // アイコンのポケモン名でも探せるようにする(一覧は、何か打たれてから取る)
+  const spriteNames = usePokemonSpriteNames(query.trim() !== "");
   // 既定は新しい順(最後に対戦した日が新しいものから)。いま当たっている相手から直せるように
   const [order, setOrder] = useState<OpponentDeckOrder>("recent");
   const decks = useMemo(() => data?.data ?? [], [data]);
@@ -770,8 +775,8 @@ export default function OpponentDecks() {
     }
   }, [data, editKey, editing]);
   const shown = useMemo(
-    () => sortOpponentDecks(filterOpponentDecks(decks, query), order),
-    [decks, query, order],
+    () => sortOpponentDecks(filterOpponentDecks(decks, query, spriteNames), order),
+    [decks, query, order, spriteNames],
   );
 
   async function handleReplaced(updatedCount: number) {
@@ -838,13 +843,14 @@ export default function OpponentDecks() {
         <>
           {/* 検索欄は表記(「ドラパルトex」くらい)が読める幅を必ず取る。並び順のタブと並べきれない
               幅(スマホのほとんど)ではタブを次の行へ回す。並べたままだとタブに押されて
-              360px でもプレースホルダが「表記で」で切れていた */}
+              360px でもプレースホルダが「表記で」で切れていた。
+              プレースホルダは短くしておく(広い画面ではタブと並び、入力欄は 180px ほどしか無い) */}
           <div className="flex flex-wrap items-center gap-2">
             <Input
               aria-label="相手のデッキを検索"
               value={query}
               onValueChange={setQuery}
-              placeholder="表記で検索"
+              placeholder="表記・ポケモン名"
               startContent={<CgSearch className="shrink-0 text-lg text-default-400" />}
               isClearable
               onClear={() => setQuery("")}

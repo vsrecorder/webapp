@@ -51,6 +51,25 @@ describe("normalizeForSearch / filterOpponentDecks", () => {
     expect(filterOpponentDecks(decks, "どらぱ").map((d) => d.count)).toEqual([12, 3, 2]);
     expect(filterOpponentDecks(decks, " ")).toBe(decks);
   });
+
+  // 「ドラパ」と書いた組み合わせも、アイコンがドラパルトなら「ドラパルト」で引ける
+  it("表記に無くても、アイコンのポケモン名に含まれるものは残す", () => {
+    const names = new Map([
+      ["887", "ドラパルト"],
+      ["282", "サーナイト"],
+    ]);
+    const mixed = [
+      deck("ドラパ", 4, [{ id: "0887", position: 1 }]),
+      deck("ドラパ", 3),
+      deck("サナ", 2, [{ id: "0282", position: 2 }]),
+    ];
+
+    expect(filterOpponentDecks(mixed, "どらぱると", names).map((d) => d.count)).toEqual([4]);
+    expect(filterOpponentDecks(mixed, "さーないと", names).map((d) => d.count)).toEqual([2]);
+    // ポケモン名を渡さない・まだ届いていないあいだは、表記だけで探す
+    expect(filterOpponentDecks(mixed, "どらぱると")).toEqual([]);
+    expect(filterOpponentDecks(mixed, "どらぱ").map((d) => d.count)).toEqual([4, 3]);
+  });
 });
 
 describe("sortOpponentDecks", () => {

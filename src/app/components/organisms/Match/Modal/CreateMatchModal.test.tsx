@@ -448,3 +448,64 @@ describe("CreateMatchModal", () => {
     });
   });
 });
+
+/*
+ * 相手のデッキの候補。入力した文字で絞るとき、表記のほかに、アイコンのポケモン名でも当たる
+ * (「ドラパ」と書いた候補も、アイコンがドラパルトなら「ドラパルト」で出る)。
+ */
+describe("CreateMatchModal の相手のデッキの候補", () => {
+  const candidates = {
+    limit: 50,
+    data: [
+      { opponents_deck_info: "ドラパ", pokemon_sprites: [{ id: "0887", position: 1 }], count: 3 },
+      { opponents_deck_info: "サナ", pokemon_sprites: [{ id: "0282", position: 1 }], count: 2 },
+    ],
+  };
+  const sprites = [
+    { id: "0282", name: "サーナイト", image_url: "" },
+    { id: "0887", name: "ドラパルト", image_url: "" },
+  ];
+
+  const stub = () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (String(url).startsWith("/api/matches/opponent_deck_candidates")) {
+        return new Response(JSON.stringify(candidates), { headers: json });
+      }
+      if (String(url) === "/api/pokemon-sprites") return new Response(JSON.stringify(sprites), { headers: json });
+      return new Response("[]", { headers: json });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  };
+  const spriteCalls = (fetchMock: ReturnType<typeof stub>) =>
+    fetchMock.mock.calls.filter(([url]) => String(url) === "/api/pokemon-sprites");
+  const candidateNames = () =>
+    [...document.querySelectorAll("button")]
+      .map((b) => b.textContent?.trim())
+      .filter((t) => t === "ドラパ" || t === "サナ");
+
+  it("表記に無くても、アイコンのポケモン名で候補が出る。ポケモン名の一覧は、打つまで取らない", async () => {
+    const fetchMock = stub();
+    renderModal({ onClose: vi.fn(), setMatches: vi.fn() });
+
+    const input = await screen.findByPlaceholderText("例）ドラパ");
+    await waitFor(() => expect(candidateNames()).toEqual(["ドラパ", "サナ"]));
+    expect(spriteCalls(fetchMock)).toHaveLength(0);
+
+    fireEvent.change(input, { target: { value: "どらぱると" } });
+    await waitFor(() => expect(candidateNames()).toEqual(["ドラパ"]));
+    expect(spriteCalls(fetchMock)).toHaveLength(1);
+
+    fireEvent.change(input, { target: { value: "サーナイト" } });
+    await waitFor(() => expect(candidateNames()).toEqual(["サナ"]));
+  });
+
+  it("表記でも、これまでどおり絞れる", async () => {
+    stub();
+    renderModal({ onClose: vi.fn(), setMatches: vi.fn() });
+
+    const input = await screen.findByPlaceholderText("例）ドラパ");
+    fireEvent.change(input, { target: { value: "さな" } });
+    await waitFor(() => expect(candidateNames()).toEqual(["サナ"]));
+  });
+});

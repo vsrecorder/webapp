@@ -282,3 +282,46 @@ describe("QuickRecordCreate の開催日の変更", () => {
     expect(isDisabled(submitButton())).toBe(true);
   });
 });
+
+/*
+ * 相手のデッキの候補。入力した文字で絞るとき、表記のほかに、アイコンのポケモン名でも当たる
+ * (「ドラパ」と書いた候補も、アイコンがドラパルトなら「ドラパルト」で出る)。
+ */
+describe("QuickRecordCreate の相手のデッキの候補", () => {
+  it("表記に無くても、アイコンのポケモン名で候補が出る。ポケモン名の一覧は、打つまで取らない", async () => {
+    const candidates = {
+      limit: 50,
+      data: [
+        { opponents_deck_info: "ドラパ", pokemon_sprites: [{ id: "0887", position: 1 }], count: 3 },
+        { opponents_deck_info: "サナ", pokemon_sprites: [{ id: "0282", position: 1 }], count: 2 },
+      ],
+    };
+    const sprites = [
+      { id: "0282", name: "サーナイト", image_url: "" },
+      { id: "0887", name: "ドラパルト", image_url: "" },
+    ];
+    const fetchMock = vi.fn<(url: string) => Promise<Response>>(async (url) => {
+      if (String(url).startsWith("/api/matches/opponent_deck_candidates")) return ok(candidates);
+      if (String(url) === "/api/pokemon-sprites") return ok(sprites);
+      return new Response("[]", { headers: json });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const spriteCalls = () => fetchMock.mock.calls.filter(([url]) => String(url) === "/api/pokemon-sprites");
+    const candidateNames = () =>
+      [...document.querySelectorAll("button")]
+        .map((b) => b.textContent?.trim())
+        .filter((t) => t === "ドラパ" || t === "サナ");
+
+    renderForm();
+
+    await waitFor(() => expect(candidateNames()).toEqual(["ドラパ", "サナ"]));
+    expect(spriteCalls()).toHaveLength(0);
+
+    fireEvent.change(screen.getByLabelText("相手のデッキ"), { target: { value: "どらぱると" } });
+    await waitFor(() => expect(candidateNames()).toEqual(["ドラパ"]));
+    expect(spriteCalls()).toHaveLength(1);
+
+    fireEvent.change(screen.getByLabelText("相手のデッキ"), { target: { value: "サーナイト" } });
+    await waitFor(() => expect(candidateNames()).toEqual(["サナ"]));
+  });
+});

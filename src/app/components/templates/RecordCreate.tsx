@@ -39,6 +39,8 @@ import {
 import { useTonamelEventCheck } from "@app/hooks/useTonamelEventCheck";
 import { DECK_OPTIONS_SWR_KEY } from "@app/utils/deckOptionsClient";
 import { deckOptionDateLabel } from "@app/utils/deckOptions";
+import { matchesNameOrSprites } from "@app/utils/searchText";
+import { usePokemonSpriteNames } from "@app/hooks/usePokemonSpriteNames";
 import { forgetRecordLists } from "@app/utils/recordListShape";
 import { rememberRecordIfUnknown, rememberRecordShape } from "@app/utils/recordSkeletonHint";
 import { MatchNextTryType } from "@app/types/match_next_try";
@@ -565,6 +567,17 @@ export default function TemplateRecordCreate({
     [deckData],
   );
 
+  /*
+   * 使用デッキの検索。デッキ名か、アイコンのポケモン名のどれかに含まれれば当たる
+   * (「ドラパ」と名付けたデッキも、アイコンがドラパルトなら「ドラパルト」で出る)。
+   * ひらがな・カタカナ、全角・半角、大文字・小文字は区別しない。
+   * ポケモン名の一覧は、選択欄を一度開いてから取る。届くまではデッキ名だけで探す
+   */
+  const [isDeckSelectOpened, setIsDeckSelectOpened] = useState(false);
+  const deckSpriteNames = usePokemonSpriteNames(isDeckSelectOpened);
+  const filterDeckOption = (option: { data: DeckOption }, input: string) =>
+    matchesNameOrSprites(input, option.data.name, option.data.pokemon_sprites, deckSpriteNames);
+
   let deckOptionsMessage = "対象のデッキがありません";
   if (deckError) {
     deckOptionsMessage = "エラーが発生しました";
@@ -839,6 +852,7 @@ export default function TemplateRecordCreate({
    * onFocus と onMenuOpen の両方から続けて呼ばれるので、前の分を取りやめて二重に走らせない
    */
   const handleDeckSelectOpen = () => {
+    setIsDeckSelectOpened(true);
     cancelDeckSelectScrollRef.current?.();
     cancelDeckSelectScrollRef.current = scrollToPageTopAfterKeyboard(
       deckSelectRef.current,
@@ -1205,7 +1219,7 @@ export default function TemplateRecordCreate({
                         <div className="text-xl">
                           <CgSearch />
                         </div>
-                        <span className="text-sm">デッキ名で検索</span>
+                        <span className="text-sm">デッキ名・ポケモン名で検索</span>
                       </div>
                     }
                     //isLoading={}
@@ -1217,6 +1231,7 @@ export default function TemplateRecordCreate({
                     isSearchable={true}
                     noOptionsMessage={() => deckOptionsMessage}
                     options={deckOptions}
+                    filterOption={filterDeckOption}
                     value={selectedDeckOption}
                     onChange={(option) => {
                       setSelectedDeckOption(option);
@@ -1564,7 +1579,7 @@ export default function TemplateRecordCreate({
                         <div className="text-xl">
                           <CgSearch />
                         </div>
-                        <span className="text-sm">デッキ名で検索</span>
+                        <span className="text-sm">デッキ名・ポケモン名で検索</span>
                       </div>
                     }
                     //isLoading={}
@@ -1576,6 +1591,7 @@ export default function TemplateRecordCreate({
                     isSearchable={true}
                     noOptionsMessage={() => deckOptionsMessage}
                     options={deckOptions}
+                    filterOption={filterDeckOption}
                     value={selectedDeckOption}
                     onChange={(option) => {
                       setSelectedDeckOption(option);
@@ -1886,7 +1902,7 @@ export default function TemplateRecordCreate({
                         <div className="text-xl">
                           <CgSearch />
                         </div>
-                        <span className="text-sm">デッキ名で検索</span>
+                        <span className="text-sm">デッキ名・ポケモン名で検索</span>
                       </div>
                     }
                     // menuPosition="fixed" 時、react-selectは menuPlacement="bottom" を
@@ -1897,6 +1913,7 @@ export default function TemplateRecordCreate({
                     isSearchable={true}
                     noOptionsMessage={() => deckOptionsMessage}
                     options={deckOptions}
+                    filterOption={filterDeckOption}
                     value={selectedDeckOption}
                     onChange={(option) => {
                       setSelectedDeckOption(option);

@@ -4,6 +4,8 @@ import { useFixedBarAlignment } from "@app/hooks/useFixedBarAlignment";
 
 /*
  * リスト/ギャラリー切り替えバーの「入れ物」。
+ * 中身は2段(1段目が状態切替・表示切替、2段目が絞り込みのボタンとチップ。並びは deckListFilterBarLayout)。
+ * バーの高さは実測して空き枠へ写すので、段が増えてもここの数値は変えなくてよい。
  *
  * 中身（読み込み中はスケルトン、読み込み後は実際のトグル）だけを差し替えられるよう
  * 分けてある。Suspense の fallback (decks/(index)/loading.tsx) と実体 (Decks.tsx) の双方が

@@ -3,6 +3,12 @@ import { cache } from "react";
 import { DeckGetResponseType, DecksInitialDataType } from "@app/types/deck";
 import { DeckUsageStatType } from "@app/types/deck_usage_stat";
 import { KizunaType } from "@app/types/kizuna";
+import {
+  DeckListFilter,
+  isDeckListFilterEmpty,
+  parseDeckListFilter,
+  upstreamDeckFilterQueryString,
+} from "@app/utils/deckListFilter";
 import { DECK_PAGE_LIMIT, toDeckPage } from "@app/utils/deckListPage";
 import { DECK_USAGE_ALL_TIME_QUERY } from "@app/utils/excludeDefaultMatches";
 import { fetchUpstream, upstreamUrl } from "@app/utils/upstream";
@@ -20,6 +26,28 @@ import { signUpstreamToken } from "@app/utils/upstreamToken";
  * どれかが取れなくても null にしてページは出す(クライアントが取り直す)。
  */
 
+/*
+ * 上流(GET /api/v1beta/decks)の一覧の URL。BFF(/api/decks)とサーバ描画(deckListServer)が同じ URL で取る。
+ * 1件多く(limit+1)取り、はみ出した1件の有無で次ページの有無を決める(toDeckPage)。
+ * 絞り込みは上流のキーに直して付ける(条件が無ければ何も付かない)。
+ */
+export function deckListUpstreamUrl({
+  archived,
+  cursor = "",
+  filter,
+  limit = DECK_PAGE_LIMIT + 1,
+}: {
+  archived: boolean;
+  cursor?: string;
+  filter?: DeckListFilter;
+  limit?: number;
+}): string {
+  const base = upstreamUrl`/api/v1beta/decks?limit=${limit}&archived=${archived}&cursor=${cursor}`;
+  const filterQuery = filter ? upstreamDeckFilterQueryString(filter) : "";
+
+  return filterQuery ? `${base}&${filterQuery}` : base;
+}
+
 async function getFirst<T>(label: string, url: string, headers: HeadersInit): Promise<T | null> {
   try {
     return await fetchUpstream<T>(url, { method: "GET", headers });
@@ -30,19 +58,25 @@ async function getFirst<T>(label: string, url: string, headers: HeadersInit): Pr
 }
 
 // 選択中タブ(利用中/アーカイブ済み)のデッキの1ページ目・きずな・全期間の戦績。
-// 同じリクエスト内で同じ引数で二度呼ばれても1回で済ませる
+// 同じリクエスト内で同じ引数で二度呼ばれても1回で済ませる。
+// filterQuery は絞り込みの条件(deckListFilterKey の形 = ページの URL のクエリ)。cache の引数は
+// 同じ値どうしで比べるので、オブジェクトではなく文字列で受ける
 export const getDecksInitialData = cache(
-  async (userId: string, archived: boolean): Promise<DecksInitialDataType> => {
+  async (userId: string, archived: boolean, filterQuery: string = ""): Promise<DecksInitialDataType> => {
   const headers: HeadersInit = {
     Accept: "application/json",
     Authorization: "Bearer " + signUpstreamToken(userId),
   };
 
+  const filterParams = new URLSearchParams(filterQuery);
+  const filter = parseDeckListFilter((key) => filterParams.get(key));
+  const isFiltered = !isDeckListFilterEmpty(filter);
+
   const [decks, kizuna, usage] = await Promise.all([
     getFirst<DeckGetResponseType>(
       "decks",
       // BFF(/api/decks)と同じく1件多く取り、次ページの有無を決める
-      upstreamUrl`/api/v1beta/decks?limit=${DECK_PAGE_LIMIT + 1}&archived=${archived}&cursor=`,
+      deckListUpstreamUrl({ archived, filter }),
       headers,
     ),
     getFirst<KizunaType>("kizuna", upstreamUrl`/api/v1beta/users/${userId}/kizuna`, headers),
@@ -58,11 +92,14 @@ export const getDecksInitialData = cache(
    * 利用中が0件なら、アーカイブ済みの有無まで確かめる。「デッキが1つも無い人」には状態切替の
    * バーを出さないので、分からないまま描くと、ブラウザで調べ終えたときにバーの分だけ下が動く。
    */
-  const noDecksInUse = !archived && Array.isArray(decks?.decks) && decks.decks.length === 0;
+  // 絞り込み中の0件は「利用中のデッキが無い」ことを意味しないので、確かめない
+  // (絞り込み中は、デッキが1つも無い人向けの表示にしない。templates/Decks)
+  const noDecksInUse =
+    !archived && !isFiltered && Array.isArray(decks?.decks) && decks.decks.length === 0;
   const archivedDecks = noDecksInUse
     ? await getFirst<DeckGetResponseType>(
         "archived decks",
-        upstreamUrl`/api/v1beta/decks?limit=1&archived=true&cursor=`,
+        deckListUpstreamUrl({ archived: true, limit: 1 }),
         headers,
       )
     : null;

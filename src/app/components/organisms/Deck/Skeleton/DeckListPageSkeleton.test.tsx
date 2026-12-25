@@ -111,6 +111,21 @@ describe("デッキ一覧の骨格", () => {
     expect(show("e.1")).toMatchObject({ cards: [], bar: true });
   });
 
+  it("バーの2段目に、絞り込みのボタンの骨格を置く(実体と同じ高さにする)", () => {
+    for (const shape of [undefined, "e.+"]) {
+      const { container } = show(shape);
+      const bar = container.querySelector("[data-testid=bar]");
+      // 1段目(切替)と2段目(絞り込み)を、実体と同じ積み方で並べる
+      const stack = bar?.firstElementChild;
+      expect(stack?.className).toContain("flex-col gap-2");
+      expect(stack?.children).toHaveLength(2);
+      expect(stack?.children[1].textContent).toBe("絞り込み");
+      // 骨格の文字は読ませない
+      expect(readableText(container)).not.toContain("絞り込み");
+      cleanup();
+    }
+  });
+
   it("アーカイブ済みが0件なら、バーと0件の骨格を出す", () => {
     const { cards, bar, container } = show("1.e", { tab: "archived" });
     expect(cards).toHaveLength(0);

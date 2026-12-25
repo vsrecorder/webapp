@@ -42,5 +42,7 @@ describe("SegmentedButtons", () => {
 
     expect(screen.getByRole("group", { name: "表示モード" }).className).toContain("p-1");
     expect(screen.getByRole("button", { name: "リスト" }).className).toContain("h-8");
+    // 文字の大きさもタブと同じ 14px(360px 未満の端末だけ 11px)
+    expect(screen.getByRole("button", { name: "リスト" }).className).toContain("min-[360px]:text-sm");
   });
 });

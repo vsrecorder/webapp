@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { useScrollResetOnNavigation } from "@app/hooks/useScrollResetOnNavigation";
 import { hasReturnedHereSince } from "@app/utils/returnNavigation";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/shared_decks/p1" }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/cityleague_results/p1" }));
 
 afterEach(() => {
   cleanup();
@@ -14,7 +14,7 @@ afterEach(() => {
 
 /*
  * ページ内の戻るリンク(BackLink)で戻ったことを控える。ホーム画面に追加したアプリには
- * ブラウザの戻るボタンが無いので、公開デッキの一覧はこれも「戻ってきた」として扱う。
+ * ブラウザの戻るボタンが無いので、大会結果などの一覧はこれも「戻ってきた」として扱う。
  */
 describe("useScrollResetOnNavigation の戻るリンク", () => {
   function clickLink(attrs: Record<string, string>, init: MouseEventInit = {}) {
@@ -26,15 +26,15 @@ describe("useScrollResetOnNavigation の戻るリンク", () => {
   }
 
   it("戻るリンクの行き先へ戻ったことを控え、普通のリンクや新しいタブでは控えない", () => {
-    window.history.replaceState(null, "", "/shared_decks");
+    window.history.replaceState(null, "", "/cityleague_results");
     const before = Date.now() - 1;
     renderHook(() => useScrollResetOnNavigation());
 
-    clickLink({ href: "/shared_decks" });
-    clickLink({ href: "/shared_decks", "data-back-link": "" }, { metaKey: true });
+    clickLink({ href: "/cityleague_results" });
+    clickLink({ href: "/cityleague_results", "data-back-link": "" }, { metaKey: true });
     expect(hasReturnedHereSince(before)).toBe(false);
 
-    clickLink({ href: "/shared_decks", "data-back-link": "" });
+    clickLink({ href: "/cityleague_results", "data-back-link": "" });
     expect(hasReturnedHereSince(before)).toBe(true);
   });
 });
@@ -55,7 +55,7 @@ describe("useScrollResetOnNavigation の履歴移動", () => {
   });
 
   it("同じページのまま、閉じたモーダルの戻り先へ「進む」で入る・「戻る」で出るときは、先頭へ戻さない", () => {
-    window.history.replaceState(null, "", "/shared_decks/p1?type=4");
+    window.history.replaceState(null, "", "/cityleague_results/p1?type=4");
     const before = Date.now() - 1;
     renderHook(() => useScrollResetOnNavigation());
     const scrollTo = vi.fn();

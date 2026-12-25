@@ -319,7 +319,7 @@ const OG_EVENT_SHOP_FONT_MIN = 28;
 const OG_EVENT_WINNER_NAME_FONT_MAX = 40;
 const OG_EVENT_WINNER_NAME_FONT_MIN = 28;
 const OG_EVENT_WINNER_VARIANT_FONT = 24;
-// 左の列とスプライトの間隔(公開デッキの OGP と同じ: 左端 616 − 本文の右端 572)
+// 左の列とスプライトの間隔
 const OG_SPRITE_COLUMN_GAP = 44;
 // 優勝デッキのスプライトの枠と重ね幅。公開デッキ(280・36)より小さくする。
 // 2 体で 412 幅になり、左の列は 612 幅まで使える

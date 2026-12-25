@@ -219,11 +219,10 @@ const nextConfig: NextConfig = {
          *
          * 注意: ここで付けたヘッダは、ルートハンドラが自分の応答で同名のヘッダを返しても
          * 上書きされない(next/dist/server/send-response.js は既に存在するヘッダを追記しない)。
-         * 公開データを長くキャッシュさせるルート(deckcards/[code]/acespec の public, max-age)は
-         * この対象から外しておく必要があるため、パスの否定先読みで除外している。
-         * 自前の Cache-Control を返すルートを増やすときは、ここの除外にも足すこと。
+         * 応答を長くキャッシュさせたい(public, max-age を返す)ルートを足すときは、パスの否定先読みなどで
+         * この対象から外すこと。
          */
-        source: "/api/:path((?!deckcards/).*)",
+        source: "/api/:path*",
         headers: [{ key: "Cache-Control", value: "private, no-store" }],
       },
       {

@@ -1,6 +1,7 @@
 import { signOut } from "next-auth/react";
 
 import { signOutFromFirebase } from "@app/handlers/handleSignOut";
+import { clearMatchDrafts } from "@app/utils/matchDraft";
 
 export const handleWithdraw = async (userId: string): Promise<void> => {
   const res = await fetch(`/api/users/${userId}`, {
@@ -13,5 +14,7 @@ export const handleWithdraw = async (userId: string): Promise<void> => {
 
   // Firebase のクライアント SDK は退会の実行時にだけ読む。読めなくてもセッションの側は終える
   await signOutFromFirebase();
+  // 書きかけの対戦(メモなど)を端末に残さない
+  clearMatchDrafts();
   await signOut({ redirect: true, callbackUrl: "/" });
 };

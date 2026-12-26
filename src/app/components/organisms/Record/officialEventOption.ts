@@ -7,13 +7,13 @@ import {
   getEventVenueLabel,
 } from "@app/components/organisms/Record/officialEventHelpers";
 import { formatJSTDateWithWeekday, formatJSTTime } from "@app/utils/date";
-import { katakanaToHiragana } from "@app/utils/kana";
+import { matchesSearch } from "@app/utils/searchText";
 
 /*
  * 公式イベントの選択肢(react-select)。
  *
  * 記録の作成(RecordCreate)・クイック作成・イベント情報の編集が同じ形を使う。
- * label は表示ではなく react-select の絞り込みにだけ使う(表示は formatOptionLabel)。
+ * label は表示ではなく絞り込みにだけ使う(表示は formatOptionLabel、比べ方は matchesOfficialEvent)。
  */
 export type OfficialEventOption = {
   label: string;
@@ -66,27 +66,11 @@ export function toOfficialEventOption(
   const league = getEventLeagueLabel(officialEvent.league_title);
 
   // トレーナーズリーグは「とれり」「トレリ」の通称で探されるため、絞り込み文字列に足す
-  const tag = officialEvent.type_id === 3 ? "とれり トレリ" : "";
+  const tag = officialEvent.type_id === 3 ? "トレリ" : "";
 
   return {
-    // 絞り込みは会場名・住所・開催時刻・リーグ区分でも効かせる(プレースホルダの「例）町田市」は住所の検索)。
-    // タイトルはカタカナをひらがなにしたものも混ぜ、かな入力のままでも引けるようにする。
-    label:
-      title +
-      " - " +
-      katakanaToHiragana(title) +
-      " " +
-      venue +
-      " " +
-      eventTime +
-      " " +
-      officialEvent.address +
-      " " +
-      league +
-      " " +
-      katakanaToHiragana(league) +
-      " " +
-      tag,
+    // 絞り込みは会場名・住所・開催時刻・リーグ区分でも効かせる(プレースホルダの「例）町田市」は住所の検索)
+    label: [title, venue, eventTime, officialEvent.address, league, tag].join(" "),
     value: officialEvent.id.toString(),
     id: officialEvent.id,
     date: new Date(officialEvent.date),
@@ -104,4 +88,15 @@ export function toOfficialEventOption(
     image_alt: getEventIconAlt(officialEvent),
     image_src: getEventIconUrl(officialEvent),
   };
+}
+
+/*
+ * 選択欄(react-select)の絞り込み。全角・半角、大文字・小文字、ひらがな・カタカナを区別しない
+ * (公式の会場名・住所は全角の英数字と半角が混ざっていて、見たとおりに打っても当たらないことがある)。
+ */
+export function matchesOfficialEvent(
+  option: { label: string; value: string },
+  input: string,
+): boolean {
+  return matchesSearch(input, [option.label, option.value]);
 }

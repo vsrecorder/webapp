@@ -1,6 +1,7 @@
 import { signOut } from "next-auth/react";
 
 import { detachPushSubscriptionOnSignOut } from "@app/hooks/usePushSubscription";
+import { clearMatchDrafts } from "@app/utils/matchDraft";
 
 // Firebase のクライアント SDK(圧縮後 約25KB)は、サインアウトを実行するときだけ読む。
 // 静的に import すると、ログイン後の全ページ(ヘッダーのメニューがこの関数を参照する)の
@@ -9,6 +10,8 @@ export const handleSignOut = async () => {
   // push 購読の解除はセッションが要るので、next-auth のサインアウトより前に行う
   await detachPushSubscriptionOnSignOut();
   await signOutFromFirebase();
+  // 書きかけの対戦(メモなど)を、同じ端末を次に使う人へ残さない
+  clearMatchDrafts();
   await signOut({ redirect: true, callbackUrl: "/" });
 };
 

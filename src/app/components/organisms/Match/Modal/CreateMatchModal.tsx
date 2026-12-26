@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useMemo, useLayoutEffect } from "react";
+import { useState, useRef, useMemo, useEffect, useLayoutEffect } from "react";
 import { SetStateAction, Dispatch } from "react";
 
 import useSWR from "swr";
@@ -79,6 +79,13 @@ import {
   isBO3GamesFilled,
 } from "@app/utils/bo3";
 import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
+import {
+  type MatchFormValues,
+  emptyMatchForm,
+  readMatchDraft,
+  removeMatchDraft,
+  saveMatchDraft,
+} from "@app/utils/matchDraft";
 
 function CardDeckName({ text }: { text: string }) {
   const spanRef = useRef<HTMLSpanElement>(null);
@@ -155,20 +162,6 @@ export default function CreateMatchModal({
   const [qualifyingRoundFlg, setQualifyingRoundFlg] = useState(false);
   const [finalTournamentFlg, setFinalTournamentFlg] = useState(false);
 
-  // 開いたときは、この記録で最後に追加した対戦と同じ「予選/本戦」を選んでおく(latestMatchStage)。
-  // 大会では予選・本戦をそれぞれ続けて記録するので、毎回選び直さずに済む。
-  // effect で整えると未選択の描画が一度挟まるので、前回の開閉を控えて描画中に整える
-  const [prevIsOpen, setPrevIsOpen] = useState(false);
-  if (prevIsOpen !== isOpen) {
-    setPrevIsOpen(isOpen);
-
-    if (isOpen) {
-      const stage = latestMatchStage(matches);
-      setQualifyingRoundFlg(stage.qualifyingRoundFlg);
-      setFinalTournamentFlg(stage.finalTournamentFlg);
-    }
-  }
-
   const [opponentsDeckInfo, setOpponentsDeckInfo] = useState<string>("");
 
   // 上限を超えたままではAPIが400を返すため、作成ボタンを押せないようにする
@@ -197,6 +190,8 @@ export default function CreateMatchModal({
   const [isTagManaging, setIsTagManaging] = useState<boolean>(false);
 
   const [isDisabled, setIsDisabled] = useState(false);
+  // 直前の描画での不戦勝/不戦敗。切り替わったときに、相手情報・勝敗を整えるのに使う(下)
+  const [prevDefault, setPrevDefault] = useState({ isDefaultVictory, isDefaultDefeat });
 
   // 登録APIの実行中かどうか。実行中は登録ボタンを無効化し、Esc・ドラッグでも閉じられないようにする。
   // isDisabled は「不戦勝/不戦敗の選択中(相手情報の入力欄を無効化)」の意味であり、実行中フラグではない。
@@ -259,46 +254,132 @@ export default function CreateMatchModal({
     onOpenChange: onOpenChangeForPokemonSpriteModal,
   } = useDisclosure();
 
-  // stage は「予選/本戦」をリセット後にどうするか。閉じるときは未選択に戻し(次に開いたときに
-  // 最後の対戦から選び直す)、開いたまま続けて入力させるときは直前に登録した値を残す
-  const resetForm = (
-    stage: MatchStage = { qualifyingRoundFlg: false, finalTournamentFlg: false },
-  ) => {
-    setSelectedTab("bo1");
+  // 前回の入力(下書き)から始めたか。その旨と、消すボタンを出す
+  const [isRestored, setIsRestored] = useState(false);
+  // 保存が済み、フォームに残っている値がもう下書きではないか。次の入力を始めるとき(applyForm)に戻す
+  const savedRef = useRef(false);
 
-    setQualifyingRoundFlg(stage.qualifyingRoundFlg);
-    setFinalTournamentFlg(stage.finalTournamentFlg);
+  // 入力欄をまとめて values にする
+  const applyForm = (values: MatchFormValues) => {
+    setSelectedTab(values.selectedTab);
 
-    setOpponentsDeckInfo("");
+    setQualifyingRoundFlg(values.qualifyingRoundFlg);
+    setFinalTournamentFlg(values.finalTournamentFlg);
 
-    setIsGoFirst("-1");
-    setIsVictory("-1");
-    setIsGroupMatchVictory("-1");
+    setOpponentsDeckInfo(values.opponentsDeckInfo);
 
-    setBo3Games(newGameInputs());
+    setIsGoFirst(values.isGoFirst);
+    setIsVictory(values.isVictory);
+    setIsGroupMatchVictory(values.isGroupMatchVictory);
 
-    setIsDefaultVictory(false);
-    setIsDefaultDefeat(false);
+    setBo3Games(values.bo3Games);
 
-    setYourPrizeCards(0);
-    setOpponentsPrizeCards(0);
+    setIsDefaultVictory(values.isDefaultVictory);
+    setIsDefaultDefeat(values.isDefaultDefeat);
+    // 利用者が切り替えたのではないので、切り替えたときの整え(勝敗を選び直させる)は走らせない
+    setPrevDefault({
+      isDefaultVictory: values.isDefaultVictory,
+      isDefaultDefeat: values.isDefaultDefeat,
+    });
+    setIsDisabled(values.isDefaultVictory || values.isDefaultDefeat);
 
-    setMemo("");
-    setTagIds([]);
-    setIgnoreStatsFlg(false);
+    setYourPrizeCards(values.yourPrizeCards);
+    setOpponentsPrizeCards(values.opponentsPrizeCards);
+
+    setMemo(values.memo);
+    setTagIds(values.tagIds);
+    setIgnoreStatsFlg(values.ignoreStatsFlg);
     setIsTagManaging(false);
 
-    setPokemonSprite1(null);
-    setPokemonSprite2(null);
-
-    setIsDisabled(false);
+    setPokemonSprite1(values.pokemonSprite1);
+    setPokemonSprite2(values.pokemonSprite2);
   };
 
+  // 空のフォームに戻す。stage は「予選/本戦」に選んでおく値
+  const resetForm = (stage: MatchStage) => {
+    savedRef.current = false;
+    setIsRestored(false);
+    applyForm({ ...emptyMatchForm(), ...stage });
+  };
+
+  /*
+   * 開いたときに、入力欄を整える。
+   *
+   * 書きかけの入力(下書き)があれば、その続きから始める。無ければ空にして、この記録で最後に追加した
+   * 対戦と同じ「予選/本戦」を選んでおく(latestMatchStage)。大会では予選・本戦をそれぞれ続けて
+   * 記録するので、毎回選び直さずに済む。
+   *
+   * 閉じるときには何もしない。以前は閉じるときに空へ戻していたが、閉じる処理と空へ戻す処理の
+   * 順番しだいで「開いたまま空になった」と見え、下書きまで消してしまう。
+   * effect で整えると前の値での描画が一度挟まるので、前回の開閉を控えて描画中に整える
+   */
+  const recordId = record?.id ?? "";
+  const [prevIsOpen, setPrevIsOpen] = useState(false);
+  if (prevIsOpen !== isOpen) {
+    setPrevIsOpen(isOpen);
+
+    if (isOpen) {
+      const draft = recordId ? readMatchDraft(recordId) : null;
+      setIsRestored(draft !== null);
+      applyForm(draft ?? { ...emptyMatchForm(), ...latestMatchStage(matches) });
+    }
+  }
+
+  const formValues = useMemo<MatchFormValues>(
+    () => ({
+      selectedTab,
+      qualifyingRoundFlg,
+      finalTournamentFlg,
+      opponentsDeckInfo,
+      pokemonSprite1,
+      pokemonSprite2,
+      isGoFirst,
+      isVictory,
+      isGroupMatchVictory,
+      bo3Games,
+      isDefaultVictory,
+      isDefaultDefeat,
+      yourPrizeCards,
+      opponentsPrizeCards,
+      memo,
+      tagIds,
+      ignoreStatsFlg,
+    }),
+    [
+      selectedTab,
+      qualifyingRoundFlg,
+      finalTournamentFlg,
+      opponentsDeckInfo,
+      pokemonSprite1,
+      pokemonSprite2,
+      isGoFirst,
+      isVictory,
+      isGroupMatchVictory,
+      bo3Games,
+      isDefaultVictory,
+      isDefaultDefeat,
+      yourPrizeCards,
+      opponentsPrizeCards,
+      memo,
+      tagIds,
+      ignoreStatsFlg,
+    ],
+  );
+
+  // 開いている間は、入力が変わるたびに下書きへ残す(空なら消す)。閉じ方・消え方によらず残るよう、
+  // 閉じるときにまとめてではなく、そのつど書く
+  useEffect(() => {
+    if (!isOpen) {
+      savedRef.current = false;
+      return;
+    }
+    if (!recordId || savedRef.current) return;
+
+    saveMatchDraft(recordId, formValues);
+  }, [isOpen, recordId, formValues]);
+
   const attachHeader = useModalDragToClose(
-    () => {
-      resetForm();
-      onClose();
-    },
+    onClose,
     // 登録APIの実行中にドラッグで閉じられると、結果(成功/失敗トースト)を確認できないまま
     // フォームが消えてしまうため、実行中はドラッグを受け付けない
     { disabled: isSubmitting },
@@ -325,7 +406,6 @@ export default function CreateMatchModal({
 
   // 不戦勝/不戦敗の切り替えに合わせて相手情報・勝敗を整える。
   // effect で整えると切り替え前の入力での描画が一度挟まるので、前回の値を控えて描画中に整える
-  const [prevDefault, setPrevDefault] = useState({ isDefaultVictory, isDefaultDefeat });
   if (
     prevDefault.isDefaultVictory !== isDefaultVictory ||
     prevDefault.isDefaultDefeat !== isDefaultDefeat
@@ -497,6 +577,10 @@ export default function CreateMatchModal({
       }
 
       saved = true;
+      // 登録した内容が次に開いたときに出てこないよう、下書きを消す。フォームにはまだ値が残っているので、
+      // このあと閉じる・空に戻すまでは書き直さない
+      savedRef.current = true;
+      if (recordId) removeMatchDraft(recordId);
 
       const ret: MatchCreateResponseType = await res.json();
 
@@ -953,7 +1037,6 @@ export default function CreateMatchModal({
         isKeyboardDismissDisabled={isSubmitting}
         isOpen={isOpen}
         onOpenChange={onOpenChange}
-        onClose={() => resetForm()}
         hideCloseButton
         /*
          * --visual-viewport-height は HeroUI が wrapper に付ける「実際に見えている高さ」。
@@ -986,6 +1069,21 @@ export default function CreateMatchModal({
                 data-keyboard-scroll-container
                 className="flex flex-col gap-0 px-1 py-1 pb-0 overflow-y-auto"
               >
+                {isRestored && (
+                  <div className="mx-1 mb-2 flex items-center justify-between gap-2 rounded-xl bg-default-100 py-1 pl-3 pr-1">
+                    <span className="text-tiny text-default-600">前回の入力の続きです</span>
+                    <Button
+                      size="sm"
+                      variant="light"
+                      isDisabled={isSubmitting}
+                      className="shrink-0 font-bold"
+                      onPress={() => resetForm(latestMatchStage(matches))}
+                    >
+                      入力を消す
+                    </Button>
+                  </div>
+                )}
+
                 <Tabs
                   fullWidth
                   size="sm"

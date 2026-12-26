@@ -7,6 +7,7 @@ import CreateMatchModal from "@app/components/organisms/Match/Modal/CreateMatchM
 
 import { MatchGetResponseType } from "@app/types/match";
 import { RecordGetByIdResponseType } from "@app/types/record";
+import { MATCH_DRAFTS_KEY, readMatchDraft } from "@app/utils/matchDraft";
 
 vi.mock("next-auth/react", () => ({
   useSession: () => ({ data: { user: { id: "u1" } }, status: "authenticated" }),
@@ -49,6 +50,8 @@ afterEach(() => {
   vi.restoreAllMocks();
   addToast.mockClear();
   fetchOpponentMatchup.mockReset();
+  // 書きかけの入力(下書き)を次のテストへ持ち越さない
+  window.localStorage.clear();
 });
 
 const json = { "content-type": "application/json" };
@@ -446,6 +449,183 @@ describe("CreateMatchModal", () => {
       expect(behind("checkbox", "🎯 予選").checked).toBe(true);
       expect(behind("checkbox", "🏆 本戦").checked).toBe(false);
     });
+  });
+});
+
+/*
+ * 書きかけの入力(下書き)。シートを下へ引いて閉じた・ページが読み込み直されたあとでも、
+ * 同じ記録で開けば続きから入力できる。
+ */
+describe("CreateMatchModal の下書き", () => {
+  const RESTORED = "前回の入力の続きです";
+  const memo = () => screen.getByRole("textbox", { name: /対戦メモ/ }) as HTMLTextAreaElement;
+  const deckInput = () => screen.findByPlaceholderText("例）相手のデッキ") as Promise<HTMLInputElement>;
+  const props = { onClose: vi.fn(), setMatches: vi.fn() };
+  const typeMemo = async (value: string) => {
+    await deckInput();
+    fireEvent.change(memo(), { target: { value } });
+  };
+
+  it("閉じて開き直すと、続きから入力できる", async () => {
+    stubFetch(() => new Response("{}"));
+    const { rerender } = renderModal(props);
+    expect(screen.queryByText(RESTORED)).toBeNull();
+
+    fireEvent.change(await deckInput(), { target: { value: "サナ" } });
+    fireEvent.change(memo(), { target: { value: "先に進化された" } });
+    rerender(modalElement({ ...props, isOpen: false }));
+    rerender(modalElement({ ...props, isOpen: true }));
+
+    await screen.findByText(RESTORED);
+    expect((await deckInput()).value).toBe("サナ");
+    expect(memo().value).toBe("先に進化された");
+  });
+
+  it("ページが読み込み直されても残る。別の記録には出さない", async () => {
+    stubFetch(() => new Response("{}"));
+    renderModal(props);
+    await typeMemo("途中のメモ");
+    cleanup();
+
+    const other = { ...record, id: "01KZNTTDTF88D814T7GQHGYNR2" };
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <CreateMatchModal
+          record={other}
+          matches={null}
+          setMatches={vi.fn()}
+          isOpen
+          onOpenChange={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </SWRConfig>,
+    );
+    await deckInput();
+    expect(memo().value).toBe("");
+    expect(screen.queryByText(RESTORED)).toBeNull();
+    cleanup();
+
+    renderModal(props);
+    await screen.findByText(RESTORED);
+    expect(memo().value).toBe("途中のメモ");
+  });
+
+  it("不戦勝を選んだ下書きは、そのまま作成できる形で戻る", async () => {
+    let body: { default_victory_flg?: boolean; victory_flg?: boolean } = {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (String(url) === MATCHES && init?.method === "POST") {
+          body = JSON.parse(String(init.body));
+          return new Response(JSON.stringify(createdMatch), { status: 201, headers: json });
+        }
+        return new Response("[]", { headers: json });
+      }),
+    );
+    fetchOpponentMatchup.mockResolvedValue(null);
+    renderModal(props);
+    fireEvent.click(await screen.findByRole("switch", { name: "不戦勝" }));
+    await waitFor(() => expect(isDisabled(submitButton())).toBe(false));
+    cleanup();
+
+    renderModal(props);
+    await screen.findByText(RESTORED);
+    expect((screen.getByRole("switch", { name: "不戦勝" }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(submitButton());
+    await waitFor(() => expect(body.default_victory_flg).toBe(true));
+    expect(body.victory_flg).toBe(true);
+  });
+
+  it("作成できたら下書きは残らない", async () => {
+    stubFetch(() => new Response(JSON.stringify(createdMatch), { status: 201, headers: json }));
+    fetchOpponentMatchup.mockResolvedValue(null);
+    const onClose = vi.fn();
+    const { rerender } = renderModal({ ...props, onClose });
+    await typeMemo("1戦目");
+    await submitDefaultVictory();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+
+    expect(window.localStorage.getItem(MATCH_DRAFTS_KEY)).toBeNull();
+    rerender(modalElement({ ...props, isOpen: false }));
+    rerender(modalElement({ ...props, isOpen: true }));
+    await deckInput();
+    expect(memo().value).toBe("");
+    expect(screen.queryByText(RESTORED)).toBeNull();
+
+    // 次の対戦の入力は、また下書きに残る
+    await typeMemo("2戦目");
+    expect(readMatchDraft(RECORD_ID)?.memo).toBe("2戦目");
+  });
+
+  it("作成したあと開いたまま次を入力するときも、次の入力が下書きに残る", async () => {
+    stubFetch(() => new Response(JSON.stringify(createdMatch), { status: 201, headers: json }));
+    fetchOpponentMatchup.mockResolvedValue({
+      count: 1,
+      wins: 1,
+      losses: 0,
+      draws: 0,
+      winRate: 1,
+      winStreak: 1,
+      environmentTitle: "現環境",
+    });
+    renderModal(props);
+    await typeMemo("1戦目");
+    await submitDefaultVictory();
+    await screen.findByText("使用デッキとこの相手の相性");
+    expect(window.localStorage.getItem(MATCH_DRAFTS_KEY)).toBeNull();
+
+    const behind = screen.getByRole("textbox", { name: /対戦メモ/, hidden: true });
+    expect((behind as HTMLTextAreaElement).value).toBe("");
+    fireEvent.change(behind, { target: { value: "2戦目" } });
+    expect(readMatchDraft(RECORD_ID)?.memo).toBe("2戦目");
+  });
+
+  it("登録が済んでから閉じるまでのあいだに打っても、登録済みの内容を下書きに戻さない", async () => {
+    stubFetch(() => new Response(JSON.stringify(createdMatch), { status: 201, headers: json }));
+    let finish: (value: null) => void = () => {};
+    fetchOpponentMatchup.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const onClose = vi.fn();
+    renderModal({ ...props, onClose });
+    await typeMemo("1戦目");
+    await submitDefaultVictory();
+    await waitFor(() => expect(fetchOpponentMatchup).toHaveBeenCalled());
+
+    await typeMemo("1戦目の続き");
+    expect(window.localStorage.getItem(MATCH_DRAFTS_KEY)).toBeNull();
+
+    finish(null);
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(window.localStorage.getItem(MATCH_DRAFTS_KEY)).toBeNull();
+  });
+
+  it("作成に失敗したら、下書きは残す", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    stubFetch(() => new Response(JSON.stringify({ error: "x" }), { status: 500, headers: json }));
+    renderModal(props);
+    await typeMemo("消えては困る");
+    await submitDefaultVictory();
+    await waitFor(() => expect(toastTitles()).toContain("対戦結果の追加に失敗"));
+
+    expect(readMatchDraft(RECORD_ID)?.memo).toBe("消えては困る");
+  });
+
+  it("「入力を消す」で空に戻り、予選/本戦は最後の対戦から選び直す", async () => {
+    stubFetch(() => new Response("{}"));
+    const matches = [stagedMatch("m1", "2026-12-12T10:00:00+09:00", { q: true })];
+    renderModal({ ...props, matches });
+    await typeMemo("いらないメモ");
+    fireEvent.click(stageBox("🎯 予選"));
+    cleanup();
+
+    renderModal({ ...props, matches });
+    await screen.findByText(RESTORED);
+    expect(stageBox("🎯 予選").checked).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "入力を消す" }));
+
+    await waitFor(() => expect(screen.queryByText(RESTORED)).toBeNull());
+    expect(memo().value).toBe("");
+    expect(stageBox("🎯 予選").checked).toBe(true);
+    expect(window.localStorage.getItem(MATCH_DRAFTS_KEY)).toBeNull();
   });
 });
 

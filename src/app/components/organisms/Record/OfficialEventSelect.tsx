@@ -20,6 +20,7 @@ import {
 import ScrollingText from "@app/components/molecules/ScrollingText";
 import {
   OfficialEventOption,
+  matchesOfficialEvent,
   toOfficialEventOption,
 } from "@app/components/organisms/Record/officialEventOption";
 import {
@@ -315,6 +316,7 @@ export default function OfficialEventSelect({
         isSearchable={true}
         noOptionsMessage={() => optionsMessage}
         options={options}
+        filterOption={matchesOfficialEvent}
         value={selected}
         onChange={(option) => onChange((option as OfficialEventOption) ?? null)}
         maxMenuHeight={485}

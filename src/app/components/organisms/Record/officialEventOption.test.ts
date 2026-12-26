@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { toOfficialEventOption } from "@app/components/organisms/Record/officialEventOption";
+import {
+  matchesOfficialEvent,
+  toOfficialEventOption,
+} from "@app/components/organisms/Record/officialEventOption";
 import { RecordCreateOfficialEventType } from "@app/types/official_event";
 
 // 一覧が返す1件。個々のテストで見たいフィールドだけ上書きする
@@ -41,7 +44,8 @@ describe("toOfficialEventOption の絞り込み文字列", () => {
 
     // 店舗名の接頭辞は cleanOfficialEventTitle が落とす
     expect(option.title).toBe("シティリーグ");
-    expect(option.label).toContain("してぃりーぐ");
+    expect(matchesOfficialEvent(option, "してぃりーぐ")).toBe(true);
+    expect(matchesOfficialEvent(option, "じむばとる")).toBe(false);
   });
 
   it("トレーナーズリーグは通称でも引ける", () => {
@@ -49,8 +53,19 @@ describe("toOfficialEventOption の絞り込み文字列", () => {
       makeEvent({ title: "ポケモンカードゲーム　トレーナーズリーグ", type_id: 3 }),
     );
 
-    expect(option.label).toContain("とれり");
-    expect(option.label).toContain("トレリ");
+    expect(matchesOfficialEvent(option, "とれり")).toBe(true);
+    expect(matchesOfficialEvent(option, "トレリ")).toBe(true);
+  });
+
+  it("全角・半角、大文字・小文字を区別しない", () => {
+    const option = toOfficialEventOption(
+      makeEvent({ shop_name: "ＴＳＵＴＡＹＡ 町田店", address: "東京都町田市原町田１－２－３" }),
+    );
+
+    for (const input of ["tsutaya", "TSUTAYA町田", "ｔｓｕｔａｙａ", "原町田1-2", "ｼﾞﾑﾊﾞﾄﾙ", " 町田市 ", ""]) {
+      expect(matchesOfficialEvent(option, input), input).toBe(true);
+    }
+    expect(matchesOfficialEvent(option, "渋谷")).toBe(false);
   });
 });
 
@@ -108,7 +123,7 @@ describe("toOfficialEventOption のリーグ区分", () => {
     expect(option.title).toBe("トレーナーズリーグ");
     expect(option.league).toBe("シニア");
     expect(option.label).toContain("シニア");
-    expect(option.label).toContain("しにあ");
+    expect(matchesOfficialEvent(option, "しにあ")).toBe(true);
   });
 
   it("区分の無いイベント(その他)は表示しない", () => {

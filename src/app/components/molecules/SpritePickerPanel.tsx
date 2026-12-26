@@ -9,8 +9,8 @@ import { Input } from "@heroui/react";
 import { CgSearch } from "react-icons/cg";
 import { LuX } from "react-icons/lu";
 
-import { katakanaToHiragana } from "@app/utils/kana";
 import { scrollIntoViewAfterKeyboard } from "@app/utils/keyboard";
+import { matchesSearch } from "@app/utils/searchText";
 
 import { PokemonSpriteType } from "@app/types/pokemon_sprite";
 import PokemonSprite from "@app/components/atoms/PokemonSprite";
@@ -125,8 +125,7 @@ export default function SpritePickerPanel({
     if (!data) return [];
     if (!isSearching) return data;
 
-    const q = katakanaToHiragana(query.trim());
-    return data.filter((sprite) => katakanaToHiragana(sprite.name).includes(q));
+    return data.filter((sprite) => matchesSearch(query, [sprite.name]));
   }, [data, query, isSearching]);
 
   const candidates = matched.slice(0, MAX_VISIBLE);

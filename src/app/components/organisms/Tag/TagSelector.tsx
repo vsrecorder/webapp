@@ -11,18 +11,19 @@ import HScrollRow from "@app/components/atoms/HScrollRow";
 import { useTagResolver } from "@app/hooks/useTagResolver";
 import { TagNameConflictError, useTags } from "@app/hooks/useTags";
 import { TagType, TagPresetCategory } from "@app/types/tag";
-import { katakanaToHiragana } from "@app/utils/kana";
+import { foldWidth, katakanaToHiragana } from "@app/utils/kana";
 import { revealAfterKeyboard } from "@app/utils/keyboard";
 import { sortTagsPresetFirst } from "@app/utils/tagOrder";
 import { tagTextColor } from "@app/utils/tagColor";
 
-// 検索照合用の正規化。カタカナをひらがなに畳み込み、英字は小文字化し、絵文字を落とす。
+// 検索照合用の正規化。全角・半角をそろえ、カタカナをひらがなに畳み込み、英字は小文字化し、絵文字を落とす。
 // カタカナ名のタグをひらがな入力で検索できるようにするのと、大会順位のプリセット
 // (「🥇 優勝」のようにメダルを名前へ含めている)を「優勝」と打つだけで
 // 同名扱いにするため。同名扱いにしないと、プリセットがあるのに
 // 「『優勝』を作成して追加」が出てしまい、色の付かない重複タグを作れてしまう。
+// 全角・半角も同じ理由でそろえる(「CL」のタグがあるのに「ＣＬ」と打つと、もう1つ作れてしまう)。
 function normalizeForSearch(s: string): string {
-  return katakanaToHiragana(s)
+  return katakanaToHiragana(foldWidth(s))
     .replace(/\p{Extended_Pictographic}/gu, "")
     .trim()
     .toLowerCase();

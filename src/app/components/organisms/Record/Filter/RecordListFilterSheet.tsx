@@ -177,6 +177,7 @@ export default function RecordListFilterSheet({
             大会名・<wbr />
             会場・<wbr />
             相手のデッキ・<wbr />
+            ポケモン・<wbr />
             対戦のメモ
           </span>
         }

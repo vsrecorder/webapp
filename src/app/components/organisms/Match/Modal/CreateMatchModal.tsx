@@ -1126,13 +1126,17 @@ export default function CreateMatchModal({
                 )}
               </ModalBody>
               <ModalFooter
-                className={`pt-2 ${isIOSDevice ? "pb-5" : "pb-2"} flex items-center`}
+                className={`pt-2 ${isIOSDevice ? "pb-5" : "pb-2"} flex items-center max-[389px]:px-4`}
               >
-                <div className="w-full">
-                  <div className="flex items-center gap-6">
+                {/* 幅 390px 未満の端末(360px・375px が多い)では、文字が2行・3行に折れていた。
+                    左右の余白(ModalFooter の max-[389px]:px-4)と間隔を詰めて1段に収め、
+                    それでも収まらない幅(344px 以下)ではスイッチを2段に積む */}
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-[390px]:gap-x-6">
                     <Switch
                       name="create-match-default-victory"
                       size="md"
+                      classNames={{ label: "whitespace-nowrap" }}
                       isDisabled={isDisabled && isDefaultDefeat}
                       isSelected={isDefaultVictory}
                       onValueChange={(isSelected) => {
@@ -1146,6 +1150,7 @@ export default function CreateMatchModal({
                     <Switch
                       name="create-match-default-defeat"
                       size="md"
+                      classNames={{ label: "whitespace-nowrap" }}
                       isDisabled={isDisabled && isDefaultVictory}
                       isSelected={isDefaultDefeat}
                       onValueChange={(isSelected) => {

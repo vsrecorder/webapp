@@ -85,6 +85,13 @@ import {
   toGameInputs,
 } from "@app/utils/bo3";
 import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
+import {
+  type MatchFormValues,
+  matchFormKey,
+  readMatchEditDraft,
+  removeMatchEditDraft,
+  saveMatchEditDraft,
+} from "@app/utils/matchDraft";
 
 const SPRITE_BASE_URL = `${CDN_ORIGIN}/images/pokemon-sprites`;
 
@@ -124,6 +131,61 @@ function CardDeckName({ text }: { text: string }) {
       )}
     </div>
   );
+}
+
+// 保存済みの対戦を、入力欄の値の形にする
+function matchToFormValues(match: MatchGetResponseType): MatchFormValues {
+  // position でスロットを固定して復元する(空スロットは化けない)
+  const sprite = (slot: 1 | 2): PokemonSpriteType | null => {
+    const found = getSpriteBySlot(match.pokemon_sprites, slot);
+
+    return found
+      ? {
+          id: found.id,
+          name: "",
+          image_url: `${SPRITE_BASE_URL}/${found.id.replace(/^0+(?!$)/, "")}.png`,
+        }
+      : null;
+  };
+
+  const isDefaultVictory = match.default_victory_flg ?? false;
+  const isDefaultDefeat = match.default_defeat_flg ?? false;
+
+  const values: MatchFormValues = {
+    // BO3 / チーム戦 / BO1 は排他なので、フラグからタブを決める
+    selectedTab: match.bo3_flg ? "bo3" : match.group_match_flg ? "team" : "bo1",
+    qualifyingRoundFlg: match.qualifying_round_flg ?? false,
+    finalTournamentFlg: match.final_tournament_flg ?? false,
+    opponentsDeckInfo: match.opponents_deck_info ?? "",
+    pokemonSprite1: sprite(1),
+    pokemonSprite2: sprite(2),
+    isGoFirst: match.games?.[0]?.go_first ? "1" : "0",
+    isVictory: match.victory_flg ? "1" : "0",
+    isGroupMatchVictory: match.group_match_victory_flg ? "1" : "0",
+    // 登録済みのゲームをBO3の入力値にする(BO1でもタブ切替時に活きるよう常に入れる)
+    bo3Games: toGameInputs(match.games),
+    isDefaultVictory,
+    isDefaultDefeat,
+    yourPrizeCards: match.games?.[0]?.your_prize_cards ?? 0,
+    opponentsPrizeCards: match.games?.[0]?.opponents_prize_cards ?? 0,
+    memo: match.memo ?? "",
+    tagIds: (match.tags ?? []).map((tag) => tag.id),
+    ignoreStatsFlg: match.ignore_stats_flg ?? false,
+  };
+
+  if (!isDefaultVictory && !isDefaultDefeat) return values;
+
+  // 不戦勝/不戦敗は、画面でそう切り替えたときと同じ形にそろえる(相手情報とゲームは持たない)
+  return {
+    ...values,
+    opponentsDeckInfo: "",
+    isGoFirst: "-1",
+    isVictory: isDefaultVictory ? "1" : "0",
+    isGroupMatchVictory: isDefaultVictory ? "1" : "0",
+    bo3Games: newGameInputs(),
+    yourPrizeCards: 0,
+    opponentsPrizeCards: 0,
+  };
 }
 
 type Props = {
@@ -198,6 +260,8 @@ export default function UpdateMatchModal({
   const [isTagManaging, setIsTagManaging] = useState<boolean>(false);
 
   const [isDisabled, setIsDisabled] = useState(false);
+  // 直前の描画での不戦勝/不戦敗。切り替わったときに、相手情報・勝敗を整えるのに使う(下)
+  const [prevDefault, setPrevDefault] = useState({ isDefaultVictory, isDefaultDefeat });
 
   // 更新APIの実行中かどうか。実行中は更新ボタンを無効化し、Esc・ドラッグでも閉じられないようにする。
   // isDisabled は「不戦勝/不戦敗の選択中(相手情報の入力欄を無効化)」の意味であり、実行中フラグではない。
@@ -348,66 +412,138 @@ export default function UpdateMatchModal({
     disabled: isSubmitting,
   });
 
-  function restoreFromMatch(match: MatchGetResponseType) {
-    // BO3 / チーム戦 / BO1 は排他なので、フラグからタブを復元する
-    setSelectedTab(match.bo3_flg ? "bo3" : match.group_match_flg ? "team" : "bo1");
+  // 前回の編集(下書き)から始めたか。その旨と、元に戻すボタンを出す
+  const [isRestored, setIsRestored] = useState(false);
+  // base は保存済みの対戦の内容、untouched は開いた時点の入力欄の内容(どちらも matchFormKey の文字列)。
+  // 行の型を指定して開いたときは、メモにその行を足してあるので、2つは違う
+  const [draftKeys, setDraftKeys] = useState({ base: "", untouched: "" });
 
-    // 登録済みのゲームをBO3の入力値に復元する（BO1でもタブ切替時に活きるよう常に設定）
-    setBo3Games(toGameInputs(match.games));
+  // 入力欄をまとめて values にする
+  const applyForm = (values: MatchFormValues) => {
+    setSelectedTab(values.selectedTab);
+    setBo3Games(values.bo3Games);
 
-    setQualifyingRoundFlg(match.qualifying_round_flg ?? false);
-    setFinalTournamentFlg(match.final_tournament_flg ?? false);
+    setQualifyingRoundFlg(values.qualifyingRoundFlg);
+    setFinalTournamentFlg(values.finalTournamentFlg);
 
-    setOpponentsDeckInfo(match.opponents_deck_info ?? "");
+    setOpponentsDeckInfo(values.opponentsDeckInfo);
 
-    setIsGoFirst(match.games?.[0]?.go_first ? "1" : "0");
-    setIsVictory(match.victory_flg ? "1" : "0");
-    setIsGroupMatchVictory(match.group_match_victory_flg ? "1" : "0");
+    setIsGoFirst(values.isGoFirst);
+    setIsVictory(values.isVictory);
+    setIsGroupMatchVictory(values.isGroupMatchVictory);
 
-    setIsDefaultVictory(match.default_victory_flg ?? false);
-    setIsDefaultDefeat(match.default_defeat_flg ?? false);
+    setIsDefaultVictory(values.isDefaultVictory);
+    setIsDefaultDefeat(values.isDefaultDefeat);
+    // 利用者が切り替えたのではないので、切り替えたときの整え(勝敗を選び直させる)は走らせない。
+    // 走ると、不戦勝の対戦を閉じたあとに開いた通常の対戦で、勝敗が未選択に戻ってしまう
+    setPrevDefault({
+      isDefaultVictory: values.isDefaultVictory,
+      isDefaultDefeat: values.isDefaultDefeat,
+    });
+    setIsDisabled(values.isDefaultVictory || values.isDefaultDefeat);
 
-    setYourPrizeCards(match.games?.[0]?.your_prize_cards ?? 0);
-    setOpponentsPrizeCards(match.games?.[0]?.opponents_prize_cards ?? 0);
+    setYourPrizeCards(values.yourPrizeCards);
+    setOpponentsPrizeCards(values.opponentsPrizeCards);
 
-    setMemo(
-      focusMemoLine
-        ? ensureTemplateLine(match.memo ?? "", focusMemoLine).memo
-        : (match.memo ?? ""),
-    );
-    setTagIds((match.tags ?? []).map((tag) => tag.id));
-    setIgnoreStatsFlg(match.ignore_stats_flg ?? false);
+    setMemo(values.memo);
+    setTagIds(values.tagIds);
+    setIgnoreStatsFlg(values.ignoreStatsFlg);
+    // 管理モードのまま閉じられるので、次に開いたときへ持ち越さない
+    setIsTagManaging(false);
 
-    // position でスロットを固定して初期値を復元する(空スロットは化けない)
-    const initialSprite1 = getSpriteBySlot(match.pokemon_sprites, 1);
-    const initialSprite2 = getSpriteBySlot(match.pokemon_sprites, 2);
+    setPokemonSprite1(values.pokemonSprite1);
+    setPokemonSprite2(values.pokemonSprite2);
+  };
 
-    setPokemonSprite1(
-      initialSprite1
-        ? {
-            id: initialSprite1.id,
-            name: "",
-            image_url: `${SPRITE_BASE_URL}/${initialSprite1.id.replace(/^0+(?!$)/, "")}.png`,
-          }
-        : null,
-    );
-
-    setPokemonSprite2(
-      initialSprite2
-        ? {
-            id: initialSprite2.id,
-            name: "",
-            image_url: `${SPRITE_BASE_URL}/${initialSprite2.id.replace(/^0+(?!$)/, "")}.png`,
-          }
-        : null,
-    );
-  }
-
-  // 開くたびに対戦の内容で入力欄を復元する。effect で復元すると前回の入力での描画が
-  // 一度挟まるので、対戦と開閉を控えておき、変わったときに描画中に復元する
+  /*
+   * 開くたびに入力欄を整える。
+   *
+   * 書きかけの編集(下書き)があれば、その続きから始める。無ければ対戦の内容にする。
+   * 下書きは、書いたあとに対戦が直されていれば使わない(readMatchEditDraft)。
+   * 閉じるときには何もしない(シートを下へ引いて閉じたときは Modal の onClose を通らないので、
+   * 閉じるときの後始末には頼れない)。
+   * effect で整えると前回の入力での描画が一度挟まるので、対戦と開閉を控えておき、
+   * 変わったときに描画中に整える
+   */
   useSyncOnChange({ match, isOpen }, () => {
-    if (match && isOpen) restoreFromMatch(match);
+    if (!match || !isOpen) return;
+
+    const saved = matchToFormValues(match);
+    const base = matchFormKey(saved);
+    const draft = readMatchEditDraft(match.id, base);
+
+    const start = draft ?? saved;
+    const values = focusMemoLine
+      ? { ...start, memo: ensureTemplateLine(start.memo, focusMemoLine).memo }
+      : start;
+
+    setIsRestored(draft !== null);
+    setDraftKeys({ base, untouched: matchFormKey(draft ? saved : values) });
+    applyForm(values);
   });
+
+  // 下書きを捨てて、保存済みの対戦の内容に戻す
+  const discardDraft = () => {
+    if (!match) return;
+
+    setIsRestored(false);
+    setDraftKeys((keys) => ({ ...keys, untouched: keys.base }));
+    applyForm(matchToFormValues(match));
+  };
+
+  const formValues = useMemo<MatchFormValues>(
+    () => ({
+      selectedTab,
+      qualifyingRoundFlg,
+      finalTournamentFlg,
+      opponentsDeckInfo,
+      pokemonSprite1,
+      pokemonSprite2,
+      isGoFirst,
+      isVictory,
+      isGroupMatchVictory,
+      bo3Games,
+      isDefaultVictory,
+      isDefaultDefeat,
+      yourPrizeCards,
+      opponentsPrizeCards,
+      memo,
+      tagIds,
+      ignoreStatsFlg,
+    }),
+    [
+      selectedTab,
+      qualifyingRoundFlg,
+      finalTournamentFlg,
+      opponentsDeckInfo,
+      pokemonSprite1,
+      pokemonSprite2,
+      isGoFirst,
+      isVictory,
+      isGroupMatchVictory,
+      bo3Games,
+      isDefaultVictory,
+      isDefaultDefeat,
+      yourPrizeCards,
+      opponentsPrizeCards,
+      memo,
+      tagIds,
+      ignoreStatsFlg,
+    ],
+  );
+
+  // 開いている間は、入力が変わるたびに下書きへ残す。閉じ方・消え方によらず残るよう、そのつど書く。
+  // 保存済みの内容と同じ・開いたときのまま(行の型を足しただけ)なら、下書きは残さない
+  const matchId = match?.id ?? "";
+  useEffect(() => {
+    if (!isOpen || !matchId) return;
+
+    if (!hasChanges || matchFormKey(formValues) === draftKeys.untouched) {
+      removeMatchEditDraft(matchId);
+    } else {
+      saveMatchEditDraft(matchId, draftKeys.base, formValues);
+    }
+  }, [isOpen, matchId, formValues, hasChanges, draftKeys]);
 
   // 行の型を指定して開かれたら、メモ欄まで送り、その行の末尾にカーソルを置く。
   // iOS はタップの外からのフォーカスではキーボードを出さないが、メモ欄は見える位置に来る
@@ -449,7 +585,6 @@ export default function UpdateMatchModal({
 
   // 不戦勝/不戦敗の切り替えに合わせて相手情報・勝敗を整える。
   // effect で整えると切り替え前の入力での描画が一度挟まるので、前回の値を控えて描画中に整える
-  const [prevDefault, setPrevDefault] = useState({ isDefaultVictory, isDefaultDefeat });
   if (
     prevDefault.isDefaultVictory !== isDefaultVictory ||
     prevDefault.isDefaultDefeat !== isDefaultDefeat
@@ -604,6 +739,10 @@ export default function UpdateMatchModal({
       if (!res.ok) {
         throw new Error(await httpErrorMessage(res));
       }
+
+      // 更新した内容が次に開いたときに「前回の編集」として出てこないよう、下書きを消す
+      // (このあと書き直されても、更新で対戦の内容が変わっているので、次に開いたときには使われない)
+      if (matchId) removeMatchEditDraft(matchId);
 
       const ret: MatchUpdateResponseType = await res.json();
 
@@ -988,35 +1127,6 @@ export default function UpdateMatchModal({
         isKeyboardDismissDisabled={isSubmitting}
         isOpen={isOpen}
         onOpenChange={onOpenChange}
-        onClose={() => {
-          // 管理モードのまま閉じられるので、次に開いたときへ持ち越さないよう解除する
-          setIsTagManaging(false);
-
-          setSelectedTab("bo1");
-
-          setQualifyingRoundFlg(false);
-          setFinalTournamentFlg(false);
-
-          setOpponentsDeckInfo("");
-
-          setIsGoFirst("-1");
-          setIsVictory("-1");
-          setIsGroupMatchVictory("-1");
-
-          setIsDefaultVictory(false);
-          setIsDefaultDefeat(false);
-
-          setYourPrizeCards(0);
-          setOpponentsPrizeCards(0);
-
-          setMemo("");
-          setIgnoreStatsFlg(false);
-
-          setIsDisabled(false);
-
-          setPokemonSprite1(null);
-          setPokemonSprite2(null);
-        }}
         hideCloseButton
         /*
          * --visual-viewport-height は HeroUI が wrapper に付ける「実際に見えている高さ」。
@@ -1070,6 +1180,21 @@ export default function UpdateMatchModal({
                 data-keyboard-scroll-container
                 className="flex flex-col gap-0 px-1 py-1 pb-0 overflow-y-auto"
               >
+                {isRestored && (
+                  <div className="mx-1 mb-2 flex items-center justify-between gap-2 rounded-xl bg-default-100 py-1 pl-3 pr-1">
+                    <span className="text-tiny text-default-600">前回の編集の続きです</span>
+                    <Button
+                      size="sm"
+                      variant="light"
+                      isDisabled={isSubmitting}
+                      className="shrink-0 font-bold"
+                      onPress={discardDraft}
+                    >
+                      元に戻す
+                    </Button>
+                  </div>
+                )}
+
                 <Tabs
                   fullWidth
                   size="sm"
@@ -1129,12 +1254,16 @@ export default function UpdateMatchModal({
                   </div>
                 )}
               </ModalBody>
-              <ModalFooter className="pt-2 pb-2 flex items-center">
-                <div className="w-full">
-                  <div className="flex items-center gap-6">
+              <ModalFooter className="pt-2 pb-2 flex items-center max-[389px]:px-4">
+                {/* 幅 390px 未満の端末(360px・375px が多い)では、文字が2行・3行に折れていた。
+                    左右の余白(ModalFooter の max-[389px]:px-4)と間隔を詰めて1段に収め、
+                    それでも収まらない幅(344px 以下)ではスイッチを2段に積む */}
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-[390px]:gap-x-6">
                     <Switch
                       name="update-match-default-victory"
                       size="md"
+                      classNames={{ label: "whitespace-nowrap" }}
                       isDisabled={isDisabled && isDefaultDefeat}
                       isSelected={isDefaultVictory}
                       onValueChange={(isSelected) => {
@@ -1148,6 +1277,7 @@ export default function UpdateMatchModal({
                     <Switch
                       name="update-match-default-defeat"
                       size="md"
+                      classNames={{ label: "whitespace-nowrap" }}
                       isDisabled={isDisabled && isDefaultVictory}
                       isSelected={isDefaultDefeat}
                       onValueChange={(isSelected) => {

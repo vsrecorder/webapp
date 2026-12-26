@@ -3,11 +3,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   MATCH_DRAFTS_KEY,
+  MATCH_EDIT_DRAFTS_KEY,
   clearMatchDrafts,
   emptyMatchForm,
+  matchFormKey,
   readMatchDraft,
+  readMatchEditDraft,
   removeMatchDraft,
+  removeMatchEditDraft,
   saveMatchDraft,
+  saveMatchEditDraft,
 } from "@app/utils/matchDraft";
 
 const withMemo = (memo: string) => ({ ...emptyMatchForm(), memo });
@@ -77,6 +82,30 @@ describe("matchDraft", () => {
 
     clearMatchDrafts();
     expect(window.localStorage.getItem(MATCH_DRAFTS_KEY)).toBeNull();
+  });
+
+  it("編集の下書きは対戦ごとに持ち、書いたあとに対戦が直されていたら出さない", () => {
+    const saved = withMemo("");
+    const base = matchFormKey(saved);
+    saveMatchEditDraft("m1", base, withMemo("a"));
+
+    expect(readMatchEditDraft("m1", base)?.memo).toBe("a");
+    expect(readMatchEditDraft("m2", base)).toBeNull();
+    expect(readMatchEditDraft("m1", matchFormKey({ ...saved, opponentsDeckInfo: "x" }))).toBeNull();
+    // 追加の下書きとは別に持つ
+    expect(readMatchDraft("m1")).toBeNull();
+
+    removeMatchEditDraft("m1");
+    expect(window.localStorage.getItem(MATCH_EDIT_DRAFTS_KEY)).toBeNull();
+  });
+
+  it("すべて消すと、編集の下書きも消える", () => {
+    saveMatchDraft("r1", withMemo("a"));
+    saveMatchEditDraft("m1", "base", withMemo("b"));
+
+    clearMatchDrafts();
+    expect(window.localStorage.getItem(MATCH_DRAFTS_KEY)).toBeNull();
+    expect(window.localStorage.getItem(MATCH_EDIT_DRAFTS_KEY)).toBeNull();
   });
 
   it("壊れたもの・形の違うものは、無いものとして扱い、上から書き直せる", () => {

@@ -1,9 +1,9 @@
 /*
- * 対戦の追加モーダル(CreateMatchModal)の、書きかけの入力(下書き)。
+ * 対戦の追加モーダル(CreateMatchModal)・編集モーダル(UpdateMatchModal)の、書きかけの入力(下書き)。
  *
  * シートを下へ引いて閉じた、ページが読み込み直された、アプリが裏で終了した、といったときに、
- * 打った内容(相手のデッキ・サイド・メモなど)が消えないよう、記録ごとに端末(localStorage)へ残す。
- * 次に同じ記録で開いたときに続きから入力でき、保存できたら消す。
+ * 打った内容(相手のデッキ・サイド・メモなど)が消えないよう、端末(localStorage)へ残す。
+ * 追加は記録ごと、編集は対戦ごとに持つ。次に開いたときに続きから入力でき、保存できたら消す。
  *
  * 端末の中だけのもので、サーバへは送らない。ログアウト・退会のときにまとめて消す(clearMatchDrafts)。
  */
@@ -12,11 +12,12 @@ import { GameInput, newGameInputs } from "@app/utils/bo3";
 import { readLocalStorage, writeLocalStorage } from "@app/utils/localStorageStore";
 
 export const MATCH_DRAFTS_KEY = "vsrec:match-drafts";
+export const MATCH_EDIT_DRAFTS_KEY = "vsrec:match-edit-drafts";
 
 // 残しておく期間。大会の翌日に思い出して続きを書く、くらいまでは残す
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
-// 残しておく記録の数。超えたら古いものから消す
+// 残しておく数(追加は記録の数、編集は対戦の数)。超えたら古いものから消す
 const MAX_DRAFTS = 5;
 
 // 対戦の追加モーダルの入力値。勝敗と先攻/後攻は、未選択が "-1"
@@ -77,7 +78,12 @@ export function hasMatchInput(values: MatchFormValues): boolean {
   );
 }
 
-type StoredDraft = { savedAt: number; values: MatchFormValues };
+/*
+ * base は編集の下書きだけが持つ。下書きを書いたときの、保存済みの対戦の内容(入力値の形にして文字列にしたもの)。
+ * 開いたときの対戦の内容と違えば、別の端末などで対戦が直されているので、その下書きは使わない
+ * (古い内容の上に書いた変更で、新しい内容を黙って上書きしないため)
+ */
+type StoredDraft = { savedAt: number; values: MatchFormValues; base?: string };
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -114,9 +120,9 @@ function isMatchFormValues(v: unknown): v is MatchFormValues {
   });
 }
 
-// 期限内で形の正しい下書きだけを返す(記録の ID → 下書き)
-function readDrafts(now: number): Record<string, StoredDraft> {
-  const raw = readLocalStorage(MATCH_DRAFTS_KEY);
+// 期限内で形の正しい下書きだけを返す(記録か対戦の ID → 下書き)
+function readDrafts(key: string, now: number): Record<string, StoredDraft> {
+  const raw = readLocalStorage(key);
   if (!raw) return {};
 
   let parsed: unknown;
@@ -133,24 +139,40 @@ function readDrafts(now: number): Record<string, StoredDraft> {
         isObject(entry[1]) &&
         typeof entry[1].savedAt === "number" &&
         now - entry[1].savedAt < MAX_AGE_MS &&
+        (entry[1].base === undefined || typeof entry[1].base === "string") &&
         isMatchFormValues(entry[1].values),
     ),
   );
 }
 
-function storeDrafts(drafts: Record<string, StoredDraft>): void {
+function storeDrafts(key: string, drafts: Record<string, StoredDraft>): void {
   const entries = Object.entries(drafts)
     .sort(([, a], [, b]) => b.savedAt - a.savedAt)
     .slice(0, MAX_DRAFTS);
 
   writeLocalStorage(
-    MATCH_DRAFTS_KEY,
+    key,
     entries.length > 0 ? JSON.stringify(Object.fromEntries(entries)) : null,
   );
 }
 
+function putDraft(key: string, id: string, draft: Omit<StoredDraft, "savedAt">): void {
+  const now = Date.now();
+  storeDrafts(key, { ...readDrafts(key, now), [id]: { ...draft, savedAt: now } });
+}
+
+function dropDraft(key: string, id: string): void {
+  const drafts = readDrafts(key, Date.now());
+  if (!(id in drafts)) return;
+
+  delete drafts[id];
+  storeDrafts(key, drafts);
+}
+
+// ---- 対戦の追加(記録ごと) ----
+
 export function readMatchDraft(recordId: string): MatchFormValues | null {
-  return readDrafts(Date.now())[recordId]?.values ?? null;
+  return readDrafts(MATCH_DRAFTS_KEY, Date.now())[recordId]?.values ?? null;
 }
 
 // 入力値を下書きとして残す。何も入力されていなければ、残っている下書きを消す
@@ -160,18 +182,39 @@ export function saveMatchDraft(recordId: string, values: MatchFormValues): void 
     return;
   }
 
-  const now = Date.now();
-  storeDrafts({ ...readDrafts(now), [recordId]: { savedAt: now, values } });
+  putDraft(MATCH_DRAFTS_KEY, recordId, { values });
 }
 
 export function removeMatchDraft(recordId: string): void {
-  const drafts = readDrafts(Date.now());
-  if (!(recordId in drafts)) return;
+  dropDraft(MATCH_DRAFTS_KEY, recordId);
+}
 
-  delete drafts[recordId];
-  storeDrafts(drafts);
+// ---- 対戦の編集(対戦ごと) ----
+
+// 入力値を比べる・base に使うための文字列
+export function matchFormKey(values: MatchFormValues): string {
+  const empty = emptyMatchForm();
+
+  // 項目の順番によらず同じ文字列になるよう、決まった順に並べる
+  return JSON.stringify((Object.keys(empty) as (keyof MatchFormValues)[]).map((key) => values[key]));
+}
+
+// base(保存済みの対戦の内容)の上に書いた下書きを返す。対戦がそのあと直されていれば返さない
+export function readMatchEditDraft(matchId: string, base: string): MatchFormValues | null {
+  const draft = readDrafts(MATCH_EDIT_DRAFTS_KEY, Date.now())[matchId];
+
+  return draft && draft.base === base ? draft.values : null;
+}
+
+export function saveMatchEditDraft(matchId: string, base: string, values: MatchFormValues): void {
+  putDraft(MATCH_EDIT_DRAFTS_KEY, matchId, { values, base });
+}
+
+export function removeMatchEditDraft(matchId: string): void {
+  dropDraft(MATCH_EDIT_DRAFTS_KEY, matchId);
 }
 
 export function clearMatchDrafts(): void {
   writeLocalStorage(MATCH_DRAFTS_KEY, null);
+  writeLocalStorage(MATCH_EDIT_DRAFTS_KEY, null);
 }

@@ -876,7 +876,7 @@ export default function CityleagueResults({
                 <br />
                 大会の結果は、登録され次第ここに表示されます。
               </p>
-              <p className="text-xs text-default-300 mt-1">結果の登録をお待ちください</p>
+              <p className="text-xs text-default-400 mt-1">結果の登録をお待ちください</p>
             </div>
           ) : (
             <div className="flex flex-col gap-2">
@@ -887,7 +887,7 @@ export default function CityleagueResults({
                 シティリーグは年に数回、特定の期間に集中して開催されます。
                 現在は開催期間外か、まだ結果が登録されていない可能性があります。
               </p>
-              <p className="text-xs text-default-300 mt-1">次のシーズン開幕をお楽しみに</p>
+              <p className="text-xs text-default-400 mt-1">次のシーズン開幕をお楽しみに</p>
             </div>
           )}
         </div>

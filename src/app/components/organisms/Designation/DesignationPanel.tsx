@@ -525,7 +525,7 @@ export default function DesignationPanel({
                         max={selected.criteria_value}
                       />
                     </div>
-                    <span className="text-[0.625rem] font-bold text-default-300">または</span>
+                    <span className="text-[0.625rem] font-bold text-default-400">または</span>
                     <div className="flex flex-col items-center gap-1.5 w-full rounded-xl bg-default-50 p-2">
                       <span className="text-[0.625rem] font-bold text-default-400">
                         今シーズン単独で{selected.standalone_threshold}件以上記録した場合
@@ -669,7 +669,7 @@ export default function DesignationPanel({
               <span className="text-[0.6875rem] font-black text-default-500">
                 ランク別の在籍割合
               </span>
-              <span className="text-[0.5625rem] text-default-300">
+              <span className="text-[0.5625rem] text-default-400">
                 モンスターボール級以上のユーザーが対象
               </span>
             </div>

@@ -457,7 +457,7 @@ export default function NotificationBell({ userId, initialNotifications }: Props
                     <span className="text-tiny text-default-400 line-clamp-2 wrap-anywhere">
                       {notification.body}
                     </span>
-                    <span className="text-tiny text-default-300">
+                    <span className="text-tiny text-default-400">
                       {formatRelativeTime(notification.created_at)}
                     </span>
                   </div>

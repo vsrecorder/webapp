@@ -132,7 +132,7 @@ function ListPreview({ vm }: { vm: ViewModel }) {
 
   return (
     <Card className="w-full">
-      <div className="flex flex-col gap-1.5 px-3 py-3">
+      <div className="flex flex-col gap-1.5 px-3 pt-3">
         <div className="flex justify-end">
           <span className="flex items-center gap-1 whitespace-nowrap text-tiny text-default-400">
             <LuCalendar className="text-xs" />
@@ -140,7 +140,9 @@ function ListPreview({ vm }: { vm: ViewModel }) {
           </span>
         </div>
 
-        <div className="flex items-center gap-3">
+        {/* 間隔の詰め方は本物(DeckCard のリスト表示)と同じ。幅 360px 未満では詰めて、
+            戦績が切れないだけの幅を文字の列に回す */}
+        <div className="flex items-center gap-3 max-[359px]:gap-1.5">
           <Sprites
             spriteIds={vm.spriteIds}
             bob={vm.bob}
@@ -191,17 +193,23 @@ function ListPreview({ vm }: { vm: ViewModel }) {
               <span className="truncate text-tiny text-default-400">
                 {stats.matchCount}戦{stats.wins}勝{stats.losses}敗
               </span>
-              <KizunaLevelInline level={vm.kizunaLevel} />
+              <KizunaLevelInline level={vm.kizunaLevel} compactOnNarrow />
             </div>
             <KizunaLevelBar level={vm.kizunaLevel} />
           </div>
+        </div>
+      </div>
 
-          <span
-            aria-hidden="true"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-default-100 text-default-400"
-          >
-            <LuChevronDown className="text-lg" />
-          </span>
+      {/* 開閉ボタンは本物と同じく下端に横幅いっぱいで置く。行の右端に丸いボタンを置くと、
+          その分だけ文字の列が狭くなり、本物では収まる戦績が見本でだけ「…」で切れる
+          (幅 390px でも「48戦30勝1…」になっていた)。見本なので押せない。 */}
+      <div className="px-3 pt-2 pb-3">
+        <div
+          aria-hidden
+          className="flex w-full cursor-default items-center justify-center gap-1 rounded-lg bg-default-100 px-3 py-2 font-bold text-tiny text-default-600"
+        >
+          デッキコード・戦績を見る
+          <LuChevronDown aria-hidden className="text-base" />
         </div>
       </div>
     </Card>

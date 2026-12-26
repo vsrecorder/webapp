@@ -614,8 +614,12 @@ export default function KizunaDeckEstimator({ userId, onNoDecks }: Props) {
                   </span>
 
                   <span className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span className="truncate text-sm font-bold lg:text-base">
+                    {/* バッジが名前と並びきらないときは、名前を削らずバッジを次の行へ落とす。
+                        折り返さないと、いちばん見せたい先頭の行だけ名前が「バシャド…」と
+                        切れる(幅 360px・6文字の名前で起きていた)。名前だけで1行を超える
+                        ときは、これまでどおり末尾を省く。 */}
+                    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="max-w-full truncate text-sm font-bold lg:text-base">
                         {deck.name}
                       </span>
                       {/* 記録が最も多いデッキ＝いちばん長く歩いてきた相手。最初に目を留めさせる */}

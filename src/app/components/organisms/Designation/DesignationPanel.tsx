@@ -136,7 +136,7 @@ function DesignationTile({
     <button
       type="button"
       onClick={() => onSelect(item)}
-      className={`relative flex w-full flex-col items-center gap-1 p-2 rounded-xl text-center transition-transform active:scale-95 ${
+      className={`relative flex w-full flex-col items-center gap-1 px-0.5 py-2 rounded-xl text-center transition-transform active:scale-95 ${
         isCurrent
           ? "bg-warning/15 ring-2 ring-warning"
           : item.achieved
@@ -162,9 +162,14 @@ function DesignationTile({
       ) : (
         <LuLock className="w-5 h-5 text-default-300" />
       )}
+      {/* 名前は省かずに全部出す。5文字の「レギュラー」「レジェンド」は 40px 要るが、
+          左右の余白が 8px だった頃は内側が 33px(幅 375px)しかなく「レギュ…」と切れていた。
+          余白を詰めたうえで折り返さず中央に置き、ごく狭い端末で内側を数 px 超えるぶんは
+          タイルの余白・隣との隙間へ左右均等にはみ出させる(flex の中央寄せは両側へ均等に出る)。
+          鍵のかかった段階の文字色は default-400。default-300 は明るい配色だとほぼ見えない。 */}
       <span
-        className={`w-full truncate text-[0.5rem] font-bold leading-tight ${
-          item.achieved ? "text-default-600" : "text-default-300"
+        className={`flex w-full justify-center whitespace-nowrap text-[0.5rem] font-bold leading-tight ${
+          item.achieved ? "text-default-600" : "text-default-400"
         }`}
       >
         {item.name}

@@ -85,7 +85,7 @@ export default function DesignationPanelSkeleton({
         </div>
 
         {/* 称号ラダー。実カードは「5枚の行 → 折り返しの▼ → 5枚の行」で、
-            タイルは p-2 + 絵文字(20px) + gap-1 + 名前(text-[0.5rem] = 10px) の 50px(px はルート16px時)。
+            タイルは py-2 + 絵文字(20px) + gap-1 + 名前(text-[0.5rem] = 10px) の 50px(px はルート16px時)。
             グリッドで並べると▼の行が抜けて高さがズレるので、同じ行構成で組む */}
         <div className="flex flex-col gap-1">
           <DesignationLadderRowSkeleton />

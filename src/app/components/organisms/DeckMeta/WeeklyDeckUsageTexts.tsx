@@ -36,7 +36,8 @@ export function WeeklyDeckUsageBetaNote() {
 // 母集団の下に置く集計方法の注記(狭い端末では5行→7行に折り返す)
 export function WeeklyDeckUsageNotes() {
   return (
-    <span className="text-[0.625rem] text-default-300 leading-snug text-center">
+    // default-300 は明るい配色の白地だとほぼ見えない(コントラスト比 約1.4)ので使わない
+    <span className="text-[0.625rem] text-default-400 leading-snug text-center">
       ※スタンダードの記録のみを集計しています
       <br />
       ※自分・相手それぞれのデッキを1件として

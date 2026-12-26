@@ -45,6 +45,7 @@ export function formatAchievedAt(dateStr: string): string {
 
 // マイルストーンバッジ(例:「駆け出しユーザー」「駆け出しビルダー」「駆け出しバトラー」)は
 // タイル幅が狭く折り返しが不格好になるため、決まった区切り位置で明示的に改行して2行で見せる。
+// 2行に収まるかはタイルの内側の幅で決まる(4文字 = 44px が要る)。BADGE_TILE_PADDING を参照。
 const BADGE_NAME_SUFFIXES = ["ユーザー", "ビルダー", "バトラー"];
 
 export function renderBadgeName(name: string) {
@@ -61,6 +62,16 @@ export function renderBadgeName(name: string) {
 
   return name;
 }
+
+/*
+ * タイルの余白。左右は 4px に詰めてある。
+ *
+ * 左右も 12px(p-3)だった頃は、4列に並ぶと内側が 44px に届かず(幅 375px で 43px)、
+ * 「駆け出し」「ユーザー」の各行がさらに割れて「駆け出／し／ユーザ／ー」の4行になっていた。
+ * 4px なら幅 320px でも内側が 44px を超え、どの名前も2行に収まる。
+ * 骨格(BadgeTileSkeleton)も同じ余白でないと、名前の行数がずれて高さが合わない。
+ */
+const BADGE_TILE_PADDING = "px-1 py-3";
 
 export function BadgeTile({
   badge,
@@ -81,7 +92,7 @@ export function BadgeTile({
     <button
       type="button"
       onClick={() => onSelect(badge)}
-      className={`flex w-full flex-col items-center gap-1.5 p-3 rounded-xl text-center transition-transform active:scale-95 ${
+      className={`flex w-full flex-col items-center gap-1.5 ${BADGE_TILE_PADDING} rounded-xl text-center transition-transform active:scale-95 ${
         badge.achieved ? "bg-warning/10" : "bg-default-100"
       }`}
       aria-label={`${badge.name}の詳細を見る`}
@@ -131,9 +142,9 @@ export function BadgeTile({
 // BadgeTile と同じ構造(アイコン円+テキスト+進捗バー+件数)のプレースホルダー。
 // 高さがBadgeTileの実サイズとズレるとロード完了時にガタつくため、内訳を揃えている。
 //
-// バッジ名の行数はタイル幅で変わる(320px 幅では4行、412px 以上では2行になる)ので、
-// 高さを px で固定すると特定の画面幅でしか合わない。代表的なバッジ名を実タイルと同じ
-// 文字サイズ・行間で invisible に置き、折り返しの計算をブラウザに任せて高さを決める。
+// バッジ名の行数はタイル幅で変わりうるので、高さを px で固定すると特定の画面幅でしか
+// 合わない。代表的なバッジ名を実タイルと同じ文字サイズ・行間・余白で invisible に置き、
+// 折り返しの計算をブラウザに任せて高さを決める。
 // nameSample には、その行に並ぶバッジのうち一番背が高くなる名前を渡すこと
 // (行の高さは一番背の高いタイルで決まるため)。
 export function BadgeTileSkeleton({
@@ -142,7 +153,9 @@ export function BadgeTileSkeleton({
   nameSample?: string;
 }) {
   return (
-    <div className="flex flex-col items-center gap-1.5 p-3 rounded-xl bg-default-100">
+    <div
+      className={`flex flex-col items-center gap-1.5 ${BADGE_TILE_PADDING} rounded-xl bg-default-100`}
+    >
       <div className="w-11 h-11 rounded-full bg-default-200 animate-pulse" />
       <div className="relative w-full">
         <span

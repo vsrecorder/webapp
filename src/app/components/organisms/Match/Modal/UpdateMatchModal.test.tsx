@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import UpdateMatchModal from "@app/components/organisms/Match/Modal/UpdateMatchModal";
 
 import { MatchGetResponseType } from "@app/types/match";
+import { MATCH_EDIT_DRAFTS_KEY } from "@app/utils/matchDraft";
 
 vi.mock("next-auth/react", () => ({
   useSession: () => ({ data: { user: { id: "u1" } }, status: "authenticated" }),
@@ -41,6 +42,8 @@ globalThis.IntersectionObserver = class {
 afterEach(() => {
   cleanup();
   refreshRecordingNow.mockClear();
+  // 書きかけの編集(下書き)を次のテストへ持ち越さない
+  window.localStorage.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -311,5 +314,210 @@ describe("UpdateMatchModal をメモの行の型を指定して開く", () => {
     expect((await memoBox()).value).toBe("事故");
     await new Promise((resolve) => setTimeout(resolve, 600));
     expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+});
+
+describe("UpdateMatchModal を続けて開く", () => {
+  // シートを下へ引いて閉じたときは、Modal の onClose を通らない(isOpen だけが false になる)
+  it("不戦勝の対戦を閉じたあとに通常の対戦を開いても、その対戦の勝敗が選ばれている", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("[]", { headers: json })));
+    const walkover = {
+      ...bo1Match("m1", {}),
+      default_victory_flg: true,
+      opponents_deck_info: "",
+      games: [],
+    } as unknown as MatchGetResponseType;
+    const { rerender } = render(modalElement(walkover));
+    await waitFor(() =>
+      expect((screen.getByRole("switch", { name: "不戦勝" }) as HTMLInputElement).checked).toBe(true),
+    );
+
+    rerender(modalElement(walkover, false));
+    rerender(modalElement(bo1Match("m2", {}), true));
+
+    await waitFor(() =>
+      expect((screen.getByRole("switch", { name: "不戦勝" }) as HTMLInputElement).checked).toBe(false),
+    );
+    // 勝敗・先攻/後攻が未選択に戻っていると、メモを直しても更新できない
+    expect(isDisabled(updateButton())).toBe(true);
+    fireEvent.change(await screen.findByPlaceholderText("対戦のメモを残そう"), {
+      target: { value: "メモ" },
+    });
+    await waitFor(() => expect(isDisabled(updateButton())).toBe(false));
+  });
+});
+
+/*
+ * 書きかけの編集(下書き)。シートを下へ引いて閉じた・ページが読み込み直されたあとでも、
+ * 同じ対戦を開けば続きから編集できる。
+ */
+describe("UpdateMatchModal の下書き", () => {
+  const RESTORED = "前回の編集の続きです";
+  const LINE = "次に試すこと：";
+  const memoBox = async () =>
+    (await screen.findByPlaceholderText("対戦のメモを残そう")) as HTMLTextAreaElement;
+  const typeMemo = async (value: string) =>
+    fireEvent.change(await memoBox(), { target: { value } });
+  const stored = () => window.localStorage.getItem(MATCH_EDIT_DRAFTS_KEY);
+  const stubOk = (respond?: () => Response) =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) =>
+        init?.method === "PUT" && respond ? respond() : new Response("[]", { headers: json }),
+      ),
+    );
+
+  const original = Element.prototype.scrollIntoView;
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+  afterEach(() => {
+    Element.prototype.scrollIntoView = original;
+  });
+
+  it("閉じて開き直すと、続きから編集でき、そのまま更新できる", async () => {
+    stubOk();
+    const match = bo1Match("m1", {});
+    const { rerender } = render(modalElement(match));
+    expect((await memoBox()).value).toBe("");
+    expect(screen.queryByText(RESTORED)).toBeNull();
+
+    await typeMemo("先に進化された");
+    rerender(modalElement(match, false));
+    rerender(modalElement(match, true));
+
+    await screen.findByText(RESTORED);
+    expect((await memoBox()).value).toBe("先に進化された");
+    expect(isDisabled(updateButton())).toBe(false);
+  });
+
+  it("ページが読み込み直されても残る。別の対戦には出さない", async () => {
+    stubOk();
+    render(modalElement(bo1Match("m1", {})));
+    await typeMemo("途中のメモ");
+    cleanup();
+
+    render(modalElement(bo1Match("m2", {})));
+    expect((await memoBox()).value).toBe("");
+    expect(screen.queryByText(RESTORED)).toBeNull();
+    cleanup();
+
+    render(modalElement(bo1Match("m1", {})));
+    await screen.findByText(RESTORED);
+    expect((await memoBox()).value).toBe("途中のメモ");
+  });
+
+  it("開いただけ・元の内容に打ち直しただけでは、下書きを残さない", async () => {
+    stubOk();
+    render(modalElement(bo1Match("m1", {})));
+    await memoBox();
+    expect(stored()).toBeNull();
+
+    await typeMemo("a");
+    expect(stored()).not.toBeNull();
+    await typeMemo("");
+    expect(stored()).toBeNull();
+  });
+
+  it("下書きを書いたあとに対戦が直されていたら、下書きは使わない", async () => {
+    stubOk();
+    render(modalElement(bo1Match("m1", {})));
+    await typeMemo("古い内容の上に書いたメモ");
+    cleanup();
+
+    // 別の端末で相手のデッキが直された
+    const changed = { ...bo1Match("m1", {}), opponents_deck_info: "ドラパルトex" };
+    render(modalElement(changed as MatchGetResponseType));
+    expect((await memoBox()).value).toBe("");
+    expect(screen.queryByText(RESTORED)).toBeNull();
+    await waitFor(() => expect(stored()).toBeNull());
+  });
+
+  it("「元に戻す」で保存済みの内容に戻り、下書きは消える", async () => {
+    stubOk();
+    render(modalElement(bo1Match("m1", {})));
+    await typeMemo("いらない変更");
+    cleanup();
+
+    render(modalElement(bo1Match("m1", {})));
+    await screen.findByText(RESTORED);
+    fireEvent.click(screen.getByRole("button", { name: "元に戻す" }));
+
+    await waitFor(() => expect(screen.queryByText(RESTORED)).toBeNull());
+    expect((await memoBox()).value).toBe("");
+    expect(stored()).toBeNull();
+    expect(isDisabled(updateButton())).toBe(true);
+  });
+
+  it("更新できたら下書きは残らない。失敗したら残す", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let failing = true;
+    stubOk(() =>
+      failing
+        ? new Response(JSON.stringify({ message: "x" }), { status: 500, headers: json })
+        : new Response(JSON.stringify(bo1Match("m1", {})), { headers: json }),
+    );
+    render(modalElement(bo1Match("m1", {})));
+    await typeMemo("メモ");
+
+    fireEvent.click(updateButton());
+    await waitFor(() => expect(isDisabled(updateButton())).toBe(false));
+    expect(stored()).not.toBeNull();
+
+    failing = false;
+    fireEvent.click(updateButton());
+    await waitFor(() => expect(refreshRecordingNow).toHaveBeenCalled());
+    expect(stored()).toBeNull();
+  });
+
+  it("行の型を指定して開いただけでは残さない。その行に書き足したら残す", async () => {
+    stubOk();
+    render(modalElement(bo1Match("m1", {}), true, LINE));
+    expect((await memoBox()).value).toBe(LINE);
+    expect(stored()).toBeNull();
+
+    await typeMemo(LINE + "ベンチを絞る");
+    cleanup();
+
+    render(modalElement(bo1Match("m1", {})));
+    await screen.findByText(RESTORED);
+    expect((await memoBox()).value).toBe(LINE + "ベンチを絞る");
+  });
+
+  it("行の型を指定して開き、足された行を消して元の内容に戻したら、下書きを残さない", async () => {
+    stubOk();
+    render(modalElement(bo1Match("m1", {}), true, LINE));
+    await typeMemo(LINE + "a");
+    expect(stored()).not.toBeNull();
+
+    await typeMemo("");
+    expect(stored()).toBeNull();
+  });
+
+  it("不戦勝に切り替えた下書きは、そのまま更新できる形で戻る", async () => {
+    let body: { default_victory_flg?: boolean; victory_flg?: boolean; games?: unknown[] } = {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === "PUT") {
+          body = JSON.parse(String(init.body));
+          return new Response(JSON.stringify(bo1Match("m1", {})), { headers: json });
+        }
+        return new Response("[]", { headers: json });
+      }),
+    );
+    const lost = { ...bo1Match("m1", {}), victory_flg: false } as MatchGetResponseType;
+    render(modalElement(lost));
+    fireEvent.click(await screen.findByRole("switch", { name: "不戦勝" }));
+    await waitFor(() => expect(isDisabled(updateButton())).toBe(false));
+    cleanup();
+
+    render(modalElement(lost));
+    await screen.findByText(RESTORED);
+    expect((screen.getByRole("switch", { name: "不戦勝" }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(updateButton());
+    await waitFor(() => expect(body.default_victory_flg).toBe(true));
+    expect(body.victory_flg).toBe(true);
+    expect(body.games).toEqual([]);
   });
 });

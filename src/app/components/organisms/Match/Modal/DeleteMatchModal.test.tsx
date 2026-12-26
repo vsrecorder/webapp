@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import DeleteMatchModal from "@app/components/organisms/Match/Modal/DeleteMatchModal";
 
 import { MatchGetResponseType } from "@app/types/match";
+import { emptyMatchForm, readMatchEditDraft, saveMatchEditDraft } from "@app/utils/matchDraft";
 
 // 取り直しはサーバーアクションを呼ぶので、呼んだことだけを見る
 const { refreshRecordingNow } = vi.hoisted(() => ({ refreshRecordingNow: vi.fn() }));
@@ -19,6 +20,7 @@ vi.mock("@heroui/react", async (importOriginal) => ({
 
 afterEach(() => {
   cleanup();
+  window.localStorage.clear();
   refreshRecordingNow.mockClear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -60,6 +62,23 @@ describe("DeleteMatchModal", () => {
 
     await waitFor(() => expect(refreshRecordingNow).toHaveBeenCalledTimes(1));
     expect(setMatches.mock.calls[0][0]([match, other])).toEqual([other]);
+  });
+
+  it("削除できたら、その対戦の書きかけの編集を端末に残さない。失敗したら残す", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const draft = { ...emptyMatchForm(), memo: "書きかけ" };
+    saveMatchEditDraft("m1", "base", draft);
+    saveMatchEditDraft("m2", "base", draft);
+
+    await pressDelete(500);
+    await waitFor(() => expect(console.error).toHaveBeenCalled());
+    expect(readMatchEditDraft("m1", "base")).not.toBeNull();
+    cleanup();
+
+    await pressDelete(200);
+    await waitFor(() => expect(refreshRecordingNow).toHaveBeenCalledTimes(1));
+    expect(readMatchEditDraft("m1", "base")).toBeNull();
+    expect(readMatchEditDraft("m2", "base")).not.toBeNull();
   });
 
   it("削除に失敗したら、一覧も記録中の勝敗もそのままにする", async () => {

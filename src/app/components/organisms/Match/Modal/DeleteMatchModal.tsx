@@ -12,6 +12,7 @@ import { MatchGetResponseType } from "@app/types/match";
 import { refreshKizuna } from "@app/utils/kizunaClient";
 import { refreshRecordingNow } from "@app/utils/recordingNowClient";
 import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
+import { removeMatchEditDraft } from "@app/utils/matchDraft";
 
 type Props = {
   match: MatchGetResponseType | null;
@@ -52,6 +53,9 @@ export default function DeleteMatchModal({
       if (!res.ok) {
         throw new Error(await httpErrorMessage(res));
       }
+
+      // 消した対戦の、書きかけの編集を端末に残さない
+      if (match) removeMatchEditDraft(match.id);
 
       if (toastId) {
         closeToast(toastId);

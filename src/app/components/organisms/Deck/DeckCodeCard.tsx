@@ -76,7 +76,7 @@ export default function DeckCodeCard({
     // CTAではなくグレーアウトした非活性の案内を出す
     if (isArchived) {
       return (
-        <div className="w-full flex flex-col items-center gap-2 rounded-xl border-2 border-dashed border-default-200 bg-default-50 px-4 py-6 text-default-300">
+        <div className="w-full flex flex-col items-center gap-2 rounded-xl border-2 border-dashed border-default-200 bg-default-50 px-4 py-6 text-default-400">
           <div className="w-10 h-10 rounded-full bg-default-100 flex items-center justify-center">
             <LuLayers className="text-xl" />
           </div>

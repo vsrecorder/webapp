@@ -752,7 +752,7 @@ export default function WeeklyDeckUsageTrendPanel() {
           </div>
         )}
 
-        <span className="block text-[0.625rem] text-default-300 leading-snug text-left">
+        <span className="block text-[0.625rem] text-default-400 leading-snug text-left">
           ※週ごとの使用率ランキングの順位を線でつないでいます
           <br />※{limit}位より下の週は、線が下端の外へ抜けて表示されます
           <br />

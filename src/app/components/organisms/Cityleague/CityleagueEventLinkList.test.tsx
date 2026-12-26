@@ -47,6 +47,26 @@ describe("CityleagueEventLinkList", () => {
     ).toBe("/cityleague_results/dates/2026-09-26");
   });
 
+  // 幅 360px では日付・件数・リンクが1行に入りきらず、「2026年12月26／日」「21／件」
+  // 「…まとめて見／る」と3つとも途中で割れていた。寸法は jsdom では測れないので、
+  // 途中で折らない指定と、狭い幅で文言を短くする指定を確かめる
+  it("見出しの行の日付・件数・リンクは途中で折らず、狭い幅ではリンクの「この日の」を省く", () => {
+    render(<CityleagueEventLinkList events={EVENTS} />);
+
+    const heading = screen.getByRole("heading", { name: "2026年9月26日" });
+    expect(heading.className).toContain("whitespace-nowrap");
+    expect(screen.getByText("2件").className).toContain("whitespace-nowrap");
+    // 入りきらないときは、リンクだけ次の行へ落とす
+    expect(heading.parentElement!.className).toContain("flex-wrap");
+
+    const link = screen.getByRole("link", { name: "この日の結果をまとめて見る" });
+    expect(link.className).toContain("whitespace-nowrap");
+    // 省くのは見た目だけ。読み上げは全文のまま
+    expect(link.getAttribute("aria-label")).toBe("この日の結果をまとめて見る");
+    expect(screen.getByText("この日の").className).toContain("max-[374px]:hidden");
+    expect(link.textContent).toBe("この日の結果をまとめて見る");
+  });
+
   // 開催日ページ自身で使うときは、自分へのリンクになるので出さない
   it("showDateLink={false} なら開催日ページへのリンクを出さない", () => {
     render(<CityleagueEventLinkList events={EVENTS} showDateLink={false} />);

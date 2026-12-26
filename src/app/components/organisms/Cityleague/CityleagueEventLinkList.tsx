@@ -62,18 +62,28 @@ export default function CityleagueEventLinkList({
     >
       {[...groups.entries()].map(([dateParam, eventsOfDate]) => (
         <section key={dateParam} className="flex flex-col gap-1.5">
-          <div className="flex items-baseline gap-2 px-0.5">
-            <h2 className="font-bold text-small text-default-700">
+          {/* 日付・件数・リンクは、どれも途中で折らない。幅 360px では3つが1行に入りきらず、
+              「2026年12月26／日」「21／件」「…まとめて見／る」と全部が割れていた。
+              375px 未満ではリンクの「この日の」を省いて1行に収め(読み上げは aria-label で
+              全文のまま)、それでも入らなければリンクだけ次の行の右端へ落とす。
+              骨格(CityleagueEventListSkeleton)も同じ組み方にしてある。 */}
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-0.5">
+            <h2 className="font-bold text-small text-default-700 whitespace-nowrap">
               {formatEventDate(eventsOfDate[0].date)}
             </h2>
-            <span className="text-tiny text-default-400">{eventsOfDate.length}件</span>
+            <span className="text-tiny text-default-400 whitespace-nowrap">
+              {eventsOfDate.length}件
+            </span>
             {/* その日の会場をまとめて見られる開催日ページへ */}
             {showDateLink && (
               <Link
                 href={`/cityleague_results/dates/${dateParam}`}
-                className="ml-auto flex items-center gap-0.5 text-tiny font-bold text-primary"
+                aria-label="この日の結果をまとめて見る"
+                className="ml-auto flex items-center gap-0.5 text-tiny font-bold text-primary whitespace-nowrap"
               >
-                この日の結果をまとめて見る
+                <span>
+                  <span className="max-[374px]:hidden">この日の</span>結果をまとめて見る
+                </span>
                 <LuChevronRight />
               </Link>
             )}

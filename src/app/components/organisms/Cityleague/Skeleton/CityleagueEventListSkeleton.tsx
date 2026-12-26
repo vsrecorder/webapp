@@ -55,7 +55,8 @@ function toGroups(days: CityleagueDayCount[] | undefined) {
  * ローディング中に表示するスケルトン。一覧は開催日ごとにグルーピングされるため、
  * 見出し＋店舗行のまとまりを数グループぶん並べて実ページの見た目に寄せる。
  *
- * 見出しの行は、幅が足りないと「この日の結果をまとめて見る」ごと折り返すので、実体と同じ文字で組む。
+ * 見出しの行は、幅によってリンクの文言が変わる(375px 未満では「この日の」を省く)ので、
+ * 実体(CityleagueEventLinkList)と同じ文字・同じ折り返しの指定で組む。
  * 店舗の行は、行ごとに実体と同じ高さの枠を取ってからバーを入れる(390px 幅の実測):
  * py-2.5 + 店舗名(text-small 20px) + gap-0.5 + 都道府県/リーグ(text-tiny 16px)、区切り線込みで 59px
  */
@@ -68,19 +69,21 @@ export default function CityleagueEventListSkeleton({ header, days }: Props) {
       <div className="flex flex-col gap-5">
         {toGroups(days).map(({ dateParam, count, rows }, groupIndex) => (
           <section key={groupIndex} className="flex flex-col gap-1.5">
-            <div className="flex items-baseline gap-2 px-0.5">
-              <div className="font-bold text-small text-default-700">
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-0.5">
+              <div className="font-bold text-small text-default-700 whitespace-nowrap">
                 {dateParam ? (
                   formatJSTDate(`${dateParam}T00:00:00+09:00`)
                 ) : (
                   <TextSkeleton>{DATE_SIZER}</TextSkeleton>
                 )}
               </div>
-              <span className="text-tiny text-default-400">
+              <span className="text-tiny text-default-400 whitespace-nowrap">
                 {count ?? <PulseBar className="h-3 w-3" />}件
               </span>
-              <span className="ml-auto flex items-center gap-0.5 text-tiny font-bold text-primary">
-                この日の結果をまとめて見る
+              <span className="ml-auto flex items-center gap-0.5 text-tiny font-bold text-primary whitespace-nowrap">
+                <span>
+                  <span className="max-[374px]:hidden">この日の</span>結果をまとめて見る
+                </span>
                 <LuChevronRight />
               </span>
             </div>

@@ -101,9 +101,10 @@ export default function TemplateKizuna({ userId }: Props) {
    * 数値を書き写すとズレる。実際、会員側は -mb-14(56px) のままになっていて、
    * 余白が 68px だった頃から 12px ぶん地色が残っていた。同じ変数を見て打ち消す。
    */
-  const bleedClass = isLoggedIn
-    ? "-mx-2 md:-mx-32 lg:-mx-12 xl:-mx-20 2xl:-mx-32"
-    : "-mx-2";
+  // 打ち消す量は <main> の横余白(md:px-12 xl:px-20 2xl:px-32)と同じにする。
+  // md だけ -mx-32(128px)になっていた頃は、余白 48px との差の 80px ぶん、幅 768〜1023px
+  // (タブレットの縦)で文書が画面より広くなり、横にスクロールできてしまっていた。
+  const bleedClass = isLoggedIn ? "-mx-2 md:-mx-12 xl:-mx-20 2xl:-mx-32" : "-mx-2";
 
   return (
     /*

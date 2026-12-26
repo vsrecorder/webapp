@@ -31,7 +31,7 @@ export default async function Footer() {
 
       {/* 本体コンテンツ(Home/Dashboard)と同じ最大幅に揃える。
           片方だけ狭いとデスクトップでフッターの中身が中央に寄って見える */}
-      <div className="max-w-2xl lg:max-w-6xl xl:max-w-7xl mx-auto px-6 lg:px-8 pt-10 pb-8">
+      <div className="max-w-2xl lg:max-w-6xl xl:max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-8">
         {/* ブランド + リンクグループ */}
         <div className="flex flex-col sm:flex-row sm:justify-between gap-8 pb-8 border-b border-neutral-800">
           {/* ブランドエリア */}
@@ -58,8 +58,14 @@ export default async function Footer() {
 
           {/* リンクグループ。
               3グループをモバイルで横一列に並べると幅375pxの端末で折り返すため、
-              モバイルだけ2列のグリッドに畳む。 */}
-          <div className="grid grid-cols-2 gap-x-10 gap-y-8 sm:flex sm:gap-12">
+              モバイルだけ2列のグリッドに畳む。
+
+              列の幅は半分ずつに固定せず、中身に合わせる(auto)。半分ずつだと幅 390px でも
+              1列が約 150px しかなく、11文字の「本サービスにつきまして」(約 154px)が入らずに
+              「本サービスにつきま／して」と語の途中で折れていた(360px では3つのリンクが折れた)。
+              左右の余白(px-4)と列の間隔(gap-x-6)も、幅 360px で1行に収まる寸法にしてある。
+              それでも入らない幅(344px 以下)では、break-keep と <wbr /> で文節の切れ目でだけ折る。 */}
+          <div className="grid grid-cols-[auto_auto] gap-x-6 gap-y-8 break-keep sm:flex sm:gap-12">
             {/* 未ログインでも読めるコンテンツへの導線。
                 シティリーグ結果は個別ページが7,000件以上あるが、ここから辿れないと
                 サイト内のどこからもリンクされない孤立ページ群になる。 */}
@@ -89,7 +95,9 @@ export default async function Footer() {
                 href="/deck_meta"
                 className="text-sm hover:text-white transition-colors duration-150"
               >
-                対戦環境分析（β機能）
+                対戦環境分析
+                <wbr />
+                （β機能）
               </Link>
             </div>
 
@@ -107,13 +115,17 @@ export default async function Footer() {
                 href="/privacy"
                 className="text-sm hover:text-white transition-colors duration-150"
               >
-                プライバシーポリシー
+                プライバシー
+                <wbr />
+                ポリシー
               </Link>
               <Link
                 href="/policy"
                 className="text-sm hover:text-white transition-colors duration-150"
               >
-                本サービスにつきまして
+                本サービスに
+                <wbr />
+                つきまして
               </Link>
               <Link
                 href="/credits"

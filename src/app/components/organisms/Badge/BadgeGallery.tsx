@@ -205,7 +205,8 @@ export default function BadgeGallery({
             <div className="flex flex-col gap-3">
               {subgroupByCriteriaType(group.badges).map((sub) => (
                 <div key={sub.key} className="flex flex-col gap-1.5">
-                  <span className="text-[0.625rem] font-bold text-default-300">
+                  {/* default-300 は明るい配色の白地だとほぼ見えない(コントラスト比 約1.4)ので使わない */}
+                  <span className="text-[0.625rem] font-bold text-default-400">
                     {sub.label}
                   </span>
                   <BadgeFlowRow badges={sub.badges} onSelect={handleSelect} />

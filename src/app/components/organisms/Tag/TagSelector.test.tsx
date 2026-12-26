@@ -191,6 +191,43 @@ describe("TagSelector", () => {
     expect(screen.getByText("入力すると自分のタグを作成できます")).toBeTruthy();
   });
 
+  /*
+   * 全角・半角の違いは同じ名前として扱う。「CL」のタグがあるのに「ＣＬ」と打つと、候補から消えて
+   * 「『ＣＬ』を作成して追加」が出て、見分けのつかないタグがもう1つできていた
+   */
+  it("全角で打っても半角の名前のタグが候補に出て、同じ名前のタグは作らせない", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const body = String(url).includes("/presets")
+          ? ACESPEC
+          : [tag("mine-cl", "CL", false), tag("mine-gab", "ガブリアス", false), tag("mine-1", "大会用", false)];
+        return new Response(JSON.stringify(body), {
+          headers: { "content-type": "application/json" },
+        });
+      }),
+    );
+
+    render(<Harness />);
+    await waitFor(() => chip("CL"));
+    const input = screen.getByPlaceholderText("タグ名を入力して選択・作成");
+
+    fireEvent.change(input, { target: { value: "ＣＬ" } });
+    expect(chip("CL")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "大会用" })).toBeNull();
+    expect(screen.queryByText(/を作成して追加/)).toBeNull();
+
+    // 半角カタカナでも、全角の名前のタグに当たる
+    fireEvent.change(input, { target: { value: "ｶﾞﾌﾞﾘｱｽ" } });
+    expect(chip("ガブリアス")).toBeTruthy();
+    expect(screen.queryByText(/を作成して追加/)).toBeNull();
+
+    // 一部だけなら候補を出しつつ、新しい名前として作れる
+    fireEvent.change(input, { target: { value: "ＣＬ用" } });
+    expect(screen.queryByRole("button", { name: "CL" })).toBeNull();
+    expect(screen.getByText("「ＣＬ用」を作成して追加")).toBeTruthy();
+  });
+
   it("差し替わるのは同じ群のプリセットだけで、自分のタグは残る", async () => {
     render(<Harness />);
     await waitFor(() => chip("大会用"));

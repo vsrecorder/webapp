@@ -35,27 +35,33 @@ export type DeckListSort = "" | "recent" | "matches";
 
 /*
  * 並び順の選択肢(シートに出す順)。
- *   label … シートの選択肢の名前   short … 一覧の上のボタンに出す短い名前   note … シートの説明
+ *   label … シートの選択肢の名前   short … 一覧の上のボタンに出す短い名前
+ *   note … シートの説明。文節ごとに分けて持つ(幅の狭い画面で、語の途中ではなく文節の切れ目で折るため)
  * 利用中の一覧では、どの並びでもお気に入りのデッキが先頭に出る(上流が先頭のページの先頭に置く)。
  */
 export const DECK_LIST_SORT_OPTIONS: ReadonlyArray<{
   value: DeckListSort;
   label: string;
   short: string;
-  note: string;
+  note: readonly string[];
 }> = [
-  { value: "", label: "登録が新しい順", short: "登録順", note: "あとから登録したデッキほど上に並びます" },
+  {
+    value: "",
+    label: "登録が新しい順",
+    short: "登録順",
+    note: ["あとから登録した", "デッキほど", "上に並びます"],
+  },
   {
     value: "recent",
     label: "最近使った順",
     short: "最近使った順",
-    note: "記録で使った日が新しいデッキほど上に並びます",
+    note: ["記録で使った日が新しい", "デッキほど", "上に並びます"],
   },
   {
     value: "matches",
     label: "対戦数が多い順",
     short: "対戦数順",
-    note: "対戦数が多いデッキほど上に並びます",
+    note: ["対戦数が多い", "デッキほど", "上に並びます"],
   },
 ];
 

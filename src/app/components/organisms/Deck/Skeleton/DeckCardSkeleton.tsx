@@ -27,8 +27,8 @@ export function DeckListRowSkeleton({
           <Skeleton className="h-3.5 w-28 rounded-lg" />
         </div>
 
-        {/* コンテンツ行 */}
-        <div className="flex items-center gap-3">
+        {/* コンテンツ行(間隔は実体 DeckCard のリスト表示と同じ) */}
+        <div className="flex items-center gap-3 max-[359px]:gap-1.5">
           {/* スプライト2体 */}
           <DeckSpritesSkeleton />
           {/* 勝率リング */}

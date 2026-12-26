@@ -93,6 +93,19 @@ describe("並び順のシート", () => {
     expect(dialog.getByText(/お気に入りのデッキはどの並びでも先頭に出ます/)).toBeTruthy();
   });
 
+  // 幅の狭い画面で「デ/ッキ」と語の途中で折れないよう、説明は文節ごとに分けて持っている
+  it("説明は、文節に分けていても、ひと続きの文として読める。折れるのは文節の切れ目だけ", async () => {
+    render(<Harness onChange={() => {}} />);
+    const dialog = await openSheet("並び順(登録順)");
+
+    const note = dialog.getByText(/あとから登録したデッキほど上に並びます/);
+    expect(note.className).toContain("break-keep");
+    expect(note.querySelectorAll("wbr")).toHaveLength(2);
+    for (const radio of dialog.getAllByRole("radio")) {
+      expect(radio.textContent).toMatch(/デッキほど上に並びます$/);
+    }
+  });
+
   it("選ぶと、その場で閉じて反映する", async () => {
     const onChange = vi.fn();
     render(<Harness onChange={onChange} />);

@@ -1,5 +1,7 @@
 "use client";
 
+import { Fragment } from "react";
+
 import { ModalBody, ModalContent, ModalHeader } from "@heroui/react";
 
 import { LuCheck } from "react-icons/lu";
@@ -18,6 +20,19 @@ type Props = {
   sort: DeckListSort;
   onChange: (sort: DeckListSort) => void;
 };
+
+/*
+ * 文節ごとに分けた文を、文節の切れ目でだけ折れるように並べる(親に break-keep を付けて使う)。
+ * 幅 320px の画面で、行の長さをそろえる指定(text-balance)が「デ/ッキ」と語の途中で折っていた
+ */
+function Phrases({ parts }: { parts: readonly string[] }) {
+  return parts.map((part, index) => (
+    <Fragment key={index}>
+      {index > 0 && <wbr />}
+      {part}
+    </Fragment>
+  ));
+}
 
 /*
  * デッキ一覧の並び順を選ぶシート(下から出るモーダル)。
@@ -62,7 +77,9 @@ export default function DeckListSortSheet({ isOpen, onOpenChange, onClose, sort,
                     >
                       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                         <span className={`text-sm font-bold ${selected ? "text-primary" : ""}`}>{option.label}</span>
-                        <span className="text-balance text-tiny text-default-500">{option.note}</span>
+                        <span className="text-balance break-keep text-tiny text-default-500">
+                          <Phrases parts={option.note} />
+                        </span>
                       </span>
                       {/* 選んでいない行でも場所を取り、行ごとに文字の幅が変わらないようにする */}
                       <LuCheck aria-hidden className={`shrink-0 text-lg text-primary ${selected ? "" : "invisible"}`} />
@@ -71,8 +88,10 @@ export default function DeckListSortSheet({ isOpen, onOpenChange, onClose, sort,
                 })}
               </div>
               {/* text-balance: 折り返すときに、最後の行に2〜3文字だけ残さない */}
-              <p className="text-balance text-tiny text-default-400">
-                利用中のデッキでは、お気に入りのデッキはどの並びでも先頭に出ます
+              <p className="text-balance break-keep text-tiny text-default-400">
+                <Phrases
+                  parts={["利用中のデッキでは、", "お気に入りのデッキは", "どの並びでも", "先頭に出ます"]}
+                />
               </p>
             </ModalBody>
           </>

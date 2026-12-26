@@ -550,8 +550,10 @@ export default function DeckCard({
             </span>
           </div>
 
-          {/* コンテンツ行：スプライト・勝率リング・デッキ名/戦績 */}
-          <div className="flex items-center gap-3">
+          {/* コンテンツ行：スプライト・勝率リング・デッキ名/戦績。
+              幅 360px 未満では間隔を詰めて、戦績ときずなの段階名が切れないだけの幅を文字の列に回す
+              (骨格 DeckListRowSkeleton も同じ間隔にしてある) */}
+          <div className="flex items-center gap-3 max-[359px]:gap-1.5">
             {/* スプライト2体（識別用）。きずなの段階に応じて灯がともり、上下にゆれる */}
             <KizunaDeckSprites
               sprites={deck.pokemon_sprites}
@@ -651,7 +653,7 @@ export default function DeckCard({
                     <span className="truncate">対戦なし</span>
                   </span>
                 )}
-                {kizunaLevel != null && <KizunaLevelInline level={kizunaLevel} />}
+                {kizunaLevel != null && <KizunaLevelInline level={kizunaLevel} compactOnNarrow />}
               </div>
               {/* 説明への入口は段階名の行に置く。きずなLv.の数値側は戦績と同じ行を
                 分け合っていて、ここに足すと戦績が先に切れてしまう（実測で 82→57px）。 */}

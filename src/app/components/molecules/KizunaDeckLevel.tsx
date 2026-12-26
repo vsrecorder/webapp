@@ -20,10 +20,20 @@ function ratioOf(level: number): number {
 }
 
 // きずなLv.の数値。リスト形式で戦績（勝敗）と同じ行に並べる。
-export function KizunaLevelInline({ level }: { level: number }) {
+// compactOnNarrow: 幅 360px 未満の画面では「Lv.」だけにする(デッキ一覧のカードでは、
+// 幅 320px で戦績と行を分け合えず、戦績が「14戦9…」と切れて勝敗が読めなかった)
+export function KizunaLevelInline({
+  level,
+  compactOnNarrow = false,
+}: {
+  level: number;
+  compactOnNarrow?: boolean;
+}) {
   return (
     <span className="flex shrink-0 items-baseline gap-1">
-      <span className="text-[0.5625rem] text-default-400">きずなLv.</span>
+      <span className="text-[0.5625rem] text-default-400">
+        <span className={compactOnNarrow ? "max-[359px]:hidden" : undefined}>きずな</span>Lv.
+      </span>
       <span className="text-[0.6875rem] font-bold tabular-nums text-amber-500 dark:text-amber-400">
         {level}
       </span>

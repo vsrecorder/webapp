@@ -51,11 +51,13 @@ export default function KizunaHintPopover() {
           （実測。指の接地中心は狙った位置から10px前後ずれる）。
           横は行が横長なので広めに取り（44px）、縦は -my-1.5 で相殺して
           行の見た目の高さを変えずに広げる（32px）。
+          幅 360px 未満の画面では左の余白だけ詰める（32px 幅）。デッキ一覧のカードで、
+          隣の段階名（最長8文字）が「深く信頼してい…」と切れないようにするため。
         */}
         <button
           type="button"
           aria-label="きずなの説明を表示"
-          className="-my-1.5 flex shrink-0 items-center justify-center rounded-full px-4 py-2.5 text-default-400 active:opacity-70"
+          className="-my-1.5 flex shrink-0 items-center justify-center rounded-full px-4 py-2.5 text-default-400 active:opacity-70 max-[359px]:pl-1"
         >
           <LuInfo className="text-xs" />
         </button>

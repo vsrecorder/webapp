@@ -16,6 +16,7 @@ import { DateValue } from "@internationalized/date";
 import { AnimatePresence } from "framer-motion";
 
 import OutsideTapShield from "@app/components/atoms/OutsideTapShield";
+import { useDeferredOpen } from "@app/hooks/useDeferredOpen";
 import { useHydrated } from "@app/hooks/useHydrated";
 
 /*
@@ -136,7 +137,11 @@ function DatePickerWithShield<T extends DateValue>(props: DatePickerProps<T>) {
   );
   const calendarTopContent = isCalendarHeaderExpanded ? null : CalendarTopContent;
 
-  const popoverContent = state.isOpen ? (
+  // カレンダーを開く描画を、開くタップの応答から切り離す(hooks/useDeferredOpen)。
+  // 外側のタップを受ける層(OutsideTapShield)は軽いので、開いた瞬間から出す
+  const isCalendarOpen = useDeferredOpen(state.isOpen);
+
+  const popoverContent = isCalendarOpen ? (
     <FreeSoloPopover {...getPopoverProps()}>
       <Calendar
         {...getCalendarProps()}

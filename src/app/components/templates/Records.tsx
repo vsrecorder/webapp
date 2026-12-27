@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { Tabs, Tab } from "@heroui/react";
+import { Tab } from "@heroui/react";
+
+import { Tabs } from "@app/components/atoms/AppTabs";
 
 import ScrollUpFloating from "@app/components/atoms/Floating/ScrollUpFloating";
 import FloatingButtonClearance from "@app/components/atoms/Floating/FloatingButtonClearance";

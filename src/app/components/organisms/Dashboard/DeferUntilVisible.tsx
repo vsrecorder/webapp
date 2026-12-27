@@ -18,7 +18,17 @@ import { ReactNode, useEffect, useRef, useState } from "react";
  *
  * 骨格(fallback)は実体と同じ寸法のものを渡すこと。高さ 0 だと画面内判定が常に真になって
  * 遅延が効かず、実体と違う高さだと差し替わったときに下がずれる。
+ *
+ * 出番を待っている間の骨格は動かさない(OFFSCREEN_SKELETON_PROPS)。この骨格は画面に近づいた時点で
+ * 実体に替わるので、動いている姿が見られることはほぼ無い。それでも骨格の shimmer / pulse は
+ * 画面の外でも動き続け、ブラウザはメインスレッドで 1 フレームを作るたびに、動いている要素すべての
+ * スタイルを計算し直す。ホームではカレンダー・最近の記録・チャートの骨格で約 130 個が動いていて、
+ * タップのたび(数フレームぶん)にその計算が上乗せされていた(2026-12-28 の実測。globals.css の
+ * [data-offscreen-skeleton] を参照)。
  */
+
+// 画面の外で出番を待っている骨格の箱に付ける目印。中のアニメーションを globals.css が止める
+export const OFFSCREEN_SKELETON_PROPS = { "data-offscreen-skeleton": "" } as const;
 
 // 画面に入るどれくらい手前でマウントを始めるか。モバイルの画面高(約 840px)に近い距離を
 // 先読みして、差し替えを画面外で終わらせる(DashboardChartPanels と同じ値)
@@ -55,7 +65,7 @@ export default function DeferUntilVisible({ fallback, children, className }: Pro
 
   // display:contents だとレイアウトボックスを持たず IntersectionObserver が働かないため、div で包む
   return (
-    <div ref={ref} className={className}>
+    <div ref={ref} className={className} {...(isVisible ? null : OFFSCREEN_SKELETON_PROPS)}>
       {isVisible ? children : fallback}
     </div>
   );

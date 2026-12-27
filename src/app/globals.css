@@ -699,6 +699,21 @@ html[data-footer-in-view]:has(.dark .app-footer) {
 }
 
 /*
+ * 画面の外で出番を待っている骨格(DeferUntilVisible・DashboardChartPanels のプレースホルダ)は動かさない。
+ *
+ * 骨格の shimmer(HeroUI Skeleton の ::before)と pulse は、画面の外でも動き続ける。ブラウザは
+ * メインスレッドで 1 フレームを作るたびに、動いているアニメーションの要素すべてのスタイルを計算し直すので、
+ * 見えていない骨格の数だけ、タップへの応答(数フレームぶん)が遅くなる。ホームでは約 130 個が動いていた。
+ * この骨格は画面に近づいた時点で実体に替わるので、止めても見た目は変わらない
+ * (速く送ったときに一瞬見える骨格が、流れる光の無い面になるだけ)。
+ */
+[data-offscreen-skeleton] *,
+[data-offscreen-skeleton] *::before,
+[data-offscreen-skeleton] *::after {
+  animation: none !important;
+}
+
+/*
 :root {
   --background: #ffffff;
   --foreground: #171717;

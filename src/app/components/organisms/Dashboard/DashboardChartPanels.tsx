@@ -3,7 +3,10 @@
 import { ComponentType, useEffect, useRef, useState } from "react";
 
 import ChartPanelFallback from "@app/components/organisms/Dashboard/ChartPanelFallback";
-import { DEFER_ROOT_MARGIN } from "@app/components/organisms/Dashboard/DeferUntilVisible";
+import {
+  DEFER_ROOT_MARGIN,
+  OFFSCREEN_SKELETON_PROPS,
+} from "@app/components/organisms/Dashboard/DeferUntilVisible";
 
 /*
  * chart.js を抱えるパネルを初期JSから切り離すためのラッパー。
@@ -131,8 +134,15 @@ function deferUntilVisible<P extends object>(
     //
     // プレースホルダには実体に近い高さを持たせる。高さ0だと画面内判定が常に真になり、
     // 遅延がまったく効かなくなる。
+    //
+    // 画面に近づくまでは、プレースホルダの骨格を動かさない(DeferUntilVisible と同じ理由)。
+    // 近づいてチャンクの到着を待っている間は、見える位置まで来ることがあるので動かす。
     return (
-      <div ref={ref} className="flex flex-col gap-2">
+      <div
+        ref={ref}
+        className="flex flex-col gap-2"
+        {...(isVisible ? null : OFFSCREEN_SKELETON_PROPS)}
+      >
         {isVisible && Loaded ? (
           <Loaded {...props} />
         ) : (

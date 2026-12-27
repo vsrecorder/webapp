@@ -92,19 +92,23 @@ export default function CityleagueResultEventCard({
         {/* 両端配置 */}
         <div className="flex w-full items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-0.5">
-            {/* h1 は大会名＋店舗名。店舗名だけでは「どの大会の結果か」が見出しに載らない */}
+            {/*
+              h1 は大会名＋店舗名＋開催日。店舗名だけでは「どの大会の結果か」が見出しに載らない。
+              開催日も入れるのは、同じ店舗が 1 シーズンに何度も開くため(日付が見出しの外にあると、
+              同じ店舗の回はどれも同じ見出しになる)。3 行の並びと字の大きさは、日付が外にあったときと同じ
+            */}
             <Heading className="flex flex-col gap-0.5">
               <span className="font-bold text-tiny text-default-400">
                 <Known known={knowsEvent}>{event.title}</Known>
               </span>
-              {/* 見出しの文字列として読んだとき大会名と店舗名が繋がらないよう空白を挟む(flex では描画されない) */}{" "}
+              {/* 見出しの文字列として読んだとき、行どうしが繋がらないよう空白を挟む(flex では描画されない) */}{" "}
               <span className="pt-0.5 font-bold text-medium leading-snug">
                 <Known known={knowsEvent}>{event.shop_name}</Known>
+              </span>{" "}
+              <span className="font-bold text-tiny text-default-500">
+                <Known known={knowsEvent}>{event.dateText}</Known>
               </span>
             </Heading>
-            <div className="font-bold text-tiny text-default-500">
-              <Known known={knowsEvent}>{event.dateText}</Known>
-            </div>
           </div>
 
           <HeroLink isExternal href={officialResultUrl} className="shrink-0">

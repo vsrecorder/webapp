@@ -90,6 +90,18 @@ describe("CityleagueEventLinkList", () => {
     expect(screen.getByText("優勝：なすほーみ選手")).toBeTruthy();
   });
 
+  it("選手名の無い優勝者は、デッキの呼び名だけで出す", () => {
+    render(
+      <CityleagueEventLinkList
+        events={EVENTS}
+        winners={{ 1115269: { playerName: "", deckName: "ドラパルトex" } }}
+      />,
+    );
+
+    expect(screen.getByText("優勝：ドラパルトex")).toBeTruthy();
+    expect(screen.queryByText(/（選手）/)).toBeNull();
+  });
+
   // 個別ページの骨格を、その大会の形にするため
   it("押したリンクの大会だけを覚える", () => {
     const seniorEvent = {

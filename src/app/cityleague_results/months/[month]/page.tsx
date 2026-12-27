@@ -12,6 +12,7 @@ import { getCityleagueEventsInTerm, monthKeyToTerm } from "@app/utils/cityleague
 import { getAdjacentCityleagueMonths } from "@app/utils/cityleagueAdjacentServer";
 import { cityleagueMonthTitleLines, formatMonthKey } from "@app/utils/cityleagueDate";
 import { getCityleagueDateHints } from "@app/utils/cityleagueSkeletonHintServer";
+import { getCityleagueWinnersInTerm, termWinnerDecksSentence } from "@app/utils/cityleagueWinner";
 import { OG_SIZE, renderCityleagueMonthOgImage } from "@app/utils/ogImage";
 import { ogImageUrlFor } from "@app/utils/ogStorage";
 
@@ -37,7 +38,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 
   const title = buildTitle(month);
-  const description = `${formatMonthKey(month)}に開催された全国のシティリーグの結果一覧です。店舗ごとに、優勝からベスト16までの入賞者のデッキコードを掲載しています。`;
+  // 優勝の多いデッキを説明文にも入れる(本文と同じ取得なので、同じ描画の中では1回しか取りに行かない)
+  const { decks } = await getCityleagueWinnersInTerm(term.fromDate, term.toDate);
+  const description = `${formatMonthKey(month)}に開催された全国のシティリーグの結果一覧です。${termWinnerDecksSentence(decks)}店舗ごとに、優勝からベスト16までの入賞者のデッキコードを掲載しています。`;
   const path = `/cityleague_results/months/${month}`;
 
   // 形式さえ合えばどの月でも URL になるため、結果のある月だけ画像を作る
@@ -83,6 +86,10 @@ export default async function Page({ params }: Props) {
     notFound();
   }
 
+  // 各行に添える優勝者。大会の一覧を待たずに取り始める
+  // (下で 404 に流れると待たれないままになるが、この取得は失敗しても空を返すので拒否は残らない)
+  const winnersPromise = getCityleagueWinnersInTerm(term.fromDate, term.toDate);
+
   const events = await getCityleagueEventsInTerm(term.fromDate, term.toDate);
 
   // 存在しない月（結果0件）のページをインデックスさせないため、404 にする。
@@ -90,9 +97,10 @@ export default async function Page({ params }: Props) {
     notFound();
   }
 
-  const [dateHints, adjacent] = await Promise.all([
+  const [dateHints, adjacent, winners] = await Promise.all([
     getCityleagueDateHints(events),
     getAdjacentCityleagueMonths(month),
+    winnersPromise,
   ]);
 
   const jsonLd = buildBreadcrumbJsonLd([
@@ -125,7 +133,11 @@ export default async function Page({ params }: Props) {
             }
           />
 
-          <CityleagueEventLinkList events={events} dateHints={dateHints} />
+          <CityleagueEventLinkList
+            events={events}
+            winners={winners.byEventId}
+            dateHints={dateHints}
+          />
 
           {/* 前の月・次の月へ。索引へ戻らずに続けて見られるようにする */}
           <CityleagueHubPager axis="月" {...adjacent} />

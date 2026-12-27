@@ -10,6 +10,7 @@ import {
   chunkDeckCodes,
   collectListedDeckCodes,
   deckArchetypeToDeckDraft,
+  cityleagueTermHasWinners,
   deckDisplayName,
   isDeckArchetypeChampionsleague,
   isDeckArchetypeDate,
@@ -79,6 +80,18 @@ describe("isDeckArchetypeDate / isDeckArchetypeEventId(骨格に種類の行を�
     expect(isDeckArchetypeEventId(1140559)).toBe(true);
     expect(isDeckArchetypeEventId(953415)).toBe(false);
     expect(isDeckArchetypeEventId(Number.NaN)).toBe(false);
+  });
+});
+
+describe("cityleagueTermHasWinners(まとめの各行に優勝の行が付くか)", () => {
+  it("期間の最後の日が 2027s1 の初日以降なら付く", () => {
+    // 2027 シーズン1 の最初の月・『30th CELEBRATION』環境(2026-09-16〜11-26)
+    expect(cityleagueTermHasWinners("2026-09-30")).toBe(true);
+    expect(cityleagueTermHasWinners("2026-11-26")).toBe(true);
+    // 2026 シーズン4 の最後の日・その後のシティリーグの無い環境
+    expect(cityleagueTermHasWinners("2026-05-06")).toBe(false);
+    expect(cityleagueTermHasWinners("2026-09-15")).toBe(false);
+    expect(cityleagueTermHasWinners(undefined)).toBe(false);
   });
 });
 

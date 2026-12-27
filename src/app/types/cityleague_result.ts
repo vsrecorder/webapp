@@ -50,6 +50,20 @@ export type CityleagueWinnerType = {
   deckName: string;
 };
 
+// GET /api/v1beta/cityleague_results/winners の1件。期間内の大会の優勝者(1位)だけが返る
+export type CityleagueResultWinnerType = {
+  official_event_id: number;
+  cityleague_schedule_id: string;
+  // 名前の取り込みが遅れている選手は空文字
+  player_name: string;
+  deck_code: string;
+};
+
+export type CityleagueResultGetWinnersResponseType = {
+  count: number;
+  winners: CityleagueResultWinnerType[];
+};
+
 export type CityleagueResultGetEventsResponseType = {
   count: number;
   events: CityleagueResultEventType[];

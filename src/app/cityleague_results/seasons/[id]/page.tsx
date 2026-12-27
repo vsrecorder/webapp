@@ -17,6 +17,7 @@ import {
 } from "@app/utils/cityleague";
 import { getAdjacentCityleagueTerms } from "@app/utils/cityleagueAdjacentServer";
 import { getCityleagueDateHints } from "@app/utils/cityleagueSkeletonHintServer";
+import { getCityleagueWinnersInTerm, termWinnerDecksSentence } from "@app/utils/cityleagueWinner";
 import { OG_SIZE, renderCityleagueTermOgImage } from "@app/utils/ogImage";
 import { ogImageUrlFor } from "@app/utils/ogStorage";
 
@@ -54,7 +55,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 
   const title = buildTitle(season);
-  const description = `${season.title}（${formatTermRange(season)}）に開催されたシティリーグの結果一覧です。全国の店舗ごとに、優勝からベスト16までの入賞者のデッキコードを掲載しています。`;
+  // 優勝の多いデッキを説明文にも入れる(本文と同じ取得なので、同じ描画の中では1回しか取りに行かない)
+  const { decks } = await getCityleagueWinnersInTerm(season.from_date, season.to_date);
+  const description = `${season.title}（${formatTermRange(season)}）に開催されたシティリーグの結果一覧です。${termWinnerDecksSentence(decks)}全国の店舗ごとに、優勝からベスト16までの入賞者のデッキコードを掲載しています。`;
   const path = `/cityleague_results/seasons/${season.id}`;
 
   const ogImageUrl = ogImageUrlFor(
@@ -94,11 +97,15 @@ export default async function Page({ params }: Props) {
     notFound();
   }
 
+  // 各行に添える優勝者。大会の一覧を待たずに取り始める
+  const winnersPromise = getCityleagueWinnersInTerm(season.from_date, season.to_date);
+
   const events = await getCityleagueEventsInTerm(season.from_date, season.to_date);
 
-  const [dateHints, adjacent] = await Promise.all([
+  const [dateHints, adjacent, winners] = await Promise.all([
     getCityleagueDateHints(events),
     getAdjacentCityleagueTerms("seasons", season.id),
+    winnersPromise,
   ]);
 
   const jsonLd = buildBreadcrumbJsonLd([
@@ -132,7 +139,11 @@ export default async function Page({ params }: Props) {
             }
           />
 
-          <CityleagueEventLinkList events={events} dateHints={dateHints} />
+          <CityleagueEventLinkList
+            events={events}
+            winners={winners.byEventId}
+            dateHints={dateHints}
+          />
 
           {/* 前のシーズン・次のシーズンへ。索引へ戻らずに続けて見られるようにする */}
           <CityleagueHubPager axis="シーズン" {...adjacent} />

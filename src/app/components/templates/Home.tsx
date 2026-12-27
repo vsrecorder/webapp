@@ -211,7 +211,9 @@ async function StatsSection() {
             key={item.label}
             className="flex flex-col items-center gap-1 lg:gap-2 px-4 py-2 lg:px-8 lg:py-4"
           >
-            <span className="text-3xl lg:text-5xl font-black tabular-nums text-foreground">
+            {/* whitespace-nowrap: 数字は箱(StatsCounter の inline-grid)なので、箱と「+」のあいだで
+                折り返せてしまう。桁の多い対戦数はマスの幅を超えるため、無いと「+」だけ次の行へ落ちる */}
+            <span className="whitespace-nowrap text-3xl lg:text-5xl font-black tabular-nums text-foreground">
               <StatsCounter value={item.value} />
               <span className="text-xl lg:text-3xl text-primary">+</span>
             </span>
@@ -240,10 +242,14 @@ function StatsSectionFallback() {
             key={label}
             className="flex flex-col items-center gap-1 lg:gap-2 px-4 py-2 lg:px-8 lg:py-4"
           >
-            <span className="relative text-3xl lg:text-5xl font-black tabular-nums text-transparent">
+            {/* 代わりの数字は文字として持たず、CSS の content で置く。骨格は HTML に残るので、
+                文字にすると「0,000 + ユーザ数」が検索エンジンの読む本文に混ざる */}
+            <span
+              aria-hidden
+              className="relative text-3xl lg:text-5xl font-black tabular-nums text-transparent before:content-['0,000']"
+            >
               <Skeleton className="absolute inset-0 rounded-md" />
-              0,000
-              <span className="text-xl lg:text-3xl">+</span>
+              <span className="text-xl lg:text-3xl after:content-['+']" />
             </span>
             <span className="text-xs lg:text-sm text-default-500">{label}</span>
           </div>

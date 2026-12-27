@@ -44,7 +44,11 @@ export default function DeckArchetypeLabel({
   unclassifiedName = "デッキ名：不明",
 }: Props) {
   // position は持たせない(添字で 1 枠目・2 枠目に入る)。3 体以上の定義でも先頭 2 体だけ出す
-  const sprites = archetype.sprites.map((id) => ({ id }));
+  // 名前(alt に使うポケモン名)は、サーバで引けていれば分類に付いてくる
+  const sprites = archetype.sprites.map((id, index) => ({
+    id,
+    name: archetype.spriteNames?.[index] || undefined,
+  }));
 
   return (
     <div className="flex w-full min-w-0 flex-col items-center gap-1">

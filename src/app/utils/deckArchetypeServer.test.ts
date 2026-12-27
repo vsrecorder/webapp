@@ -6,6 +6,17 @@ import {
   lookupDeckArchetypesByCodes,
 } from "@app/utils/deckArchetypeServer";
 
+/*
+ * スプライトのポケモン名の取得は差し替える(別の fetch なので、vslab への照会の回数を数えられなくなる)。
+ * 書き込む処理(withSpriteNames)は本物を使う
+ */
+const spriteNamesMock = vi.hoisted(() => vi.fn(async (): Promise<Record<string, string>> => ({})));
+
+vi.mock("@app/utils/pokemonSpriteNamesServer", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/utils/pokemonSpriteNamesServer")>()),
+  getPokemonSpriteNames: spriteNamesMock,
+}));
+
 const entry = (deckCode: string) => ({
   deckCode,
   archetypeName: "ドラパルトex",
@@ -41,6 +52,23 @@ describe("getDeckArchetypesByEvent", () => {
       "https://lab.vsrecorder.mobi/api/archetypes/classify?event=1115603",
     );
     expect(map["a-1"].label).toBe("ドラパルトex");
+    // 名前が引けなければ、項目を足さない
+    expect(map["a-1"]).not.toHaveProperty("spriteNames");
+  });
+
+  it("スプライトのポケモン名が引ければ、分類に書き込む(画像の alt に使う)", async () => {
+    spriteNamesMock.mockResolvedValueOnce({ "887": "ドラパルト" });
+    fetchMock.mockResolvedValue(
+      Response.json({
+        decks: { "a-1": { ...entry("a-1"), sprites: ["0887", "0356"] } },
+        notFound: [],
+      }),
+    );
+
+    const map = await getDeckArchetypesByEvent(1115604);
+
+    // 並びは sprites と同じ。名前の分からない枠は空文字
+    expect(map["a-1"].spriteNames).toEqual(["ドラパルト", ""]);
   });
 
   it("vslab の索引の遅れで欠けた応答が長く残らないよう、Data Cache には 1 分だけ置く", async () => {

@@ -7,6 +7,7 @@ import {
   parseDeckArchetypeResponse,
   pendingDeckCodes,
 } from "@app/utils/deckArchetype";
+import { getPokemonSpriteNames, withSpriteNames } from "@app/utils/pokemonSpriteNamesServer";
 
 /*
  * 入賞デッキの種類(デッキ分類)を、バトラボ(vslab)からサーバ側で取得する。
@@ -122,7 +123,12 @@ const fetchClassify = cache(async function fetchClassify(
     return null;
   }
 
-  return parseDeckArchetypeResponse(body);
+  /*
+   * スプライトのポケモン名を書き込む(画像の alt 用。vslab の応答は ID しか持たない)。
+   * ここで足せば、個別ページ・一覧・ハブ・BFF のどこから引いても同じ形で名前が付く。
+   * 名前の一覧は Data Cache に 1 日置かれ、取れなければ名前なしで返る(分類は止めない)。
+   */
+  return withSpriteNames(parseDeckArchetypeResponse(body), await getPokemonSpriteNames());
 });
 
 // 大会(official_event_id)の入賞デッキをまとめて引く(個別ページ向け)

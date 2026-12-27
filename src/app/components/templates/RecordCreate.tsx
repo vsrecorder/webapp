@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { useMemo } from "react";
 
 import { useRef } from "react";
+import { startTransition } from "react";
 
 import useSWR from "swr";
 
@@ -84,6 +85,7 @@ import {
   scrollIntoViewAfterKeyboard,
   scrollToPageTopAfterKeyboard,
 } from "@app/utils/keyboard";
+import DeckOptionImage from "@app/components/atoms/DeckOptionImage";
 import { deckImageUrl } from "@app/utils/deckImage";
 import { MAX_EVENT_TITLE_LENGTH, exceedsTextLength } from "@app/utils/textLength";
 import { useOfficialEventGuide } from "@app/hooks/useOfficialEventGuide";
@@ -474,7 +476,6 @@ export default function TemplateRecordCreate({
 
   const { isOpen, onOpen, onClose, onOpenChange } = useDisclosure();
 
-  const [imageLoaded, setImageLoaded] = useState(false);
   // 記録を作成中(作成ボタンを押せなくする。失敗したら戻す)
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -673,7 +674,6 @@ export default function TemplateRecordCreate({
 
         const ret: DeckData = await res.json();
         setSelectedDeckOption(convertToDeckOption(ret));
-        setImageLoaded(false);
 
         if (deck_code_id) {
           try {
@@ -852,7 +852,10 @@ export default function TemplateRecordCreate({
    * onFocus と onMenuOpen の両方から続けて呼ばれるので、前の分を取りやめて二重に走らせない
    */
   const handleDeckSelectOpen = () => {
-    setIsDeckSelectOpened(true);
+    // ポケモン名の一覧を取り始める合図。急がないので transition に入れる。同期の更新にすると、
+    // 最初に開いたタップの中でこのフォーム全体を描き直すことになり、メニューが出るまでブラウザが
+    // 画面を更新できない(本番ビルド・CPU 4 倍絞りの実測で、最初の1回が 220〜260ms。2026-12-28)
+    startTransition(() => setIsDeckSelectOpened(true));
     cancelDeckSelectScrollRef.current?.();
     cancelDeckSelectScrollRef.current = scrollToPageTopAfterKeyboard(
       deckSelectRef.current,
@@ -1237,7 +1240,6 @@ export default function TemplateRecordCreate({
                     value={selectedDeckOption}
                     onChange={(option) => {
                       setSelectedDeckOption(option);
-                      setImageLoaded(false);
                       setSelectedDeckCodeOption(null);
                       setIsDeckChangedByUser(true);
                       setImageLoadedForDeckCode(false);
@@ -1288,25 +1290,7 @@ export default function TemplateRecordCreate({
                               </div>
 
                               <span className="pt-1">
-                                <div className="relative w-full aspect-2/1 overflow-hidden">
-                                  {!imageLoaded && (
-                                    <Skeleton className="absolute inset-0 rounded-lg" />
-                                  )}
-                                  <Image
-                                    radius="none"
-                                    shadow="none"
-                                    alt={
-                                      option.latest_deck_code?.code || "デッキコードなし"
-                                    }
-                                    src={
-                                      option.latest_deck_code?.code
-                                        ? deckImageUrl(option.latest_deck_code.code)
-                                        : "https://www.pokemon-card.com/deck/deckView.php/deckID/"
-                                    }
-                                    className="w-full h-full object-cover"
-                                    onLoad={() => setImageLoaded(true)}
-                                  />
-                                </div>
+                                <DeckOptionImage code={option.latest_deck_code?.code} />
                               </span>
                             </div>
                           </div>
@@ -1604,7 +1588,6 @@ export default function TemplateRecordCreate({
                     value={selectedDeckOption}
                     onChange={(option) => {
                       setSelectedDeckOption(option);
-                      setImageLoaded(false);
                       setSelectedDeckCodeOption(null);
                       setIsDeckChangedByUser(true);
                       setImageLoadedForDeckCode(false);
@@ -1655,25 +1638,7 @@ export default function TemplateRecordCreate({
                               </div>
 
                               <span className="pt-1">
-                                <div className="relative w-full aspect-2/1 overflow-hidden">
-                                  {!imageLoaded && (
-                                    <Skeleton className="absolute inset-0 rounded-lg" />
-                                  )}
-                                  <Image
-                                    radius="none"
-                                    shadow="none"
-                                    alt={
-                                      option.latest_deck_code?.code || "デッキコードなし"
-                                    }
-                                    src={
-                                      option.latest_deck_code?.code
-                                        ? deckImageUrl(option.latest_deck_code.code)
-                                        : "https://www.pokemon-card.com/deck/deckView.php/deckID/"
-                                    }
-                                    className="w-full h-full object-cover"
-                                    onLoad={() => setImageLoaded(true)}
-                                  />
-                                </div>
+                                <DeckOptionImage code={option.latest_deck_code?.code} />
                               </span>
                             </div>
                           </div>
@@ -1928,7 +1893,6 @@ export default function TemplateRecordCreate({
                     value={selectedDeckOption}
                     onChange={(option) => {
                       setSelectedDeckOption(option);
-                      setImageLoaded(false);
                       setSelectedDeckCodeOption(null);
                       setIsDeckChangedByUser(true);
                       setImageLoadedForDeckCode(false);
@@ -1978,25 +1942,7 @@ export default function TemplateRecordCreate({
                               </div>
 
                               <span className="pt-1">
-                                <div className="relative w-full aspect-2/1 overflow-hidden">
-                                  {!imageLoaded && (
-                                    <Skeleton className="absolute inset-0 rounded-lg" />
-                                  )}
-                                  <Image
-                                    radius="none"
-                                    shadow="none"
-                                    alt={
-                                      option.latest_deck_code?.code || "デッキコードなし"
-                                    }
-                                    src={
-                                      option.latest_deck_code?.code
-                                        ? deckImageUrl(option.latest_deck_code.code)
-                                        : "https://www.pokemon-card.com/deck/deckView.php/deckID/"
-                                    }
-                                    className="w-full h-full object-cover"
-                                    onLoad={() => setImageLoaded(true)}
-                                  />
-                                </div>
+                                <DeckOptionImage code={option.latest_deck_code?.code} />
                               </span>
                             </div>
                           </div>

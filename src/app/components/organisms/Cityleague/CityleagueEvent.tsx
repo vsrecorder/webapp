@@ -2,14 +2,14 @@
 
 import Image from "next/image";
 
-import { useCallback, useMemo } from "react";
+import { useMemo } from "react";
 import { useEffect, useRef, useState } from "react";
 
 import { SetStateAction, Dispatch } from "react";
 
 import { Card, CardHeader, CardBody, CardFooter } from "@heroui/react";
 
-import { A11y, Autoplay, Pagination } from "swiper/modules";
+import { A11y, Pagination } from "swiper/modules";
 import { Swiper, SwiperSlide } from "swiper/react";
 import type { Swiper as SwiperInstance } from "swiper";
 
@@ -33,6 +33,7 @@ import {
   resolveDeckArchetypes,
 } from "@app/utils/deckArchetypeClient";
 import FetchErrorBox from "@app/components/molecules/FetchErrorBox";
+import { useSwiperAutoAdvance } from "@app/hooks/useSwiperAutoAdvance";
 
 async function fetchCityleagueInfoByDate(league_type: number, date: string) {
   try {
@@ -111,6 +112,10 @@ const ARCHETYPE_TIMEOUT_MS = 1500;
 
 // 分類待ちの大会があるときに、揃ったかを確かめ直す間隔(BFF の先の Data Cache が 1 分)
 const AWAITING_POLL_MS = 60 * 1000;
+
+// 会場カードの自動送り。1枚を送るのにかける時間と、送り終わってから次を送るまでの時間
+const SLIDE_SPEED_MS = 1000;
+const AUTO_ADVANCE_DELAY_MS = 1500;
 
 type Props = {
   league_type: number;
@@ -211,23 +216,20 @@ export default function CityleagueEvent({ league_type, setLeagueTypeCount, date 
   const isLoadingRef = useRef(false);
 
   /*
-   * 会場カードのモーダルを開いている間は、自動スライドを止める。
-   * 止めないと、モーダルを見ている間も背面のカードが流れ続け、閉じたときには
-   * タップした会場が画面から消えている。閉じたら再開する(次の切り替えは delay 後)。
+   * 会場カードを一定時間ごとに自動で送る(送り方は useSwiperAutoAdvance)。
+   *
+   * 会場カードのモーダルを開いている間は止める。止めないと、モーダルを見ている間も背面のカードが
+   * 流れ続け、閉じたときにはタップした会場が画面から消えている。閉じたら再開する(次の切り替えは delay 後)。
+   *
+   * Swiper は取り直しで作り直されるので、インスタンスは state に持つ(onSwiper が新しいものを渡してくる)。
    */
-  const swiperRef = useRef<SwiperInstance | null>(null);
-  const handleModalOpenChange = useCallback((isOpen: boolean) => {
-    const swiper = swiperRef.current;
-    // 取り直しで Swiper が作り直されると古いインスタンスは破棄済みになる
-    if (!swiper || swiper.destroyed || !swiper.autoplay) return;
-    const autoplay = swiper.autoplay;
-
-    if (isOpen) {
-      autoplay.stop();
-    } else {
-      autoplay.start();
-    }
-  }, []);
+  const [swiper, setSwiper] = useState<SwiperInstance | null>(null);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  useSwiperAutoAdvance(swiper, {
+    delay: AUTO_ADVANCE_DELAY_MS,
+    speed: SLIDE_SPEED_MS,
+    paused: isModalOpen,
+  });
 
   useEffect(() => {
     const load = async () => {
@@ -407,26 +409,20 @@ export default function CityleagueEvent({ league_type, setLeagueTypeCount, date 
           ) : (
             <div className="">
               <Swiper
-                modules={[A11y, Autoplay, Pagination]}
+                modules={[A11y, Pagination]}
                 slidesPerView={"auto"}
                 allowTouchMove={true}
                 centeredSlides={true}
                 loop={false}
-                speed={1000}
-                autoplay={{
-                  delay: 1500,
-                  disableOnInteraction: false,
-                }}
+                speed={SLIDE_SPEED_MS}
                 pagination={false}
-                onSwiper={(swiper) => {
-                  swiperRef.current = swiper;
-                }}
+                onSwiper={setSwiper}
               >
                 {sortedEvents.map((event) => (
                   <SwiperSlide key={event.id} className="p-3">
                     <CityleagueEventCard
                       event={event}
-                      onModalOpenChange={handleModalOpenChange}
+                      onModalOpenChange={setIsModalOpen}
                       deck_archetypes={deckArchetypes}
                       results={visibleResults}
                     />

@@ -2,6 +2,7 @@
 
 import { Popover as HeroUIPopover, type PopoverProps } from "@heroui/popover";
 
+import { useDeferredOverlayOpen } from "@app/hooks/useDeferredOpen";
 import {
   OVERLAY_BACKDROP_MARK,
   releaseClosingBackdrop,
@@ -24,9 +25,13 @@ export function Popover({
   classNames,
   onOpenChange,
   isNonModal = false,
+  isOpen,
+  defaultOpen,
   ...props
 }: PopoverProps) {
   const resolved = resolveOverlayBackdrop(backdrop, classNames?.backdrop as string | undefined);
+  // 開く描画を、開くタップの応答から切り離す(hooks/useDeferredOpen)
+  const [deferredOpen, noteOpenChange] = useDeferredOverlayOpen(isOpen, defaultOpen);
 
   return (
     <HeroUIPopover
@@ -34,8 +39,10 @@ export function Popover({
       isNonModal={isNonModal}
       backdrop={resolved.backdrop}
       classNames={{ ...classNames, backdrop: resolved.backdropClassName }}
+      isOpen={deferredOpen}
       onOpenChange={(open) => {
         if (!open) releaseClosingBackdrop(OVERLAY_BACKDROP_MARK);
+        noteOpenChange(open);
         onOpenChange?.(open);
       }}
     />

@@ -4,6 +4,7 @@ import { cn, Modal as HeroUIModal, type ModalProps } from "@heroui/react";
 import { useReducedMotion, type Variants } from "framer-motion";
 
 import { useClientValue } from "@app/hooks/useClientValue";
+import { useDeferredOverlayOpen } from "@app/hooks/useDeferredOpen";
 import { FINE_POINTER_QUERY, resolveSheetHideCloseButton } from "@app/utils/sheetCloseButton";
 
 /*
@@ -234,8 +235,13 @@ export function Modal({
   placement,
   classNames,
   hideCloseButton,
+  isOpen,
+  defaultOpen,
+  onOpenChange,
   ...props
 }: ModalProps) {
+  // 開く描画を、開くタップの応答から切り離す(hooks/useDeferredOpen)
+  const [deferredOpen, noteOpenChange] = useDeferredOverlayOpen(isOpen, defaultOpen);
   // 端末の設定を尊重する。SSR 時は null(= 視差効果あり)になる
   const shouldReduceMotion = useReducedMotion() ?? false;
   const isFinePointer = useIsFinePointer();
@@ -263,6 +269,11 @@ export function Modal({
   return (
     <HeroUIModal
       {...props}
+      isOpen={deferredOpen}
+      onOpenChange={(open) => {
+        noteOpenChange(open);
+        onOpenChange?.(open);
+      }}
       placement={placement}
       hideCloseButton={resolvedHideCloseButton}
       classNames={{

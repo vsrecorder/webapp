@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   CityleagueShopEventType,
+  CityleagueShopApiType,
   CityleagueShopType,
   classifiedCityleagueShopEvents,
   cityleagueShopAddress,
@@ -25,6 +26,7 @@ import {
   otherCityleagueShopsInPrefecture,
   parseShopIdParam,
   summarizeCityleagueShopEvents,
+  toCityleagueShop,
 } from "@app/utils/cityleagueShop";
 
 const shop = (overrides: Partial<CityleagueShopType> = {}): CityleagueShopType => ({
@@ -35,6 +37,25 @@ const shop = (overrides: Partial<CityleagueShopType> = {}): CityleagueShopType =
   address: "広島市中区紙屋町1丁目4－7",
   url: "",
   event_shop_name: "GIRAFULL 広島店",
+  listed: true,
+  event_count: 33,
+  first_date: "2022-10-08T00:00:00+09:00",
+  last_date: "2026-12-19T00:00:00+09:00",
+  venue_address: "",
+  current: null,
+  ...overrides,
+});
+
+// API が返す形(画面用の項目が無い)
+const apiShop = (overrides: Partial<CityleagueShopApiType> = {}): CityleagueShopApiType => ({
+  shop_id: 18961,
+  shop_name: "GIRAFULL 広島店",
+  prefecture_id: 34,
+  prefecture_name: "広島県",
+  address: "広島市中区紙屋町1丁目4－7",
+  url: "https://www.example.com/hiroshima",
+  event_shop_name: "GIRAFULL 広島店",
+  event_address: "広島県広島市中区紙屋町1丁目4－7",
   listed: true,
   event_count: 33,
   first_date: "2022-10-08T00:00:00+09:00",
@@ -106,6 +127,96 @@ describe("店舗の表記", () => {
     expect(cityleagueShopEventName(shop({ event_shop_name: "GIRAFULL　広島店" }))).toBeNull();
     expect(cityleagueShopEventName(shop({ event_shop_name: "GIRAFULL広島店" }))).toBeNull();
     expect(cityleagueShopEventName(shop({ event_shop_name: "" }))).toBeNull();
+  });
+
+  describe("toCityleagueShop", () => {
+    it("店舗マスタと大会の表記が同じなら、そのまま", () => {
+      const raw = apiShop();
+
+      expect(toCityleagueShop(raw)).toEqual({ ...raw, venue_address: "", current: null });
+    });
+
+    it("住所の全角半角・空白・ハイフンの字の違いは、同じ住所とみなす", () => {
+      for (const eventAddress of [
+        "広島県広島市中区紙屋町1丁目4−7",
+        "広島県広島市中区紙屋町１丁目４-７",
+        "広島県　広島市中区紙屋町1丁目4－7 ",
+      ]) {
+        expect(toCityleagueShop(apiShop({ event_address: eventAddress })).venue_address).toBe("");
+      }
+    });
+
+    it("住所だけ違えば、所在地は店舗のまま、大会の会場を添える", () => {
+      const shop = toCityleagueShop(
+        apiShop({ event_address: "広島県広島市中区基町5-25　イベントホール" }),
+      );
+
+      expect(shop.shop_name).toBe("GIRAFULL 広島店");
+      expect(shop.address).toBe("広島市中区紙屋町1丁目4－7");
+      expect(shop.url).toBe("https://www.example.com/hiroshima");
+      expect(shop.venue_address).toBe("広島県広島市中区基町5-25 イベントホール");
+      expect(shop.current).toBeNull();
+    });
+
+    it("名前も住所も違えば、名前と所在地を大会の表記にし、今の名前と所在地を控える", () => {
+      const shop = toCityleagueShop(
+        apiShop({
+          shop_name: "TSUTAYA　阪急伊丹駅前店",
+          prefecture_id: 28,
+          prefecture_name: "兵庫県",
+          address: "伊丹市中央1丁目1番1号",
+          event_shop_name: "TSUTAYA　JR尼崎駅前店",
+          event_address: "兵庫県尼崎市潮江1丁目4番5号プラストいきいき1F",
+        }),
+      );
+
+      expect(shop.shop_name).toBe("TSUTAYA JR尼崎駅前店");
+      expect(shop.address).toBe("尼崎市潮江1丁目4番5号プラストいきいき1F");
+      expect(shop.prefecture_name).toBe("兵庫県");
+      // 店舗のサイトは今の店舗のものなので出さない
+      expect(shop.url).toBe("");
+      expect(shop.venue_address).toBe("");
+      expect(shop.current).toEqual({
+        name: "TSUTAYA 阪急伊丹駅前店",
+        address: "兵庫県伊丹市中央1丁目1番1号",
+      });
+      // 見出し・題名・大会での表記は、読み替えたあとの名前で決まる
+      expect(cityleagueShopHeading(shop)).toBe("TSUTAYA JR尼崎駅前店のシティリーグ結果");
+      expect(cityleagueShopEventName(shop)).toBeNull();
+    });
+
+    it("名前だけ違えば、今の名前のまま(大会での表記を添える側に任せる)", () => {
+      const shop = toCityleagueShop(apiShop({ event_shop_name: "GIRAFULL 広島ドンキ店" }));
+
+      expect(shop.shop_name).toBe("GIRAFULL 広島店");
+      expect(shop.venue_address).toBe("");
+      expect(shop.current).toBeNull();
+      expect(cityleagueShopEventName(shop)).toBe("GIRAFULL 広島ドンキ店");
+    });
+
+    it("名前も住所も違っても、都道府県をまたぐ・店舗の住所が無いときは会場を添えるだけにする", () => {
+      const crossed = toCityleagueShop(
+        apiShop({ event_shop_name: "別の店", event_address: "岡山県岡山市北区1-1" }),
+      );
+      expect(crossed.shop_name).toBe("GIRAFULL 広島店");
+      expect(crossed.venue_address).toBe("岡山県岡山市北区1-1");
+      expect(crossed.current).toBeNull();
+
+      const noAddress = toCityleagueShop(
+        apiShop({ address: "", event_shop_name: "別の店", event_address: "広島県広島市1-1" }),
+      );
+      expect(noAddress.shop_name).toBe("GIRAFULL 広島店");
+      expect(noAddress.venue_address).toBe("広島県広島市1-1");
+      expect(noAddress.current).toBeNull();
+    });
+
+    it("店舗一覧から外れた店舗・住所を返さない版の API では比べない", () => {
+      const unlisted = apiShop({ listed: false, event_address: "千葉県習志野市谷津1-16-1" });
+      expect(toCityleagueShop(unlisted)).toEqual({ ...unlisted, venue_address: "", current: null });
+
+      const old = apiShop({ event_shop_name: "別の店", event_address: undefined });
+      expect(toCityleagueShop(old)).toEqual({ ...old, venue_address: "", current: null });
+    });
   });
 
   it("店舗のサイトは http(s) の URL だけを通す", () => {

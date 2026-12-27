@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { OfficialEventType } from "@app/types/official_event";
-import { CityleagueShopEventType, CityleagueShopType } from "@app/utils/cityleagueShop";
+import {
+  CityleagueShopApiType,
+  CityleagueShopEventType,
+  CityleagueShopType,
+} from "@app/utils/cityleagueShop";
 import { getScheduledCityleagueEvents } from "@app/utils/cityleagueUpcomingServer";
 import { getJson, LIST_REVALIDATE_SECONDS } from "@app/utils/coreApi";
 import { getDeckArchetypesByCodes } from "@app/utils/deckArchetypeServer";
@@ -30,7 +34,13 @@ const {
   getScheduledCityleagueEventsOfShop,
 } = await import("@app/utils/cityleagueShopServer");
 
-const shop = { shop_id: 18961, shop_name: "GIRAFULL 広島店" } as CityleagueShopType;
+// API が返す形と、画面用に読み替えた形(店舗マスタと大会の表記が同じ店舗)
+const apiShop = {
+  shop_id: 18961,
+  shop_name: "GIRAFULL 広島店",
+  listed: true,
+} as CityleagueShopApiType;
+const shop: CityleagueShopType = { ...apiShop, venue_address: "", current: null };
 
 const event = (
   id: number,
@@ -59,7 +69,7 @@ afterEach(() => {
 
 describe("getCityleagueShops", () => {
   it("店舗の一覧を、大会の一覧と同じ長さのキャッシュで取る", async () => {
-    vi.mocked(getJson).mockResolvedValue({ count: 1, shops: [shop] });
+    vi.mocked(getJson).mockResolvedValue({ count: 1, shops: [apiShop] });
 
     expect(await getCityleagueShops()).toEqual([shop]);
     expect(getJson).toHaveBeenCalledWith(
@@ -86,7 +96,7 @@ describe("getCityleagueShops", () => {
 describe("getCityleagueShop", () => {
   it("店舗と大会を返す", async () => {
     const events = [event(2), event(1)];
-    vi.mocked(getJson).mockResolvedValue({ shop, count: 2, events });
+    vi.mocked(getJson).mockResolvedValue({ shop: apiShop, count: 2, events });
 
     expect(await getCityleagueShop(18961)).toEqual({ shop, events });
     expect(getJson).toHaveBeenCalledWith(
@@ -99,7 +109,7 @@ describe("getCityleagueShop", () => {
     vi.mocked(getJson).mockResolvedValue(null);
     expect(await getCityleagueShop(99999)).toBeNull();
 
-    vi.mocked(getJson).mockResolvedValue({ shop, count: 0, events: [] });
+    vi.mocked(getJson).mockResolvedValue({ shop: apiShop, count: 0, events: [] });
     expect(await getCityleagueShop(18961)).toBeNull();
 
     vi.mocked(getJson).mockResolvedValue({ shop: null, count: 1, events: [event(1)] });

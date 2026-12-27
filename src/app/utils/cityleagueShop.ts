@@ -23,7 +23,7 @@ export function cityleagueShopPath(shopId: number): string {
 }
 
 // GET /api/v1beta/cityleague_results/shops の1件。結果のあるシティリーグを開催した店舗(会場)
-export type CityleagueShopType = {
+export type CityleagueShopApiType = {
   shop_id: number;
   // 店舗マスタの今の店舗名。店舗マスタに無い店舗(listed が false)は、いちばん新しい大会での表記
   shop_name: string;
@@ -36,6 +36,9 @@ export type CityleagueShopType = {
   url: string;
   // いちばん新しい大会に付いていた店舗名(開催当時の表記。移転・改称で shop_name と違うことがある)
   event_shop_name: string;
+  // いちばん新しい大会の住所(都道府県から始まる、開催当時の表記)。店舗の外の会場で開いたときや
+  // 移転したときは店舗の住所と違う。この項目を返さない版の API では undefined
+  event_address?: string;
   // 公式サイトの店舗一覧に今も載っている店舗か
   listed: boolean;
   // 結果が登録されている大会の数
@@ -44,9 +47,24 @@ export type CityleagueShopType = {
   last_date: string;
 };
 
+/*
+ * 画面で使う店舗。API の店舗を toCityleagueShop で読み替えたもの。
+ *
+ * ページは「その店舗で開かれた大会」の一覧なので、店舗マスタの今の値が大会の開かれた場所と
+ * 食い違うときは、大会の側に合わせる(shop_name・address の意味は API と同じだが、値が変わりうる)。
+ */
+export type CityleagueShopType = CityleagueShopApiType & {
+  // いちばん新しい大会の会場の住所(都道府県から)。店舗の所在地と違うときだけ入る(同じなら空文字)。
+  // 店舗の外の会場(ホールなど)で開いた・店舗が移転した、のどちらか
+  venue_address: string;
+  // 公式サイトの店舗一覧にいま載っている名前と所在地。大会での表記と名前も住所も違う店舗だけ
+  // (移転して改称した・店舗の番号が別の店に付け替わった)。このとき shop_name・address は大会の表記
+  current: { name: string; address: string } | null;
+};
+
 export type CityleagueShopsResponseType = {
   count: number;
-  shops: CityleagueShopType[];
+  shops: CityleagueShopApiType[];
 };
 
 // 店舗で開催された大会1件と、その優勝者(1位)
@@ -61,7 +79,7 @@ export type CityleagueShopEventType = {
 };
 
 export type CityleagueShopDetailResponseType = {
-  shop: CityleagueShopType;
+  shop: CityleagueShopApiType;
   count: number;
   events: CityleagueShopEventType[];
 };
@@ -110,6 +128,57 @@ export function cityleagueShopEventName(
   const strip = (text: string) => text.replace(/\s/g, "");
 
   return strip(eventName) === strip(normalizeSpaces(shop.shop_name)) ? null : eventName;
+}
+
+// 住所を比べるための形。全角半角・空白・ハイフンの字の違い(「－」「−」「-」)は同じとみなす
+function addressKey(address: string): string {
+  return address
+    .normalize("NFKC")
+    .replace(/[\s\u3000]/g, "")
+    .replace(/[\u2010-\u2015\u2212\uFF0D]/g, "-");
+}
+
+/*
+ * API の店舗を、画面で使う形に読み替える。
+ *
+ * 店舗マスタ(公式サイトの店舗一覧の今の値)と、いちばん新しい大会での表記を比べる。
+ *
+ * - 名前も住所も違う: 移転して改称したか、店舗の番号が別の店に付け替わった。大会が開かれたのは
+ *   大会の表記の側なので、名前・所在地を大会の表記にし、今の名前と所在地は current に控える。
+ *   店舗のサイトは今の店舗のものなので出さない
+ *   (例: 大会はすべて「TSUTAYA JR尼崎駅前店」、店舗マスタは「TSUTAYA 阪急伊丹駅前店」)
+ * - 住所だけ違う: 店舗の外の会場で開いたか、店舗が移転した。所在地は店舗の今の住所のまま、
+ *   大会の会場を venue_address に入れる
+ * - 名前だけ違う: 表記の違いか改称。今の名前のまま(大会での表記は cityleagueShopEventName で添える)
+ *
+ * 公式サイトの店舗一覧から外れた店舗(listed が false)は、API が大会の表記で埋めてあるので比べない。
+ */
+export function toCityleagueShop(raw: CityleagueShopApiType): CityleagueShopType {
+  const shop: CityleagueShopType = { ...raw, venue_address: "", current: null };
+
+  const eventAddress = normalizeSpaces(raw.event_address ?? "");
+  if (!raw.listed || !eventAddress) return shop;
+
+  const masterAddress = cityleagueShopAddress(raw);
+  if (addressKey(eventAddress) === addressKey(masterAddress)) return shop;
+
+  const eventName = cityleagueShopEventName(raw);
+  const prefecture = raw.prefecture_id > 0 ? raw.prefecture_name : "";
+  const moved =
+    eventName !== null &&
+    normalizeSpaces(raw.address) !== "" &&
+    prefecture !== "" &&
+    eventAddress.startsWith(prefecture);
+
+  if (!moved) return { ...shop, venue_address: eventAddress };
+
+  return {
+    ...shop,
+    shop_name: eventName,
+    address: eventAddress.slice(prefecture.length).trim(),
+    url: "",
+    current: { name: normalizeSpaces(raw.shop_name), address: masterAddress },
+  };
 }
 
 // 店舗のサイトの URL。http(s) で始まり、URL として読めるものだけ返す(それ以外は null)

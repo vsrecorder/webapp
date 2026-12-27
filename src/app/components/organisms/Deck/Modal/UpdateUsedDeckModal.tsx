@@ -1,7 +1,8 @@
 import useSWR, { mutate } from "swr";
 
 import WindowedSelect from "@app/components/molecules/Select/WindowedSelect";
-import Select from "react-select";
+import Select from "@app/components/molecules/Select/AppSelect";
+import DeckOptionImage from "@app/components/atoms/DeckOptionImage";
 import PulseSkeleton from "@app/components/molecules/Skeleton/PulseSkeleton";
 import { Modal } from "@app/components/atoms/AppModal";
 import DeckSprites from "@app/components/molecules/DeckSprites";
@@ -165,7 +166,6 @@ export default function UpdateUsedDeckModal({
   const [selectedDeckCodeOption, setSelectedDeckCodeOption] =
     useState<DeckCodeOption | null>(null);
 
-  const [imageLoadedForDeck, setImageLoadedForDeck] = useState(false);
   const [imageLoadedForDeckCode, setImageLoadedForDeckCode] = useState(false);
 
   const [isLoadingDeckOptions, setIsLoadingDeckOptions] = useState<boolean>(true);
@@ -213,7 +213,6 @@ export default function UpdateUsedDeckModal({
 
         setSelectedDeckOption(convertToDeckOption(ret));
 
-        setImageLoadedForDeck(false);
         return ret;
       } catch (error) {
         setSelectedDeckOption(null);
@@ -546,7 +545,6 @@ export default function UpdateUsedDeckModal({
         setSelectedDeckOption(null);
         setSelectedDeckCodeOption(null);
 
-        setImageLoadedForDeck(false);
         setImageLoadedForDeckCode(false);
 
         setIsLoadingDeckOptions(true);
@@ -607,7 +605,6 @@ export default function UpdateUsedDeckModal({
                         setSelectedDeckCodeOption(null);
                         setIsDeckChangedByUser(true);
                         setSelectedDeckOption(option as DeckOption);
-                        setImageLoadedForDeck(false);
                         setIsLoadingDeckCodeOptions(true);
                       }}
                       menuPosition="fixed"
@@ -640,25 +637,7 @@ export default function UpdateUsedDeckModal({
                                 </div>
 
                                 <span className="pt-1">
-                                  <div className="relative w-full aspect-2/1 overflow-hidden">
-                                    {!imageLoadedForDeck && (
-                                      <PulseSkeleton className="absolute inset-0 rounded-lg" />
-                                    )}
-                                    <Image
-                                      radius="none"
-                                      shadow="none"
-                                      alt={
-                                        opt.latest_deck_code?.code || "デッキコードなし"
-                                      }
-                                      src={
-                                        opt.latest_deck_code?.code
-                                          ? deckImageUrl(opt.latest_deck_code.code)
-                                          : "https://www.pokemon-card.com/deck/deckView.php/deckID/"
-                                      }
-                                      className="w-full h-full object-cover"
-                                      onLoad={() => setImageLoadedForDeck(true)}
-                                    />
-                                  </div>
+                                  <DeckOptionImage code={opt.latest_deck_code?.code} />
                                 </span>
                               </div>
                             </div>

@@ -15,7 +15,9 @@ import {
   useRef,
   useState,
 } from "react";
-import Select, { GroupBase, MenuListProps, OptionsOrGroups, Props as SelectProps } from "react-select";
+import { GroupBase, MenuListProps, OptionsOrGroups, Props as SelectProps } from "react-select";
+
+import AppSelect from "@app/components/molecules/Select/AppSelect";
 import { List, ListImperativeAPI, RowComponentProps } from "react-window";
 
 /*
@@ -297,5 +299,5 @@ export default function WindowedSelect<
     [components, windowed],
   );
 
-  return <Select {...rest} options={options} components={mergedComponents} />;
+  return <AppSelect {...rest} options={options} components={mergedComponents} />;
 }

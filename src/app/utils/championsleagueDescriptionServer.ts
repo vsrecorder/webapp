@@ -18,6 +18,7 @@ import { getChampionsleagueDeckArchetypes } from "@app/utils/championsleagueArch
 import { formatTermRange } from "@app/utils/cityleague";
 import { CityleagueHubHint } from "@app/utils/cityleagueHubSkeletonHint";
 import { mapWithConcurrency } from "@app/utils/concurrency";
+import { deckDisplayName } from "@app/utils/deckArchetype";
 import { getDeckSummaries } from "@app/utils/deckSummaryServer";
 
 // 区分の一覧。並びはマスター → シニア → ジュニア → オープン、区分の中は開催日の古い順。
@@ -33,6 +34,23 @@ function findHeadline(leagueGroups: LeagueGroups): ChampionsleagueEventResultTyp
         .find((eventResult) => eventResult.results.some((result) => result.rank === 1)),
     )
     .find((eventResult) => eventResult !== undefined);
+}
+
+// 題名に載せる、代表の優勝デッキ(要約文と同じ 1 件)。区分名とデッキの呼び名を返す。
+// 優勝がまだ無ければ null、デッキを呼べなければ deckName は空文字
+export function championsleagueHeadlineWinner(
+  leagueGroups: LeagueGroups,
+  deckSummaries: Record<string, DeckSummaryType>,
+  deckArchetypes: DeckArchetypeMap,
+): { leagueTitle: string; deckName: string } | null {
+  const headline = findHeadline(leagueGroups);
+  const winner = headline?.results.find((result) => result.rank === 1);
+  if (!headline || !winner) return null;
+
+  return {
+    leagueTitle: championsleagueLeagueTitle(headline.league_type),
+    deckName: deckDisplayName(deckArchetypes[winner.deck_code], deckSummaries[winner.deck_code]),
+  };
 }
 
 // 大会ページの要約文(本文と検索結果の説明文で同じものを使う)

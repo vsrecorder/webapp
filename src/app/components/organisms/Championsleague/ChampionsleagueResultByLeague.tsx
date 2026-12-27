@@ -164,6 +164,23 @@ export function formatHeadlineWinners(
   return winners.length > 0 ? `優勝は${winners.join("")}。` : "";
 }
 
+// 題名に載せる、区分の優勝デッキの呼び名。載せるイベントは要約文(formatHeadlineWinners)と同じ。
+// 呼びようのないデッキは空文字のまま返す(題名の側で省く)
+export function headlineWinnerDeckNames(
+  schedule: ChampionsleagueScheduleType,
+  eventResults: ChampionsleagueEventResultType[],
+  officialEvents: Record<number, OfficialEventType>,
+  deckSummaries: Record<string, DeckSummaryType>,
+  deckArchetypes: DeckArchetypeMap = {},
+): string[] {
+  return findHeadlineEvents(schedule, eventResults, officialEvents).flatMap(({ eventResult }) => {
+    const winner = eventResult.results.find((result) => result.rank === 1);
+    if (!winner) return [];
+
+    return [deckDisplayName(deckArchetypes[winner.deck_code], deckSummaries[winner.deck_code])];
+  });
+}
+
 // 区分ページに出すもののうち、入賞カード以外。eventResults は開催日の古い順で渡す
 export function buildChampionsleagueLeagueView(
   schedule: ChampionsleagueScheduleType,

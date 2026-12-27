@@ -6,6 +6,7 @@ import ChampionsleagueLeagueRelatedSection from "@app/components/organisms/Champ
 import ChampionsleagueResultByLeague, {
   findHeadlineEvents,
   formatHeadlineWinners,
+  headlineWinnerDeckNames,
 } from "@app/components/organisms/Championsleague/ChampionsleagueResultByLeague";
 
 import { ChampionsleagueEventResultType } from "@app/types/championsleague_result";
@@ -24,6 +25,10 @@ import {
 import { formatTermRange } from "@app/utils/cityleague";
 import { serializeJsonLd } from "@app/utils/breadcrumb";
 import { getChampionsleagueDeckArchetypes } from "@app/utils/championsleagueArchetypeServer";
+import {
+  championsleagueLeaguePageTitle,
+  championsleagueSocialTitle,
+} from "@app/utils/championsleagueTitle";
 import { getDeckSummaries } from "@app/utils/deckSummaryServer";
 import { OG_SIZE, renderChampionsleagueOgImage } from "@app/utils/ogImage";
 import { ogImageUrlFor } from "@app/utils/ogStorage";
@@ -39,13 +44,6 @@ function buildLeagueName(leagueType: number): string {
   const leagueTitle = championsleagueLeagueTitle(leagueType);
 
   return leagueTitle ? `${leagueTitle}リーグ` : "結果";
-}
-
-function buildTitle(
-  schedule: ChampionsleagueScheduleType,
-  leagueType: number,
-): string {
-  return `${schedule.title.trim()} ${buildLeagueName(leagueType)} 結果・優勝デッキ`;
 }
 
 function buildDescription(
@@ -122,7 +120,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     getChampionsleagueDeckArchetypes(schedule.id, headlineEvents, officialEvents),
   ]);
 
-  const title = buildTitle(schedule, leagueType);
+  // 優勝デッキは説明文のために引いたもので、題名のために待ち時間は増えない
+  const title = championsleagueLeaguePageTitle(
+    schedule.title,
+    buildLeagueName(leagueType),
+    headlineWinnerDeckNames(schedule, eventResults, officialEvents, deckSummaries, deckArchetypes),
+  );
   const description = buildDescription(
     schedule,
     leagueType,
@@ -137,6 +140,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     renderChampionsleagueOgImage(schedule, buildLeagueName(leagueType)),
   );
 
+  // SNS のカードの題名は以前の形のまま(優勝デッキ名を足すのはタブ・検索結果の題名だけ)
+  const socialTitle = championsleagueSocialTitle(schedule.title, buildLeagueName(leagueType));
+
   return {
     title,
     description,
@@ -144,16 +150,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     openGraph: {
       url: path,
       type: "article",
-      title,
+      title: socialTitle,
       description,
       locale: "ja_JP",
       siteName: "バトレコ",
-      images: ogImageUrl ? [{ url: ogImageUrl, ...OG_SIZE, alt: title }] : undefined,
+      images: ogImageUrl ? [{ url: ogImageUrl, ...OG_SIZE, alt: socialTitle }] : undefined,
     },
     twitter: {
       card: "summary_large_image",
       site: "@vsrecorder_mobi",
-      title,
+      title: socialTitle,
       description,
       images: ogImageUrl ? [ogImageUrl] : undefined,
     },

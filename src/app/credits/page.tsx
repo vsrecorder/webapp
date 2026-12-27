@@ -1,12 +1,16 @@
 import type { Metadata } from "next";
 
-export const metadata: Metadata = {
-  title: "クレジット",
-  description: "バトレコで使用している素材の権利表記とクレジットを掲載しています。",
-  alternates: {
-    canonical: "/credits",
-  },
-};
+import { staticPageMetadata } from "@app/utils/staticPageMeta";
+
+// 共有したときの URL・題名・説明もこのページのものにする(utils/staticPageMeta のコメントを参照)
+export function generateMetadata(): Metadata {
+  return staticPageMetadata({
+    path: "/credits",
+    title: "クレジット",
+    description:
+      "バトレコで使用している素材の権利表記とクレジットを掲載しています。",
+  });
+}
 
 export default function Page() {
   return (

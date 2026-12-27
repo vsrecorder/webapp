@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import ReturnPositionArea from "@app/components/molecules/ReturnPositionArea";
 import CityleagueHubShareButtons from "@app/components/molecules/CityleagueHubShareButtons";
+import CitationNote from "@app/components/organisms/Citation/CitationNote";
 import CityleagueEventLinkList from "@app/components/organisms/Cityleague/CityleagueEventLinkList";
 import CityleagueHubHeader from "@app/components/organisms/Cityleague/CityleagueHubHeader";
 import CityleagueHubPager from "@app/components/organisms/Cityleague/CityleagueHubPager";
@@ -141,6 +142,9 @@ export default async function Page({ params }: Props) {
 
           {/* 前の月・次の月へ。索引へ戻らずに続けて見られるようにする */}
           <CityleagueHubPager axis="月" {...adjacent} />
+
+          {/* 記事や動画で引用する人へ: コピーできる出典の一行と、引用の条件へのリンク */}
+          <CitationNote path={`/cityleague_results/months/${month}`} title={buildTitle(month)} placement="cityleague_month" />
         </div>
       </ReturnPositionArea>
     </>

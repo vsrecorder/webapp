@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import CityleagueHubShareButtons from "@app/components/molecules/CityleagueHubShareButtons";
+import CitationNote from "@app/components/organisms/Citation/CitationNote";
 import CityleagueDateEventTabs from "@app/components/organisms/Cityleague/CityleagueDateEventTabs";
 import CityleagueHubHeader from "@app/components/organisms/Cityleague/CityleagueHubHeader";
 import CityleagueHubLinkMemory from "@app/components/organisms/Cityleague/CityleagueHubLinkMemory";
@@ -229,6 +230,9 @@ export default async function Page({ params }: Props) {
         >
           <CityleagueMonthLink monthKey={monthKey} />
         </CityleagueHubLinkMemory>
+
+        {/* 記事や動画で引用する人へ: コピーできる出典の一行と、引用の条件へのリンク */}
+        <CitationNote path={`/cityleague_results/dates/${dateParam}`} title={buildTitle(dateLabel)} placement="cityleague_date" />
       </div>
     </>
   );

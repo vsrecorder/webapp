@@ -11,6 +11,7 @@ import {
   getEnvironments,
   toMonthKey,
 } from "@app/utils/cityleague";
+import { CITATION_PATH } from "@app/utils/citation";
 import { toDateParam } from "@app/utils/cityleagueDate";
 import { CITYLEAGUE_UPCOMING_PATH } from "@app/utils/cityleagueUpcoming";
 import { getPendingCityleagueEvents } from "@app/utils/cityleagueUpcomingServer";
@@ -51,6 +52,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: url + "/terms", changeFrequency: "monthly" },
     { url: url + "/privacy", changeFrequency: "monthly" },
     { url: url + "/policy", changeFrequency: "monthly" },
+    // データの引用について(引用の条件と出典の書き方)。文面を直したときだけ変わる
+    { url: url + CITATION_PATH, changeFrequency: "monthly" },
   ];
 
   const [

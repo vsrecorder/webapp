@@ -72,6 +72,28 @@ describe("開催月・シーズン・環境のページの骨格", () => {
     expect(rows).toEqual([1, 15]);
   });
 
+  // 行の高さを実体にそろえる。優勝の行(「優勝：ドラパルトex（○○選手）」)は分類の付くシーズンにだけ付く
+  it.each([
+    ["分類の付くシーズンの月", "/cityleague_results/months/2026-12", "2026-12-20", 3],
+    ["分類の付く前の月", "/cityleague_results/months/2026-04", "2026-04-29", 2],
+  ])("%sは、1行あたり棒を%4$s本並べる", (_, pathname, latestDate, bars) => {
+    path.name = pathname;
+    rememberCityleagueHub(path.name, { count: 2, days: [[latestDate, 2]] });
+    const { container } = render(<MonthLoading />);
+
+    const rows = [...container.querySelectorAll("li")];
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.querySelectorAll(":scope > span > span")).toHaveLength(bars);
+    }
+  });
+
+  it("開催日が分からないうちは、優勝の行のぶんも取っておく", () => {
+    const { container } = render(<MonthLoading />);
+
+    expect(container.querySelector("li")?.querySelectorAll(":scope > span > span")).toHaveLength(3);
+  });
+
   it("題と期間を覚えていれば、実物の文字で出す", () => {
     path.name = "/cityleague_results/environments/sv1";
     rememberCityleagueHub(path.name, {

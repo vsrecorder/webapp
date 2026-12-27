@@ -68,6 +68,19 @@ export function isDeckArchetypeDate(dateParam: string | null | undefined): boole
 }
 
 /*
+ * 開催月・シーズン・環境のまとめの各行に、優勝の行(「優勝：ドラパルトex（○○選手）」)が付くかの判定。
+ * 行に出すデッキの呼び名は分類から取るので、分類の付くシーズンの大会がある期間にだけ付ける。
+ *
+ * 期間の最後の日("YYYY-MM-DD")で決める。まとめ(utils/cityleagueWinner)と、その読み込み中の骨格
+ * (CityleagueEventListSkeleton。骨格は先頭の開催日＝期間でいちばん新しい日を渡す)が同じ判定を使い、
+ * 行の高さをそろえる。分類の付く前後にまたがる期間は無い(2026s4 は 2026-05-06 まで、2027s1 は
+ * 2026-09-26 から。あいだの月・環境にシティリーグは無い)。
+ */
+export function cityleagueTermHasWinners(lastDateParam: string | null | undefined): boolean {
+  return isDeckArchetypeDate(lastDateParam);
+}
+
+/*
  * 公式イベントの ID がこれ以上なら、分類が付くシーズンの大会とみなす(個別ページの URL には ID しか無い)。
  *
  * ID は公式サイトがイベントの登録順に振るので、シーズンごとにまとまる。本番の結果で 2027s1 は

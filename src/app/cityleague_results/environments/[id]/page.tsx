@@ -18,6 +18,7 @@ import {
 } from "@app/utils/cityleague";
 import { getAdjacentCityleagueTerms } from "@app/utils/cityleagueAdjacentServer";
 import { getCityleagueDateHints } from "@app/utils/cityleagueSkeletonHintServer";
+import { getCityleagueWinnersInTerm, termWinnerDecksSentence } from "@app/utils/cityleagueWinner";
 import { OG_SIZE, renderCityleagueTermOgImage } from "@app/utils/ogImage";
 import { ogImageUrlFor } from "@app/utils/ogStorage";
 
@@ -53,7 +54,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 
   const title = buildTitle(environment);
-  const description = `『${environment.title}』環境（${formatTermRange(environment)}）に開催されたシティリーグの結果一覧です。この環境で勝ち残ったデッキの傾向を、優勝からベスト16までのデッキコードで確認できます。`;
+  // 優勝の多いデッキを説明文にも入れる(本文と同じ取得なので、同じ描画の中では1回しか取りに行かない)
+  const { decks } = await getCityleagueWinnersInTerm(environment.from_date, environment.to_date);
+  const description = `『${environment.title}』環境（${formatTermRange(environment)}）に開催されたシティリーグの結果一覧です。${termWinnerDecksSentence(decks)}この環境で勝ち残ったデッキの傾向を、優勝からベスト16までのデッキコードで確認できます。`;
   const path = `/cityleague_results/environments/${environment.id}`;
 
   const ogImageUrl = ogImageUrlFor(
@@ -93,14 +96,18 @@ export default async function Page({ params }: Props) {
     notFound();
   }
 
+  // 各行に添える優勝者。大会の一覧を待たずに取り始める
+  const winnersPromise = getCityleagueWinnersInTerm(environment.from_date, environment.to_date);
+
   const events = await getCityleagueEventsInTerm(
     environment.from_date,
     environment.to_date,
   );
 
-  const [dateHints, adjacent] = await Promise.all([
+  const [dateHints, adjacent, winners] = await Promise.all([
     getCityleagueDateHints(events),
     getAdjacentCityleagueTerms("environments", environment.id),
+    winnersPromise,
   ]);
 
   const jsonLd = buildBreadcrumbJsonLd([
@@ -141,7 +148,11 @@ export default async function Page({ params }: Props) {
             }
           />
 
-          <CityleagueEventLinkList events={events} dateHints={dateHints} />
+          <CityleagueEventLinkList
+            events={events}
+            winners={winners.byEventId}
+            dateHints={dateHints}
+          />
 
           {/* 前の環境・次の環境へ。索引へ戻らずに続けて見られるようにする */}
           <CityleagueHubPager axis="環境" {...adjacent} />

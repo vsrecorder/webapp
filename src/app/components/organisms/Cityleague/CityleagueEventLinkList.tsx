@@ -24,6 +24,9 @@ type Props = {
 
 // 「優勝：」の後ろに続ける文言。個別ページ末尾の関連する大会(CityleagueRelatedSection)も同じ形で出す
 export function formatCityleagueWinner(winner: CityleagueWinnerType): string {
+  // 選手名の取り込みが遅れている優勝者は、デッキの呼び名だけで出す(「（選手）」と書かない)
+  if (!winner.playerName) return winner.deckName;
+
   return winner.deckName
     ? `${winner.deckName}（${winner.playerName}選手）`
     : `${winner.playerName}選手`;

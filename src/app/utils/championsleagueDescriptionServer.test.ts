@@ -1,8 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ChampionsleagueScheduleType } from "@app/types/championsleague_schedule";
-import { getChampionsleagueResultsByScheduleId } from "@app/utils/championsleague";
-import { getChampionsleagueDescriptions } from "@app/utils/championsleagueDescriptionServer";
+import {
+  getChampionsleagueResultsByScheduleId,
+  groupEventsByLeagueType,
+} from "@app/utils/championsleague";
+import {
+  championsleagueHeadlineWinner,
+  getChampionsleagueDescriptions,
+} from "@app/utils/championsleagueDescriptionServer";
 import { getDeckSummaries } from "@app/utils/deckSummaryServer";
 
 vi.mock("@app/utils/championsleague", async (original) => ({
@@ -69,5 +75,64 @@ describe("getChampionsleagueDescriptions", () => {
     );
 
     expect(Object.keys(descriptions)).toEqual(["a"]);
+  });
+});
+
+describe("championsleagueHeadlineWinner", () => {
+  const archetype = (deckCode: string, archetypeName: string, variantName: string | null) => ({
+    deckCode,
+    archetypeName,
+    variantName,
+    label: [archetypeName, variantName].filter(Boolean).join(" "),
+    sprites: [],
+  });
+
+  it("要約文と同じ 1 件(最上位の区分の最終日)の、区分名とデッキの呼び名を返す", () => {
+    const groups = groupEventsByLeagueType([
+      eventResult(1, 3, "2025-03-08", "シニア"),
+      eventResult(2, 4, "2025-03-09", "二日目"),
+      eventResult(3, 4, "2025-03-08", "一日目"),
+    ]);
+
+    expect(
+      championsleagueHeadlineWinner(
+        groups,
+        {},
+        {
+          "code-2": archetype("code-2", "ドラパルトex", "クラッシュハンマー型"),
+          "code-3": archetype("code-3", "サーナイトex", null),
+        },
+      ),
+    ).toEqual({ leagueTitle: "マスター", deckName: "ドラパルトex(クラッシュハンマー型)" });
+  });
+
+  it("分類が無ければ主なポケモンで呼び、それも無ければ空文字", () => {
+    const groups = groupEventsByLeagueType([eventResult(2, 4, "2025-03-09", "優勝者")]);
+
+    expect(
+      championsleagueHeadlineWinner(
+        groups,
+        {
+          "code-2": {
+            code: "code-2",
+            total: 60,
+            mainPokemon: ["メガドリュウズex", "ゲノセクトex"],
+            aceSpec: null,
+            groups: [],
+          },
+        },
+        {},
+      ),
+    ).toEqual({ leagueTitle: "マスター", deckName: "メガドリュウズex・ゲノセクトex" });
+    expect(championsleagueHeadlineWinner(groups, {}, {})).toEqual({
+      leagueTitle: "マスター",
+      deckName: "",
+    });
+  });
+
+  it("優勝がまだ無ければ null", () => {
+    expect(championsleagueHeadlineWinner([], {}, {})).toBeNull();
+    const noWinner = { ...eventResult(2, 4, "2025-03-09", "x"), results: [] };
+    expect(championsleagueHeadlineWinner(groupEventsByLeagueType([noWinner]), {}, {})).toBeNull();
   });
 });

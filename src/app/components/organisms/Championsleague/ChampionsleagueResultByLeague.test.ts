@@ -6,6 +6,7 @@ import {
   buildEventLabel,
   formatChampionsleagueWinner,
   formatHeadlineWinners,
+  headlineWinnerDeckNames,
 } from "@app/components/organisms/Championsleague/ChampionsleagueResultByLeague";
 
 import { ChampionsleagueEventResultType } from "@app/types/championsleague_result";
@@ -251,5 +252,57 @@ describe("buildChampionsleagueLeagueView", () => {
     expect(view.venue).toBeUndefined();
     expect(view.events[0].label).toBeNull();
     expect(view.summary).not.toContain("で開催された");
+  });
+});
+
+describe("headlineWinnerDeckNames", () => {
+  const schedule = { title: "チャンピオンズリーグ2027 千葉" } as ChampionsleagueScheduleType;
+
+  function event(id: number, date: string, hasWinner = true) {
+    return {
+      official_event_id: id,
+      league_type: 3,
+      date: new Date(`${date}T00:00:00+09:00`),
+      results: hasWinner
+        ? [{ player_id: String(id), player_name: "選手", rank: 1, deck_code: `code-${id}` }]
+        : [],
+    } as unknown as ChampionsleagueEventResultType;
+  }
+
+  const officialEvents = {
+    1: { title: `${schedule.title} シニアリーグ 1日目大会` } as OfficialEventType,
+    2: { title: `${schedule.title} シニアリーグ 2日目大会` } as OfficialEventType,
+  };
+
+  it("要約文に載せるのと同じ大会の、優勝デッキの呼び名を 1日目から順に返す", () => {
+    expect(
+      headlineWinnerDeckNames(
+        schedule,
+        [event(2, "2026-11-23"), event(1, "2026-11-22")],
+        officialEvents,
+        { "code-1": { ...summary, code: "code-1" } },
+        {
+          "code-2": {
+            deckCode: "code-2",
+            archetypeName: "ドラパルトex",
+            variantName: null,
+            label: "ドラパルトex",
+            sprites: [],
+          },
+        },
+      ),
+    ).toEqual(["メガドリュウズex・ゲノセクトex", "ドラパルトex"]);
+  });
+
+  it("呼びようのないデッキは空文字、優勝の無い大会は数えない", () => {
+    expect(
+      headlineWinnerDeckNames(
+        schedule,
+        [event(1, "2026-11-22"), event(2, "2026-11-23", false)],
+        officialEvents,
+        {},
+      ),
+    ).toEqual([""]);
+    expect(headlineWinnerDeckNames(schedule, [], {}, {})).toEqual([]);
   });
 });

@@ -13,7 +13,6 @@ import { formatChampionsleagueWinner } from "@app/components/organisms/Champions
 import CityleagueHubHeader from "@app/components/organisms/Cityleague/CityleagueHubHeader";
 
 import { ChampionsleagueEventResultType } from "@app/types/championsleague_result";
-import { ChampionsleagueScheduleType } from "@app/types/championsleague_schedule";
 import { DeckSummaryType } from "@app/types/deckcard";
 
 import {
@@ -26,7 +25,14 @@ import {
 import { formatTermRange } from "@app/utils/cityleague";
 import { serializeJsonLd } from "@app/utils/breadcrumb";
 import { getChampionsleagueDeckArchetypes } from "@app/utils/championsleagueArchetypeServer";
-import { championsleagueDescription } from "@app/utils/championsleagueDescriptionServer";
+import {
+  championsleagueDescription,
+  championsleagueHeadlineWinner,
+} from "@app/utils/championsleagueDescriptionServer";
+import {
+  championsleagueScheduleTitle,
+  championsleagueSocialTitle,
+} from "@app/utils/championsleagueTitle";
 import { getDeckSummaries } from "@app/utils/deckSummaryServer";
 import { OG_SIZE, renderChampionsleagueOgImage } from "@app/utils/ogImage";
 import { ogImageUrlFor } from "@app/utils/ogStorage";
@@ -36,10 +42,6 @@ type Props = {
     id: string;
   }>;
 };
-
-function buildTitle(schedule: ChampionsleagueScheduleType): string {
-  return `${schedule.title.trim()} 結果・優勝デッキ`;
-}
 
 // 本文と generateMetadata で同じ取得をするため、まとめて引く小さなヘルパー。
 // 同じ URL・オプションの fetch なので、同じ描画の中では1回しか取りに行かない(メモ化)。
@@ -90,10 +92,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     { winnersOnly: true },
   );
 
-  const title = buildTitle(schedule);
+  const leagueGroups = groupEventsByLeagueType(eventResults);
+  // 優勝デッキは説明文のために引いたもので、題名のために待ち時間は増えない
+  const title = championsleagueScheduleTitle(
+    schedule.title,
+    championsleagueHeadlineWinner(leagueGroups, deckSummaries, deckArchetypes),
+  );
   const description = championsleagueDescription(
     schedule,
-    groupEventsByLeagueType(eventResults),
+    leagueGroups,
     deckSummaries,
     deckArchetypes,
   );
@@ -103,6 +110,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     renderChampionsleagueOgImage(schedule),
   );
 
+  // SNS のカードの題名は以前の形のまま(優勝デッキ名を足すのはタブ・検索結果の題名だけ)
+  const socialTitle = championsleagueSocialTitle(schedule.title);
+
   return {
     title,
     description,
@@ -110,16 +120,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     openGraph: {
       url: path,
       type: "article",
-      title,
+      title: socialTitle,
       description,
       locale: "ja_JP",
       siteName: "バトレコ",
-      images: ogImageUrl ? [{ url: ogImageUrl, ...OG_SIZE, alt: title }] : undefined,
+      images: ogImageUrl ? [{ url: ogImageUrl, ...OG_SIZE, alt: socialTitle }] : undefined,
     },
     twitter: {
       card: "summary_large_image",
       site: "@vsrecorder_mobi",
-      title,
+      title: socialTitle,
       description,
       images: ogImageUrl ? [ogImageUrl] : undefined,
     },

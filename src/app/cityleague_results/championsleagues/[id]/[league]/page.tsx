@@ -32,6 +32,13 @@ import {
 import { getDeckSummaries } from "@app/utils/deckSummaryServer";
 import { OG_SIZE, renderChampionsleagueOgImage } from "@app/utils/ogImage";
 import { ogImageUrlFor } from "@app/utils/ogStorage";
+import {
+  buildEventJsonLd,
+  eventEndDate,
+  eventStartDate,
+  isHostedByPokemon,
+  POKEMON_ORGANIZER,
+} from "@app/utils/eventJsonLd";
 
 type Props = {
   params: Promise<{
@@ -225,40 +232,39 @@ export default async function Page({ params }: Props) {
   const pageUrl = `${scheduleUrl}/${league}`;
 
   // 会場は official_events 側にしかない。引けたものがあれば構造化データにも載せる。
-  const venueEvent: OfficialEventType | undefined = eventResults
-    .map((eventResult) => officialEvents[eventResult.official_event_id])
-    .find((event) => !!event?.venue);
+  const dayEvents = eventResults.map(
+    (eventResult): OfficialEventType | undefined => officialEvents[eventResult.official_event_id],
+  );
+  const venueEvent = dayEvents.find((event) => !!event?.venue);
+
+  // eventResults は開催順(古い順)に並べてある
+  const firstDay = eventResults[0];
+  const lastDay = eventResults[eventResults.length - 1];
+  const firstEvent = dayEvents[0];
+  const lastEvent = dayEvents[dayEvents.length - 1];
 
   const jsonLd = {
     "@context": "https://schema.org",
     "@graph": [
-      {
-        "@type": "Event",
+      buildEventJsonLd({
         name: `${scheduleTitle} ${buildLeagueName(leagueType)}`,
         description,
-        startDate: String(eventResults[0]?.date ?? schedule.from_date),
-        eventStatus: "https://schema.org/EventScheduled",
-        eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
+        // この区分の最初の日の開始から、最後の日の終了まで(時刻は公式イベント情報にあれば使う)
+        startDate: eventStartDate(firstEvent?.started_at, firstDay?.date ?? schedule.from_date),
+        endDate: eventEndDate(
+          lastEvent?.ended_at,
+          firstEvent?.started_at,
+          lastDay?.date ?? schedule.to_date,
+        ),
         url: pageUrl,
-        superEvent: {
-          "@type": "Event",
-          name: scheduleTitle,
-          url: scheduleUrl,
-        },
-        ...(venueEvent
-          ? {
-              location: {
-                "@type": "Place",
-                name: venueEvent.venue,
-                address: {
-                  "@type": "PostalAddress",
-                  addressCountry: "JP",
-                  streetAddress: venueEvent.address,
-                },
-              },
-            }
-          : {}),
-      },
+        // メタデータ(og:image)と同じ画像
+        image: ogImageUrlFor(`championsleague_results/${schedule.id}/${league}`, () =>
+          renderChampionsleagueOgImage(schedule, buildLeagueName(leagueType)),
+        ),
+        place: venueEvent && { name: venueEvent.venue, streetAddress: venueEvent.address },
+        // 公式イベントのデータで主催が店舗 0 番(株式会社ポケモン)になっている大会だけ、主催者を書く
+        organizer: isHostedByPokemon(dayEvents) ? POKEMON_ORGANIZER : undefined,
+      }),
       {
         "@type": "BreadcrumbList",
         itemListElement: [

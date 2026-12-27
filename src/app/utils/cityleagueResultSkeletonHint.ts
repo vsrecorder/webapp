@@ -5,6 +5,7 @@ import {
   CityleagueDetailEvent,
   toCityleagueDetailEvent,
 } from "@app/utils/cityleagueResultDetail";
+import { CityleagueUpcomingInfo } from "@app/utils/cityleagueUpcoming";
 import { deckDisplayName } from "@app/utils/deckArchetype";
 
 /*
@@ -21,7 +22,32 @@ export type CityleagueResultSkeletonHint = {
   results?: CityleagueDetailEntry[];
   // デッキコード → 本文でのデッキの呼び名。載っていないものは「分からない」
   deckNames?: Record<string, string>;
+  /*
+   * 結果がまだ載っていない大会(開催前・当日・開催直後)。あれば、骨格は結果の形ではなく
+   * 開催情報のページ(CityleagueUpcomingEvent)をそのまま出す。サーバだけが決める
+   * (リンク元は、その大会に結果があるかを知らないことがある)。
+   */
+  upcoming?: CityleagueUpcomingInfo;
 };
+
+/*
+ * 覚えている手がかりに、サーバが作った手がかりを重ねる。
+ *
+ * 結果の有無はサーバの言うとおりにする。開催前に覚えた「結果はまだ」を、結果が載ったあとの
+ * 手がかり(upcoming を持たない)で消し、その逆では入賞や呼び名を残さない。項目ごとに重ねるだけだと、
+ * 同じ画面を開いたまま結果が載った大会で、開催情報の形の骨格が出続ける。
+ */
+export function mergeCityleagueResultHint(
+  remembered: CityleagueResultSkeletonHint | undefined,
+  fromServer: CityleagueResultSkeletonHint,
+): CityleagueResultSkeletonHint {
+  if (fromServer.upcoming) return { event: fromServer.event, upcoming: fromServer.upcoming };
+
+  const merged = { ...remembered, ...fromServer };
+  delete merged.upcoming;
+
+  return merged;
+}
 
 // 一覧が落とした入賞(9位以下)のデッキコードの代わり。人数だけ分かっていて、中身は分からない
 export const UNKNOWN_DECK_CODE = "?";
@@ -175,7 +201,10 @@ export function rememberCityleagueResultHint(
   // 揃ったものを、あとから届いた欠けたもので上書きしない
   if (!settled && settledHintEventIds.has(officialEventId)) return;
 
-  hintByEventId.set(officialEventId, { ...hintByEventId.get(officialEventId), ...hint });
+  hintByEventId.set(
+    officialEventId,
+    mergeCityleagueResultHint(hintByEventId.get(officialEventId), hint),
+  );
   serverHintEventIds.add(officialEventId);
   if (settled) settledHintEventIds.add(officialEventId);
 }

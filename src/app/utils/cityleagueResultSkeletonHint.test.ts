@@ -6,6 +6,7 @@ import {
   cityleagueResultEventIdOfPath,
   cityleagueResultSkeletonHint,
   HINT_WAIT_LIMIT_MS,
+  mergeCityleagueResultHint,
   PAGE_GRACE_MS,
   pendingCityleagueResultHint,
   prefetchCityleagueResultHint,
@@ -71,6 +72,75 @@ describe("サーバが作った手がかり", () => {
       results,
       deckNames: { a: "名前A", b: "名前B" },
     });
+  });
+});
+
+describe("結果がまだ載っていない大会の手がかり", () => {
+  const upcoming = {
+    id: 301,
+    status: "scheduled",
+    title: event.title,
+    shop_name: event.shop_name,
+    address: "東京都千代田区1-2-3",
+    prefecture_name: event.prefecture_name,
+    league_title: event.league_title,
+    environment_title: event.environment_title,
+    regulation_title: "スタンダード",
+    standard_regulation_marks: "H・I・J",
+    capacity: 64,
+    dateParam: "2027-01-09",
+    dateText: "2027年1月9日(土)",
+    startTime: "10:00",
+  } as const;
+
+  it("開催情報の手がかりは、覚えていた入賞や呼び名を残さない", () => {
+    expect(
+      mergeCityleagueResultHint(
+        { event, results: [entry(1, "a")], deckNames: { a: "名前A" } },
+        { event, upcoming },
+      ),
+    ).toEqual({ event, upcoming });
+  });
+
+  it("結果の手がかりが届いたら、覚えていた「結果はまだ」を消す", () => {
+    const merged = mergeCityleagueResultHint(
+      { event, upcoming },
+      { event, results: [entry(1, "a")], deckNames: { a: "名前A" } },
+    );
+
+    expect(merged).toEqual({ event, results: [entry(1, "a")], deckNames: { a: "名前A" } });
+    expect("upcoming" in merged).toBe(false);
+  });
+
+  it("サーバから届いた開催情報を覚え、結果が載ったあとの手がかりで置き換わる", () => {
+    rememberCityleagueResultHint(301, { event, upcoming });
+    expect(cityleagueResultSkeletonHint(301)).toEqual({ event, upcoming });
+
+    // リンクの一覧を押したとき(大会のことだけ覚える)は、開催情報を消さない
+    rememberCityleagueEvent(301, event);
+    expect(cityleagueResultSkeletonHint(301).upcoming).toEqual(upcoming);
+
+    rememberCityleagueResultHint(301, {
+      event,
+      results: [entry(1, "a")],
+      deckNames: { a: "名前A" },
+    });
+    expect(cityleagueResultSkeletonHint(301)).toEqual({
+      event,
+      results: [entry(1, "a")],
+      deckNames: { a: "名前A" },
+    });
+  });
+
+  it("開催情報の手がかりは「揃った」ことにしない(次に押したときに取り直す。結果が載っているかもしれない)", async () => {
+    vi.stubGlobal("fetch", respond({ hint: { event, upcoming } }));
+
+    prefetchCityleagueResultHint(302);
+    await settle();
+    expect(cityleagueResultSkeletonHint(302).upcoming).toEqual(upcoming);
+
+    prefetchCityleagueResultHint(302);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 });
 

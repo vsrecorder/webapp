@@ -17,6 +17,8 @@ const RESULT_LINKS = [
   { href: "/cityleague_results/months", label: "開催月から探す" },
   { href: "/cityleague_results/dates", label: "開催日から探す" },
   { href: "/cityleague_results/championsleagues", label: "大型大会の結果" },
+  // 開催前の大会の個別ページ(開催情報)への入口。ここから全ページが 1 回でつながる
+  { href: "/cityleague_results/upcoming", label: "開催予定の大会" },
 ];
 
 export default async function Footer() {

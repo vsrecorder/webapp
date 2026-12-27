@@ -39,6 +39,7 @@ describe("Footer", () => {
       "/cityleague_results/months",
       "/cityleague_results/dates",
       "/cityleague_results/championsleagues",
+      "/cityleague_results/upcoming",
       "/guide",
       "/deck_meta",
       "/kizuna",

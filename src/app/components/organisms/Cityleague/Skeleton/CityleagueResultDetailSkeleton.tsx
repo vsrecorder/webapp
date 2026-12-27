@@ -4,6 +4,7 @@ import CityleagueGuestSignUpCard from "@app/components/organisms/Cityleague/City
 import CityleagueRankHeading from "@app/components/organisms/Cityleague/CityleagueRankHeading";
 import CityleagueResultEventCard from "@app/components/organisms/Cityleague/CityleagueResultEventCard";
 import CityleagueResultTopBar from "@app/components/organisms/Cityleague/CityleagueResultTopBar";
+import CityleagueUpcomingEvent from "@app/components/organisms/Cityleague/CityleagueUpcomingEvent";
 import CityleagueResultCardSkeleton from "@app/components/organisms/Cityleague/Skeleton/CityleagueResultCardSkeleton";
 
 import { buildRankSections } from "@app/utils/cityleagueRank";
@@ -70,11 +71,16 @@ type Props = {
  *   - loading.tsx: ルートの Suspense 境界(遷移してからサーバの描画が終わるまで)。
  *                  一覧から来たときは、一覧で分かっていたことを hint に渡す
  *   - page.tsx   : デッキのカード内訳を待つ間の fallback。大会と入賞は取得済み
+ *
+ * 結果がまだ載っていない大会(hint.upcoming)では、結果の形ではなく開催情報のページをそのまま出す
+ * (中身は大会の情報だけで決まるので、待つものが無い)。
  */
 export default function CityleagueResultDetailSkeleton({
   withDeckArchetype = false,
   hint = {},
 }: Props) {
+  if (hint.upcoming) return <CityleagueUpcomingEvent upcoming={hint.upcoming} skeleton />;
+
   const event = hint.event ?? UNKNOWN_EVENT;
 
   // 呼び名の分かっているデッキ。デッキコードの無い入賞は「呼び名が無い」と決まっている

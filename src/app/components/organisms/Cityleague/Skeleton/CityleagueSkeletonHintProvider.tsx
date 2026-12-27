@@ -10,6 +10,7 @@ import {
 import {
   CityleagueResultSkeletonHint,
   cityleagueResultSkeletonHint,
+  mergeCityleagueResultHint,
   pendingCityleagueResultHint,
   rememberCityleagueResultHint,
 } from "@app/utils/cityleagueResultSkeletonHint";
@@ -101,5 +102,7 @@ export function useCityleagueResultHint(officialEventId: number): CityleagueResu
   const pending = serverHint ? undefined : pendingCityleagueResultHint(officialEventId);
   if (pending) use(pending);
 
-  return { ...cityleagueResultSkeletonHint(officialEventId), ...serverHint };
+  const remembered = cityleagueResultSkeletonHint(officialEventId);
+
+  return serverHint ? mergeCityleagueResultHint(remembered, serverHint) : remembered;
 }

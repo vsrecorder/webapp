@@ -125,6 +125,28 @@ describe("CityleagueRelatedSection", () => {
     ).toBe("/cityleague_results/seasons/2027s2");
   });
 
+  it("店舗(会場)の分かる大会では、その店舗の結果の一覧へのリンクを先頭に出す", async () => {
+    getCityleagueEventsInTerm.mockResolvedValue([SELF]);
+    getCityleagueWinners.mockResolvedValue({});
+
+    render(await CityleagueRelatedSection({ event: { ...SELF, shop_id: 18961 } }));
+
+    const hubs = screen.getByRole("heading", { name: "まとめて結果を見る" }).parentElement!;
+    const links = within(hubs).getAllByRole("link");
+
+    expect(links[0].textContent).toBe("自分の会場の結果");
+    expect(links[0].getAttribute("href")).toBe("/cityleague_results/shops/18961");
+  });
+
+  it("店舗の分からない大会では、店舗へのリンクを出さない", async () => {
+    getCityleagueEventsInTerm.mockResolvedValue([SELF]);
+    getCityleagueWinners.mockResolvedValue({});
+
+    render(await CityleagueRelatedSection({ event: { ...SELF, shop_id: 0 } }));
+
+    expect(screen.queryByRole("link", { name: "自分の会場の結果" })).toBeNull();
+  });
+
   // 関連リンクは本文の付随物。取得に失敗しても、ページ本体を落とさない
   it("大会の一覧や優勝デッキが取れなくても、まとめページへのリンクは出す", async () => {
     getCityleagueEventsInTerm.mockRejectedValue(new Error("上流の障害"));

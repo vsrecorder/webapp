@@ -6,6 +6,7 @@ import {
   LuChevronRight,
   LuExternalLink,
   LuLayers,
+  LuStore,
   LuTrophy,
 } from "react-icons/lu";
 
@@ -29,6 +30,7 @@ import { formatDateParam, formatMonthKey, toDateParam } from "@app/utils/citylea
 import { packCityleagueDates } from "@app/utils/cityleagueDateSkeletonHint";
 import { CityleagueHubHint } from "@app/utils/cityleagueHubSkeletonHint";
 import { pickRelatedCityleagueEvents } from "@app/utils/cityleagueRelated";
+import { cityleagueShopPath } from "@app/utils/cityleagueShop";
 import { packCityleagueEvents } from "@app/utils/cityleagueResultSkeletonHint";
 import {
   cityleagueMonthHint,
@@ -90,6 +92,16 @@ export default async function CityleagueRelatedSection({ event, labArchetypes = 
   // 該当が見つかった軸だけ出す。シーズン・環境は期間外の日付だと引けないことがある。
   const dateParam = toDateParam(event.date);
   const hubs = [
+    // この店舗(会場)で開かれた大会の一覧。結果のある大会の店舗には、必ず店舗のページがある
+    ...(event.shop_id > 0 && event.shop_name
+      ? [
+          {
+            href: cityleagueShopPath(event.shop_id),
+            icon: LuStore,
+            label: `${event.shop_name}の結果`,
+          },
+        ]
+      : []),
     {
       href: `/cityleague_results/dates/${dateParam}`,
       icon: LuCalendarDays,
@@ -209,10 +221,11 @@ export default async function CityleagueRelatedSection({ event, labArchetypes = 
               <Link
                 key={hub.href}
                 href={hub.href}
-                className="flex items-center gap-1 rounded-full border border-default-200 bg-content1 px-2.5 py-1 font-bold text-tiny text-default-600 hover:bg-default-100"
+                // 店舗名は長いことがある。枠からはみ出さないよう、入りきらないぶんは「…」にする
+                className="flex max-w-full items-center gap-1 rounded-full border border-default-200 bg-content1 px-2.5 py-1 font-bold text-tiny text-default-600 hover:bg-default-100"
               >
                 <hub.icon className="h-3 w-3 shrink-0 text-primary" />
-                <span>{hub.label}</span>
+                <span className="truncate">{hub.label}</span>
               </Link>
             ))}
           </nav>

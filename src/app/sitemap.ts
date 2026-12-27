@@ -17,6 +17,8 @@ import {
   CITYLEAGUE_YEAR_REVIEW_FIRST_YEAR,
   cityleagueYearReviewPath,
 } from "@app/utils/cityleagueYearReview";
+import { CITYLEAGUE_SHOPS_PATH, cityleagueShopPath } from "@app/utils/cityleagueShop";
+import { getCityleagueShops } from "@app/utils/cityleagueShopServer";
 import { CITYLEAGUE_UPCOMING_PATH } from "@app/utils/cityleagueUpcoming";
 import { getPendingCityleagueEvents } from "@app/utils/cityleagueUpcomingServer";
 import { GUIDE_INDEX, GUIDE_PAGES, guidePath } from "@app/utils/guidePages";
@@ -67,6 +69,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     championsleagueSummaries,
     championsleagueLeagueRefs,
     pendingEvents,
+    shops,
   ] = await Promise.all([
     getAllCityleagueEventRefs(),
     getCityleagueSeasons(),
@@ -75,6 +78,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     getChampionsleagueLeagueRefs(),
     // 取れなくても、ほかの URL は載せる(開催前の個別ページは次の取得で戻る)
     getPendingCityleagueEvents().catch(() => []),
+    // 取れなくても、ほかの URL は載せる(店舗ごとのページは次の取得で戻る)
+    getCityleagueShops().catch(() => []),
   ]);
 
   // 結果が1件も無いシーズン・環境・月・開催日はページ自体を出さないため、sitemap にも載せない。
@@ -160,6 +165,27 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "weekly" as const,
     }));
 
+  // 店舗(会場)ごとの結果と、その索引。更新日は、その店舗でいちばん新しい開催日(結果が増えた日)と、
+  // ページの作りを変えた日の新しいほう。索引は、どこかの店舗に結果が増えた日
+  const shopPages: MetadataRoute.Sitemap =
+    shops.length > 0
+      ? [
+          {
+            url: url + CITYLEAGUE_SHOPS_PATH,
+            lastModified: sitemapLastModified(
+              shops.reduce((latest, shop) => (shop.last_date > latest ? shop.last_date : latest), ""),
+              PAGE_REVISED_AT.shop,
+            ),
+            changeFrequency: "weekly" as const,
+          },
+          ...shops.map((shop) => ({
+            url: url + cityleagueShopPath(shop.shop_id),
+            lastModified: sitemapLastModified(shop.last_date, PAGE_REVISED_AT.shop),
+            changeFrequency: "weekly" as const,
+          })),
+        ]
+      : [];
+
   /*
    * 結果がまだ載っていない大会の個別ページ(開催情報)。開催前から URL を知らせておくと、結果が載った
    * ときに「知っているページの更新」として読み直される(以前は、結果が載って初めて URL が現れていた)。
@@ -175,6 +201,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...staticPages,
     ...hubPages,
     ...yearPages,
+    ...shopPages,
     ...championsleaguePages,
     ...eventPages,
     ...upcomingPages,

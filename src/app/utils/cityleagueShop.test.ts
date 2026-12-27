@@ -1,0 +1,307 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  CityleagueShopEventType,
+  CityleagueShopType,
+  classifiedCityleagueShopEvents,
+  cityleagueShopAddress,
+  cityleagueShopDescription,
+  cityleagueShopDisplayName,
+  cityleagueShopEventName,
+  cityleagueShopHeading,
+  cityleagueShopLead,
+  cityleagueShopLeagueText,
+  cityleagueShopLocalAddress,
+  cityleagueShopPath,
+  cityleagueShopPeriodText,
+  cityleagueShopPrefectureAnchor,
+  cityleagueShopSiteHost,
+  cityleagueShopSiteUrl,
+  cityleagueShopTitle,
+  cityleagueShopWinnerDecksSentence,
+  cityleagueShopWinners,
+  cityleagueShopsDescription,
+  groupCityleagueShopsByPrefecture,
+  otherCityleagueShopsInPrefecture,
+  parseShopIdParam,
+  summarizeCityleagueShopEvents,
+} from "@app/utils/cityleagueShop";
+
+const shop = (overrides: Partial<CityleagueShopType> = {}): CityleagueShopType => ({
+  shop_id: 18961,
+  shop_name: "GIRAFULL 広島店",
+  prefecture_id: 34,
+  prefecture_name: "広島県",
+  address: "広島市中区紙屋町1丁目4－7",
+  url: "",
+  event_shop_name: "GIRAFULL 広島店",
+  listed: true,
+  event_count: 33,
+  first_date: "2022-10-08T00:00:00+09:00",
+  last_date: "2026-12-19T00:00:00+09:00",
+  ...overrides,
+});
+
+const event = (
+  id: number,
+  date: string,
+  overrides: Partial<CityleagueShopEventType> = {},
+): CityleagueShopEventType => ({
+  official_event_id: id,
+  cityleague_schedule_id: "2027s2",
+  league_type: 1,
+  date: `${date}T00:00:00+09:00`,
+  player_name: "ソラ",
+  deck_code: `code-${id}`,
+  ...overrides,
+});
+
+describe("parseShopIdParam", () => {
+  it("1 以上の整数だけを受け付ける", () => {
+    expect(parseShopIdParam("18961")).toBe(18961);
+    expect(parseShopIdParam("1")).toBe(1);
+  });
+
+  it("0・先頭の 0・符号・小数・数字でないもの・長すぎるものは受け付けない", () => {
+    for (const value of ["0", "018961", "-1", "+1", "1.5", "abc", "", "1e3", " 1", "1234567890"]) {
+      expect(parseShopIdParam(value), value).toBeNull();
+    }
+  });
+});
+
+describe("店舗の表記", () => {
+  it("パスは店舗 ID で決まる", () => {
+    expect(cityleagueShopPath(18961)).toBe("/cityleague_results/shops/18961");
+    expect(cityleagueShopPrefectureAnchor(34)).toBe("pref-34");
+  });
+
+  it("店舗名は、前後と途中の空白(全角を含む)を 1 つにそろえる", () => {
+    expect(cityleagueShopDisplayName({ shop_name: " 宝島　高蔵寺店 " })).toBe("宝島 高蔵寺店");
+  });
+
+  it("見出しと題名。題名には都道府県を添える(分からなければ添えない)", () => {
+    expect(cityleagueShopHeading(shop())).toBe("GIRAFULL 広島店のシティリーグ結果");
+    expect(cityleagueShopTitle(shop())).toBe(
+      "GIRAFULL 広島店（広島県）のシティリーグ結果・優勝デッキ一覧",
+    );
+    expect(cityleagueShopTitle(shop({ prefecture_id: 0, prefecture_name: "不明" }))).toBe(
+      "GIRAFULL 広島店のシティリーグ結果・優勝デッキ一覧",
+    );
+  });
+
+  it("住所は都道府県から始める。都道府県が分からなければ付けない", () => {
+    expect(cityleagueShopAddress(shop())).toBe("広島県広島市中区紙屋町1丁目4－7");
+    expect(cityleagueShopLocalAddress(shop())).toBe("広島市中区紙屋町1丁目4－7");
+    expect(cityleagueShopAddress(shop({ address: "" }))).toBe("広島県");
+    expect(
+      cityleagueShopAddress(shop({ prefecture_id: 0, prefecture_name: "不明", address: "" })),
+    ).toBe("");
+  });
+
+  it("大会での表記は、今の店舗名と違うときだけ返す", () => {
+    expect(cityleagueShopEventName(shop({ event_shop_name: "GIRAFULL 広島ドンキ店" }))).toBe(
+      "GIRAFULL 広島ドンキ店",
+    );
+    // 空白の入り方だけの違いは同じとみなす
+    expect(cityleagueShopEventName(shop({ event_shop_name: "GIRAFULL　広島店" }))).toBeNull();
+    expect(cityleagueShopEventName(shop({ event_shop_name: "GIRAFULL広島店" }))).toBeNull();
+    expect(cityleagueShopEventName(shop({ event_shop_name: "" }))).toBeNull();
+  });
+
+  it("店舗のサイトは http(s) の URL だけを通す", () => {
+    expect(cityleagueShopSiteUrl(" https://www.example.com/shop ")).toBe(
+      "https://www.example.com/shop",
+    );
+    expect(cityleagueShopSiteUrl("http://example.com")).toBe("http://example.com/");
+    for (const url of ["", "example.com", "javascript:alert(1)", "ftp://example.com", "https://"]) {
+      expect(cityleagueShopSiteUrl(url), url).toBeNull();
+    }
+
+    expect(cityleagueShopSiteHost("https://www.example.com/shop")).toBe("example.com");
+  });
+});
+
+describe("groupCityleagueShopsByPrefecture", () => {
+  const shops = [
+    shop({ shop_id: 3, prefecture_id: 0, prefecture_name: "不明", event_count: 9 }),
+    shop({ shop_id: 1, prefecture_id: 34, event_count: 5 }),
+    shop({ shop_id: 2, prefecture_id: 13, prefecture_name: "東京都", event_count: 2 }),
+    shop({ shop_id: 5, prefecture_id: 34, event_count: 33 }),
+    shop({ shop_id: 4, prefecture_id: 34, event_count: 5 }),
+  ];
+
+  it("都道府県の番号順に並べ、分からない店舗は最後にまとめる", () => {
+    const groups = groupCityleagueShopsByPrefecture(shops);
+
+    expect(groups.map((group) => [group.prefectureId, group.prefectureName])).toEqual([
+      [13, "東京都"],
+      [34, "広島県"],
+      [0, "都道府県不明"],
+    ]);
+  });
+
+  it("都道府県の中は大会の多い順(同数は店舗 ID 順)で、大会の合計を持つ", () => {
+    const hiroshima = groupCityleagueShopsByPrefecture(shops)[1];
+
+    expect(hiroshima.shops.map((s) => s.shop_id)).toEqual([5, 1, 4]);
+    expect(hiroshima.eventCount).toBe(43);
+  });
+
+  it("同じ都道府県のほかの店舗は、自分を除いて大会の多い順に limit 件", () => {
+    const self = shop({ shop_id: 1, prefecture_id: 34 });
+
+    expect(otherCityleagueShopsInPrefecture(shops, self, 8).map((s) => s.shop_id)).toEqual([5, 4]);
+    expect(otherCityleagueShopsInPrefecture(shops, self, 1).map((s) => s.shop_id)).toEqual([5]);
+    // 都道府県の分からない店舗どうしは並べない
+    expect(
+      otherCityleagueShopsInPrefecture(shops, shop({ shop_id: 9, prefecture_id: 0 }), 8),
+    ).toEqual([]);
+  });
+});
+
+describe("summarizeCityleagueShopEvents", () => {
+  const events = [
+    event(5, "2026-12-19"),
+    event(4, "2026-12-12", { league_type: 2 }),
+    event(3, "2026-01-18", { league_type: 3 }),
+    event(2, "2025-12-13"),
+    event(1, "2022-10-08"),
+  ];
+  const summary = summarizeCityleagueShopEvents(events);
+
+  it("リーグはオープン → シニア → ジュニアの順に数える", () => {
+    expect(summary.total).toBe(5);
+    expect(summary.leagues).toEqual([
+      { title: "オープン", count: 3 },
+      { title: "シニア", count: 1 },
+      { title: "ジュニア", count: 1 },
+    ]);
+    expect(cityleagueShopLeagueText(summary)).toBe(
+      "オープンリーグ 3大会 / シニアリーグ 1大会 / ジュニアリーグ 1大会",
+    );
+  });
+
+  it("年ごとに、新しい年から並べる(年の中は渡された並びのまま)", () => {
+    expect(
+      summary.years.map((group) => [group.year, group.events.map((e) => e.official_event_id)]),
+    ).toEqual([
+      [2026, [5, 4, 3]],
+      [2025, [2]],
+      [2022, [1]],
+    ]);
+  });
+
+  it("期間は最初と最後の年月", () => {
+    expect(summary.firstDate).toBe("2022-10-08");
+    expect(summary.lastDate).toBe("2026-12-19");
+    expect(cityleagueShopPeriodText(summary)).toBe("2022年10月〜2026年12月");
+    expect(cityleagueShopPeriodText(summarizeCityleagueShopEvents([events[0], events[1]]))).toBe(
+      "2026年12月",
+    );
+    expect(cityleagueShopPeriodText(summarizeCityleagueShopEvents([]))).toBe("");
+  });
+
+  it("書き出しは、どこの店舗の・いつからいつまでの・何大会ぶんかを言う", () => {
+    expect(cityleagueShopLead(shop(), summary)).toBe(
+      "広島県のGIRAFULL 広島店で開催されたシティリーグの結果一覧です。2022年10月から2026年12月までの5大会について、優勝からベスト16までの入賞デッキを大会ごとに掲載しています。",
+    );
+  });
+
+  it("同じ月だけの店舗では、その月を言う", () => {
+    expect(cityleagueShopLead(shop(), summarizeCityleagueShopEvents([events[0], events[1]]))).toBe(
+      "広島県のGIRAFULL 広島店で開催されたシティリーグの結果一覧です。2026年12月の2大会について、優勝からベスト16までの入賞デッキを大会ごとに掲載しています。",
+    );
+  });
+
+  it("大会が 1 つだけの店舗では、期間ではなく開催日を言う。都道府県が分からなければ付けない", () => {
+    expect(
+      cityleagueShopLead(
+        shop({ prefecture_id: 0, prefecture_name: "不明" }),
+        summarizeCityleagueShopEvents([events[4]]),
+      ),
+    ).toBe(
+      "GIRAFULL 広島店で開催されたシティリーグの結果一覧です。2022年10月8日の1大会について、優勝からベスト16までの入賞デッキを大会ごとに掲載しています。",
+    );
+  });
+});
+
+describe("優勝デッキ", () => {
+  const decks = [
+    { name: "ドラパルトex", spriteId: "0887", wins: 4 },
+    { name: "メガルカリオex", spriteId: "0448", wins: 2 },
+    { name: "タケルライコex", spriteId: "1021", wins: 1 },
+  ];
+
+  it("2 回以上優勝したデッキだけを、何大会ぶんの話かを添えて挙げる", () => {
+    expect(cityleagueShopWinnerDecksSentence(decks, 9)).toBe(
+      "デッキの種類が分かる直近の9大会では、優勝が多いのはドラパルトex（4回）、メガルカリオex（2回）です。",
+    );
+  });
+
+  it("1 回ずつしか無ければ言わない", () => {
+    expect(cityleagueShopWinnerDecksSentence([decks[2]], 5)).toBe("");
+    expect(cityleagueShopWinnerDecksSentence([], 0)).toBe("");
+  });
+
+  it("説明文は、書き出しに優勝の多いデッキの文を足したもの", () => {
+    const summary = summarizeCityleagueShopEvents([event(1, "2026-12-19")]);
+
+    expect(cityleagueShopDescription(shop(), summary, decks, 9)).toBe(
+      `${cityleagueShopLead(shop(), summary)}${cityleagueShopWinnerDecksSentence(decks, 9)}`,
+    );
+    expect(cityleagueShopDescription(shop(), summary, [], 0)).toBe(
+      cityleagueShopLead(shop(), summary),
+    );
+  });
+
+  const events = [
+    event(3, "2026-12-19", { deck_code: "new-code" }),
+    // 分類の付くシーズンでも、デッキコードの無い優勝は照会しない
+    event(2, "2026-12-12", { deck_code: "", player_name: "アオ" }),
+    // 2027 シーズンより前の大会は、分類が無い
+    event(1, "2026-04-11", { cityleague_schedule_id: "2026s4", deck_code: "old-code" }),
+    // 1位の行が無い大会
+    event(0, "2026-04-04", { cityleague_schedule_id: "2026s4", deck_code: "", player_name: "" }),
+  ];
+
+  it("分類を引くのは、2027 シーズン以降でデッキコードのある大会だけ", () => {
+    expect(classifiedCityleagueShopEvents(events).map((e) => e.official_event_id)).toEqual([3]);
+  });
+
+  it("呼び名は分類の付くシーズンの大会にだけ付け、ほかは選手名だけ。どちらも無い大会は載せない", () => {
+    expect(
+      cityleagueShopWinners(events, { "new-code": "ドラパルトex", "old-code": "付けない呼び名" }),
+    ).toEqual({
+      3: { playerName: "ソラ", deckName: "ドラパルトex" },
+      2: { playerName: "アオ", deckName: "" },
+      1: { playerName: "ソラ", deckName: "" },
+    });
+  });
+
+  it("分類が取れなかった大会は、選手名だけで出す", () => {
+    expect(cityleagueShopWinners([events[0]], {})).toEqual({
+      3: { playerName: "ソラ", deckName: "" },
+    });
+  });
+});
+
+describe("cityleagueShopsDescription", () => {
+  it("都道府県と店舗の数を入れる(都道府県の分からない店舗は、都道府県の数に入れない)", () => {
+    expect(
+      cityleagueShopsDescription([
+        shop({ shop_id: 1, prefecture_id: 13 }),
+        shop({ shop_id: 2, prefecture_id: 13 }),
+        shop({ shop_id: 3, prefecture_id: 34 }),
+        shop({ shop_id: 4, prefecture_id: 0 }),
+      ]),
+    ).toBe(
+      "シティリーグの結果を、開催された店舗・会場ごとに探せます。2都道府県・4の店舗と会場について、これまでに開催された大会と、優勝からベスト16までの入賞デッキを掲載しています。",
+    );
+  });
+
+  it("店舗が無ければ、数は言わない", () => {
+    expect(cityleagueShopsDescription([])).toBe(
+      "シティリーグの結果を、開催された店舗・会場ごとに探せます。これまでに開催された大会と、優勝からベスト16までの入賞デッキを掲載しています。",
+    );
+  });
+});

@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { LuChevronRight } from "react-icons/lu";
+import { LuChevronRight, LuStore } from "react-icons/lu";
 
 import { OfficialEventType } from "@app/types/official_event";
 import {
@@ -12,6 +12,8 @@ import {
 } from "@app/utils/cityleague";
 import { formatMonthKey } from "@app/utils/cityleagueDate";
 import { pickRelatedCityleagueEvents } from "@app/utils/cityleagueRelated";
+import { cityleagueShopPath } from "@app/utils/cityleagueShop";
+import { getCityleagueShops } from "@app/utils/cityleagueShopServer";
 import { isWithinCityleaguePendingWindow } from "@app/utils/cityleagueUpcoming";
 import { toJSTDateString, todayJSTDateString } from "@app/utils/date";
 
@@ -35,10 +37,15 @@ export default async function CityleagueUpcomingRelatedSection({ event }: Props)
   if (!monthTerm) return null;
 
   // 関連リンクは本文の付随物なので、取得に失敗してもページ本体は出す
-  const [monthEvents, eventRefs] = await Promise.all([
+  const [monthEvents, eventRefs, shops] = await Promise.all([
     getOfficialEventsByTerm(monthTerm.fromDate, monthTerm.toDate).catch(() => []),
     getAllCityleagueEventRefs().catch(() => []),
+    getCityleagueShops().catch(() => []),
   ]);
+
+  // この店舗(会場)でこれまでに開かれた大会の一覧。店舗のページがあるのは、結果のある大会を
+  // 開いたことのある店舗だけ(初めて開催する店舗には出さない)
+  const hasShopPage = shops.some((shop) => shop.shop_id === event.shop_id);
 
   const today = todayJSTDateString();
   const idsWithResults = new Set(eventRefs.map((ref) => ref.id));
@@ -49,10 +56,27 @@ export default async function CityleagueUpcomingRelatedSection({ event }: Props)
   );
 
   const { sameDate, samePrefecture } = pickRelatedCityleagueEvents(event, linkable);
-  if (sameDate.length === 0 && samePrefecture.length === 0) return null;
+  if (sameDate.length === 0 && samePrefecture.length === 0 && !hasShopPage) return null;
 
   return (
     <section className="flex flex-col gap-4 pt-3 pb-2">
+      {hasShopPage && (
+        <div className="flex flex-col gap-2">
+          <h2 className="px-0.5 font-bold text-small text-default-700">
+            この会場のこれまでの結果
+          </h2>
+          <nav className="flex flex-col items-start gap-2">
+            <Link
+              href={cityleagueShopPath(event.shop_id)}
+              className="flex max-w-full items-center gap-1 rounded-full border border-default-200 bg-content1 px-2.5 py-1 font-bold text-tiny text-default-600 hover:bg-default-100"
+            >
+              <LuStore className="h-3 w-3 shrink-0 text-primary" />
+              <span className="truncate">{event.shop_name}の結果</span>
+            </Link>
+          </nav>
+        </div>
+      )}
+
       <RelatedEventList
         title={`${formatEventDate(event.date)}開催の他のシティリーグ`}
         events={sameDate}

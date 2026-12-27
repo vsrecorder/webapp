@@ -6,10 +6,16 @@ import CityleagueResultCard from "@app/components/organisms/Cityleague/Cityleagu
 
 import { DeckArchetypeType } from "@app/types/deck_archetype";
 
-// 会員のときだけ「このデッキコードでデッキを登録」が出る
+import { getSignUpPromptState, resetSignUpPromptForTest } from "@app/utils/signUpPrompt";
+
+// 会員のときだけ「このデッキコードでデッキを登録」が出る。未ログインの確認ではここを書き換える
+const session = vi.hoisted(() => ({ status: "authenticated" }));
 vi.mock("next-auth/react", () => ({
-  useSession: () => ({ status: "authenticated" }),
+  useSession: () => ({ status: session.status }),
 }));
+
+const sendGAEvent = vi.hoisted(() => vi.fn());
+vi.mock("@next/third-parties/google", () => ({ sendGAEvent }));
 
 // 登録モーダルは createLazyModal 経由で import() される。ここでは受け取った初期値だけを見たいので、
 // 本物(アイコン一覧の取得・デッキコードの外部確認を伴う)の代わりに props を記録する部品に差し替える
@@ -41,6 +47,9 @@ vi.mock("@app/components/organisms/Deck/Modal/DisplaySimilarDecksModal", () => (
 
 afterEach(() => {
   cleanup();
+  session.status = "authenticated";
+  sendGAEvent.mockClear();
+  resetSignUpPromptForTest();
   similarDecksModalProps.mockClear();
   vi.unstubAllGlobals();
   createDeckModalProps.mockClear();
@@ -276,5 +285,47 @@ describe("CityleagueResultCard のデッキ登録", () => {
     await screen.findByRole("button", { name: "このデッキコードでデッキを登録" });
 
     expect(screen.queryByRole("button", { name: "類似している入賞デッキを見る" })).toBeNull();
+  });
+});
+
+describe("CityleagueResultCard の未ログインのとき", () => {
+  it("詳細モーダルに登録の入口を出し、押すと新規登録のモーダルを開く(計測も送る)", async () => {
+    session.status = "unauthenticated";
+    render(<CityleagueResultCard result={result} date={new Date()} deckArchetype={archetype} />);
+
+    fireEvent.click(screen.getByText(`デッキコード ${DECK_CODE}`));
+
+    const button = await screen.findByRole("button", {
+      name: "このデッキで対戦を記録する（無料）",
+    });
+    // 会員向けのボタンは出さない
+    expect(screen.queryByRole("button", { name: "このデッキコードでデッキを登録" })).toBeNull();
+    expect(getSignUpPromptState().isOpen).toBe(false);
+
+    fireEvent.click(button);
+
+    expect(getSignUpPromptState()).toEqual({ isOpen: true, source: "cityleague_deck_modal" });
+    expect(sendGAEvent).toHaveBeenCalledWith("event", "signup_cta_click", {
+      placement: "cityleague_deck_modal",
+    });
+  });
+
+  it("デッキコードの無い入賞には登録の入口を出さない", async () => {
+    session.status = "unauthenticated";
+    render(<CityleagueResultCard result={{ ...result, deck_code: "" }} date={new Date()} />);
+
+    fireEvent.click(screen.getByText("デッキコードなし"));
+
+    await screen.findByText("デッキ情報");
+    expect(screen.queryByRole("button", { name: "このデッキで対戦を記録する（無料）" })).toBeNull();
+  });
+
+  it("会員には登録の入口を出さない", async () => {
+    render(<CityleagueResultCard result={result} date={new Date()} deckArchetype={archetype} />);
+
+    fireEvent.click(screen.getByText(`デッキコード ${DECK_CODE}`));
+
+    await screen.findByRole("button", { name: "このデッキコードでデッキを登録" });
+    expect(screen.queryByRole("button", { name: "このデッキで対戦を記録する（無料）" })).toBeNull();
   });
 });

@@ -314,10 +314,29 @@ export default function TemplateHome() {
         </div>
 
         <div className="relative flex flex-col items-center gap-2 lg:gap-4 text-center">
-          <h1 className="text-3xl lg:text-6xl font-black tracking-tight leading-snug lg:leading-tight drop-shadow-[0_2px_24px_rgba(2,6,23,0.35)]">
-            対戦を記録するほど、
-            <br />
-            デッキは物語になる。
+          {/*
+           * h1 は「何のサービスか」の一行と、訴求の見出しの 2 段で作る。
+           *
+           * 以前の h1 は訴求の見出しだけで、「ポケカ」も「対戦記録」も入っていなかった。検索から
+           * 登録する人の 9 割はこのページに着く(2026-09-28〜12-21 の流入元の記録で 102 人中 92 人)のに、
+           * ページでいちばん重い見出しが、何のサービスかを言っていなかった。初めて来た人にとっても、
+           * 何のページかが最初の一行で分かる。
+           *
+           * 一行目は、以前ヒーローの下端に小さく置いていたサービスの定義を上へ移したもの
+           * (下端からは外したので、ヒーローの高さはほぼ変わらない。スマホ幅で +2.5px、PC 幅で +14px)。
+           * 主役は訴求の見出しのままなので小さく置く。
+           * 幅 320px でも 1 行に収まる長さにしてある(text-xs で約 258px、使える幅は 272px)。
+           */}
+          <h1 className="flex flex-col items-center gap-1.5 lg:gap-3">
+            <span className="text-xs lg:text-lg font-bold tracking-wide text-white/85">
+              ポケカ（ポケモンカード）の対戦記録サービス
+            </span>
+            {/* 見出しの文字列として読んだとき 2 段が繋がらないよう空白を挟む(flex では描画されない) */}{" "}
+            <span className="text-3xl lg:text-6xl font-black tracking-tight leading-snug lg:leading-tight drop-shadow-[0_2px_24px_rgba(2,6,23,0.35)]">
+              対戦を記録するほど、
+              <br />
+              デッキは物語になる。
+            </span>
           </h1>
           {/*
            * 一番読ませたい訴求。見出し直下に置き、文字自体を発光させて「きずな」の灯と
@@ -341,11 +360,10 @@ export default function TemplateHome() {
             <span className="absolute h-2.5 w-2.5 rotate-45 bg-amber-200 shadow-[0_0_12px_rgba(251,191,36,0.9)]" />
           </div>
 
-          {/* 機能の要約とサービスの定義。主役は上の訴求文なので、小さく控えめにまとめる */}
+          {/* 機能の要約。主役は上の訴求文なので、小さく控えめに置く
+              (サービスの定義は h1 の一行目へ移した) */}
           <p className="text-xs lg:text-base text-white/70 leading-relaxed">
             対戦記録/デッキ管理/シティリーグの結果閲覧まで。
-            <br />
-            ポケカプレイヤーのための対戦記録サービス。
           </p>
         </div>
 

@@ -3,7 +3,7 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
-import { LuChartColumn, LuChartSpline, LuListOrdered } from "react-icons/lu";
+import { LuChartColumn, LuChartSpline, LuExternalLink, LuListOrdered } from "react-icons/lu";
 import { Chip, Tab, Tabs } from "@heroui/react";
 
 import ScrollUpFloating from "@app/components/atoms/Floating/ScrollUpFloating";
@@ -15,6 +15,7 @@ import {
 } from "@app/components/organisms/DeckMeta/weeklyDeckUsageTrendLoader";
 
 import { InitialWeeklyDeckUsageType } from "@app/types/weekly_deck_usage_stat";
+import { VSLAB_PUBLIC_ORIGIN } from "@app/utils/similarDecks";
 
 // ページ内の表示の切り替え。URL の view パラメータでも指定できる(共有・再訪用)
 type DeckMetaView = "ranking" | "trend";
@@ -113,6 +114,16 @@ export default function TemplateDeckMeta({ initialRanking = null }: Props) {
               <p className="text-xs text-default-400 leading-relaxed">
                 バトレコ利用者の対戦記録から集計した、週ごとのデッキ使用率ランキングと順位の推移です。
               </p>
+              {/* シティリーグの入賞デッキから見た環境は、姉妹サービスのバトラボにある */}
+              <a
+                href={VSLAB_PUBLIC_ORIGIN}
+                target="_blank"
+                rel="noopener"
+                className="flex w-fit items-center gap-1 text-xs font-bold text-primary underline-offset-2 hover:underline"
+              >
+                シティリーグの入賞デッキの分析はバトラボで
+                <LuExternalLink className="shrink-0" />
+              </a>
             </div>
           </div>
 

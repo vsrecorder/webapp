@@ -1,6 +1,13 @@
 import Link from "next/link";
 
-import { LuCalendar, LuCalendarDays, LuChevronRight, LuLayers, LuTrophy } from "react-icons/lu";
+import {
+  LuCalendar,
+  LuCalendarDays,
+  LuChevronRight,
+  LuExternalLink,
+  LuLayers,
+  LuTrophy,
+} from "react-icons/lu";
 
 import { formatCityleagueWinner } from "@app/components/organisms/Cityleague/CityleagueEventLinkList";
 import CityleagueEventLinkMemory from "@app/components/organisms/Cityleague/CityleagueEventLinkMemory";
@@ -29,9 +36,13 @@ import {
   toCityleagueDateRefs,
 } from "@app/utils/cityleagueSkeletonHintServer";
 import { getCityleagueWinners } from "@app/utils/cityleagueWinner";
+import { LabArchetypeLink } from "@app/utils/deckArchetype";
+import { vslabArchetypePageUrl } from "@app/utils/similarDecks";
 
 type Props = {
   event: OfficialEventType;
+  // この大会の入賞デッキの種類(順位順・重複なし)。バトラボのデッキ種類ページへ送る。無ければ節を出さない
+  labArchetypes?: LabArchetypeLink[];
 };
 
 /*
@@ -44,7 +55,7 @@ type Props = {
  * 並べる大会は、大会ごとに違う「近い大会」にする(選び方と理由は utils/cityleagueRelated)。
  * 以前は同じ月の先頭 20 件を全ページが並べていて、リンクがその 20 件にだけ集まっていた。
  */
-export default async function CityleagueRelatedSection({ event }: Props) {
+export default async function CityleagueRelatedSection({ event, labArchetypes = [] }: Props) {
   const monthKey = toMonthKey(event.date);
   const monthTerm = monthKeyToTerm(monthKey);
 
@@ -150,6 +161,39 @@ export default async function CityleagueRelatedSection({ event }: Props) {
             }
           />
         </CityleagueEventLinkMemory>
+      )}
+
+      {/*
+        入賞デッキの種類ごとの分析(採用カード・入賞数の推移)は、姉妹サービスのバトラボにある。
+        バトレコには種類ごとのページが無いので、同じ内容を作らずにそちらへ送る。
+        バトレコ → バトラボのリンクは、これまで記録の詳細(ログイン後)にしか無かった。
+        別タブで開くのは、見ていた大会をこちらに残すため。同じ運営のサイトなのでリファラは渡す。
+      */}
+      {labArchetypes.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <h2 className="px-0.5 font-bold text-small text-default-700">
+            入賞デッキの種類をバトラボで見る
+          </h2>
+
+          <nav className="flex flex-wrap gap-2">
+            {labArchetypes.map((archetype) => (
+              <a
+                key={archetype.id}
+                href={vslabArchetypePageUrl(archetype.id)}
+                target="_blank"
+                rel="noopener"
+                className="flex items-center gap-1 rounded-full border border-default-200 bg-content1 px-2.5 py-1 font-bold text-tiny text-default-600 hover:bg-default-100"
+              >
+                <span>{archetype.name}</span>
+                <LuExternalLink className="h-3 w-3 shrink-0 text-default-400" />
+              </a>
+            ))}
+          </nav>
+
+          <p className="px-0.5 text-tiny text-default-400">
+            バトラボは、シティリーグの入賞デッキを分析する姉妹サービスです。種類ごとの採用カードや入賞数の推移を見られます。
+          </p>
+        </div>
       )}
 
       <div className="flex flex-col gap-2">

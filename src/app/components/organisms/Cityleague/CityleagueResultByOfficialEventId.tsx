@@ -3,6 +3,7 @@
 import { addToast } from "@heroui/react";
 
 import ScrollUpFloating from "@app/components/atoms/Floating/ScrollUpFloating";
+import CityleagueDeckCardTexts from "@app/components/organisms/Cityleague/CityleagueDeckCardTexts";
 import CityleagueRankHeading from "@app/components/organisms/Cityleague/CityleagueRankHeading";
 import CityleagueResultCard from "@app/components/organisms/Cityleague/CityleagueResultCard";
 import CityleagueResultEventCard from "@app/components/organisms/Cityleague/CityleagueResultEventCard";
@@ -111,6 +112,13 @@ export default function CityleagueResultByOfficialEventId({
           </div>
         </section>
       ))}
+
+      {/* カードリストを文字でも置く(畳んだ 1 行。理由は部品のコメント) */}
+      <CityleagueDeckCardTexts
+        results={cityleagueResult.results}
+        deckSummaries={deckSummaries}
+        deckNameOf={deckNameOf}
+      />
 
       {relatedSection}
     </div>

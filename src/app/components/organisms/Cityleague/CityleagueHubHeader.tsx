@@ -15,6 +15,11 @@ type Props = {
    */
   titleLines?: ReactNode[];
   subtitle?: string;
+  /*
+   * 補足行を 1 行に収め、はみ出しは「…」にする。長さが日によって変わる文(開催日ページの
+   * 優勝デッキの内訳)に使う。折り返すと行数が読み込み中の形(棒 1 本)と合わなくなる。
+   */
+  subtitleSingleLine?: boolean;
   count: number;
   // 件数の前に置く語。既定はシティリーグの索引向けの文言。
   // 大型大会の索引では「結果が登録された大会」のように差し替える。
@@ -45,6 +50,7 @@ export function CityleagueHubHeaderFrame({
   title,
   titleLines,
   subtitle,
+  subtitleSingleLine = false,
   count,
   countLabel = "結果が登録されたシティリーグ",
   actions,
@@ -73,7 +79,11 @@ export function CityleagueHubHeaderFrame({
               ))
             : title}
         </TitleTag>
-        {subtitle && <p className="text-tiny text-default-400">{subtitle}</p>}
+        {subtitle && (
+          <p className={`text-tiny text-default-400${subtitleSingleLine ? " truncate" : ""}`}>
+            {subtitle}
+          </p>
+        )}
         <p className="text-tiny text-default-500">
           {countLabel} {count}件
         </p>

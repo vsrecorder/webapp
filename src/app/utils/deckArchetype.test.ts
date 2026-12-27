@@ -18,6 +18,7 @@ import {
   isDeckArchetypeSeason,
   isHiddenWhileAwaiting,
   isWithinDeckArchetypeWait,
+  labArchetypeLinks,
   normalizeDeckCodes,
   parseDeckArchetypeResponse,
   pendingDeckCodes,
@@ -269,6 +270,7 @@ describe("parseDeckArchetypeResponse", () => {
     expect(map).toEqual({
       [classified.deckCode]: {
         deckCode: classified.deckCode,
+        archetypeId: classified.archetypeId,
         archetypeName: "ドラパルトex",
         variantName: "バシャーモ型",
         label: "ドラパルトex バシャーモ型",
@@ -442,5 +444,68 @@ describe("デッキの呼び名の決め方", () => {
       .sort();
 
     expect(users).toEqual(["utils/deckArchetype.ts", "utils/deckSummary.ts"]);
+  });
+});
+
+describe("parseDeckArchetypeResponse の archetypeId / labArchetypeLinks", () => {
+  const decks = parseDeckArchetypeResponse({
+    decks: {
+      "aaaaaa-aaaaaa-aaaaaa": {
+        archetypeId: "dragapult-ex",
+        archetypeName: "ドラパルトex",
+        variantName: "カースドボム型",
+        label: "ドラパルトex カースドボム型",
+        sprites: ["0887", "0477"],
+      },
+      "bbbbbb-bbbbbb-bbbbbb": {
+        archetypeId: "mega-lucario-ex",
+        archetypeName: "メガルカリオex",
+        variantName: null,
+        label: "メガルカリオex",
+        sprites: ["0448"],
+      },
+      "cccccc-cccccc-cccccc": {
+        archetypeId: "dragapult-ex",
+        archetypeName: "ドラパルトex",
+        variantName: "バシャーモex型",
+        label: "ドラパルトex バシャーモex型",
+        sprites: ["0887", "0257"],
+      },
+      // 未分類(ID も名前も無い)
+      "dddddd-dddddd-dddddd": { archetypeName: null, variantName: null, label: null, sprites: [] },
+      // ID の無い古い形の応答
+      "eeeeee-eeeeee-eeeeee": {
+        archetypeName: "イワパレス",
+        variantName: null,
+        label: "イワパレス",
+        sprites: ["0558"],
+      },
+    },
+  });
+
+  it("主デッキの ID を読む。無い応答では項目ごと持たない", () => {
+    expect(decks["aaaaaa-aaaaaa-aaaaaa"].archetypeId).toBe("dragapult-ex");
+    expect("archetypeId" in decks["dddddd-dddddd-dddddd"]).toBe(false);
+    expect("archetypeId" in decks["eeeeee-eeeeee-eeeeee"]).toBe(false);
+  });
+
+  it("同じ主デッキは 1 つにまとめ、先に出た順位の順に並べる", () => {
+    expect(
+      labArchetypeLinks(
+        [
+          "bbbbbb-bbbbbb-bbbbbb",
+          "aaaaaa-aaaaaa-aaaaaa",
+          "",
+          "cccccc-cccccc-cccccc",
+          "dddddd-dddddd-dddddd",
+          "eeeeee-eeeeee-eeeeee",
+          "zzzzzz-zzzzzz-zzzzzz",
+        ],
+        decks,
+      ),
+    ).toEqual([
+      { id: "mega-lucario-ex", name: "メガルカリオex" },
+      { id: "dragapult-ex", name: "ドラパルトex" },
+    ]);
   });
 });

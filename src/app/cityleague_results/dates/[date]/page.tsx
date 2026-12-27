@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
@@ -18,8 +19,14 @@ import {
   parseDateParam,
 } from "@app/utils/cityleagueDate";
 import { getCityleagueDateResults } from "@app/utils/cityleagueDateResultsServer";
+import {
+  dateWinnersLine,
+  dateWinnersOfResults,
+  dateWinnersSentence,
+} from "@app/utils/cityleagueDateShare";
 import { getDateWinnerDecks } from "@app/utils/cityleagueDateWinnersServer";
 import { summarizeCityleagueHub } from "@app/utils/cityleagueHubSkeletonHint";
+import { isDeckArchetypeDate } from "@app/utils/deckArchetype";
 import { toCityleagueDateRefs } from "@app/utils/cityleagueSkeletonHintServer";
 import { OG_SIZE, renderCityleagueDateOgImage } from "@app/utils/ogImage";
 import { ogImageUrlFor } from "@app/utils/ogStorage";
@@ -36,10 +43,33 @@ type Props = {
   }>;
 };
 
-// 1行のタイトル(<title>・OGP)は、見出しの各行をつないだもの
+// 見出し(h1)・OGP・シェアの題は、見出しの各行をつないだもの
 function buildTitle(dateLabel: string): string {
   return cityleagueDateTitleLines(dateLabel).join("");
 }
+
+/*
+ * その日の大会と、全リーグの結果(入賞デッキ・デッキの種類つき)。
+ *
+ * 題名・説明(generateMetadata)とページの両方が使うので、1 回の要求の中では 1 度だけ取る。
+ * 結果は一覧と同じ結果カードを並べるためにページが元から取っているもので、説明文に優勝デッキを
+ * 入れるために取得を足してはいない。
+ */
+const getDateContent = cache(async (dateParam: string) => {
+  // 開催月ページと同じく、結果が登録された会場(店舗名・都道府県・リーグ区分、個別ページへのリンク)
+  const events = await getCityleagueEventsInTerm(dateParam, dateParam);
+  const dateResults =
+    events.length > 0 ? await getCityleagueDateResults(dateParam, events) : null;
+
+  return {
+    events,
+    dateResults,
+    // 優勝デッキを主デッキごとに数えたもの(多い順)。分類の無い旧シーズンの日は空
+    winners: dateResults
+      ? dateWinnersOfResults(dateResults.results, dateResults.deckArchetypes)
+      : [],
+  };
+});
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { date } = await params;
@@ -51,13 +81,26 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   const dateLabel = formatDateParam(dateParam);
   const title = buildTitle(dateLabel);
-  const description = `${dateLabel}に開催された全国のシティリーグの結果一覧です。店舗ごとに、優勝からベスト16までの入賞者のデッキコードを掲載しています。`;
   const path = `/cityleague_results/dates/${dateParam}`;
 
   // 形式さえ合えばどの日でも URL になるため、結果のある日だけ画像を作る
   // (存在しない日の URL を叩かれるたびに、ストレージへ画像を置かせないため)。
   // 本文と同じ取得なので、同じ描画の中では1回しか取りに行かない(メモ化)。
-  const events = await getCityleagueEventsInTerm(dateParam, dateParam);
+  const { events, winners } = await getDateContent(dateParam);
+
+  /*
+   * タブ・検索結果の題名と説明には、大会数とその日の優勝デッキを入れる
+   * (「◯月◯日 シティリーグ 優勝デッキ」で探す人に、開く前に答えが見えるように。
+   * 2026-11-29〜12-27 の検索からこのページ群への着地は 4 件だった)。
+   * 見出し・SNS のカードの題は従来の文のまま。
+   */
+  const pageTitle =
+    events.length > 0
+      ? `${dateLabel}のシティリーグ結果｜優勝・入賞デッキ一覧（${events.length}大会）`
+      : title;
+  const description = `${dateLabel}に開催された全国のシティリーグ${
+    events.length > 0 ? `${events.length}大会` : ""
+  }の結果一覧です。${dateWinnersSentence(winners)}店舗ごとに、優勝からベスト16までの入賞者のデッキコードを掲載しています。`;
   /*
    * 画像にはその日の優勝デッキ(デッキ分類ごとの優勝回数)を載せる。結果は開催日のあとに
    * 少しずつ登録されるので、大会数をキーに含めて、増えたら新しい画像を作らせる
@@ -79,7 +122,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       : null;
 
   return {
-    title,
+    title: pageTitle,
     description,
     alternates: { canonical: path },
     openGraph: {
@@ -109,19 +152,14 @@ export default async function Page({ params }: Props) {
     notFound();
   }
 
-  // 開催月ページと同じく、結果が登録された会場を並べる(店舗名・都道府県・リーグ区分、個別ページへのリンク)
-  const events = await getCityleagueEventsInTerm(dateParam, dateParam);
+  const { events, dateResults, winners } = await getDateContent(dateParam);
 
   // 結果の無い日(開催が無い日・まだ登録されていない日)のページをインデックスさせないため、404 にする
   if (events.length === 0) {
     notFound();
   }
 
-  // 一覧と同じ結果カード(入賞デッキ入り)で並べるための、その日の全リーグの結果
-  const [dateResults, adjacent] = await Promise.all([
-    getCityleagueDateResults(dateParam, events),
-    getAdjacentCityleagueDates(dateParam),
-  ]);
+  const adjacent = await getAdjacentCityleagueDates(dateParam);
 
   const dateLabel = formatDateParam(dateParam);
   const monthKey = dateParamToMonthKey(dateParam);
@@ -147,6 +185,20 @@ export default async function Page({ params }: Props) {
           eyebrow="DATE"
           title={buildTitle(dateLabel)}
           titleLines={cityleagueDateTitleLines(dateLabel)}
+          /*
+           * その日の優勝デッキの内訳(全リーグ・主デッキごと)。カードを 1 枚ずつ見なくても、
+           * その日に何が勝ったかが分かる。1 行に収め、はみ出しは「…」にする(内訳の全文は HTML にある)。
+           * デッキの種類が付く日は、数えられる優勝がまだ無くても行を出す。読み込み中の形が
+           * 日付だけで行の有無を決めるので、行を消すと差し替わるときに下が動く。
+           */
+          subtitle={
+            winners.length > 0
+              ? `優勝デッキ：${dateWinnersLine(winners)}`
+              : isDeckArchetypeDate(dateParam)
+                ? "優勝デッキ：集計中"
+                : undefined
+          }
+          subtitleSingleLine
           count={events.length}
           actions={
             <CityleagueHubShareButtons

@@ -70,7 +70,8 @@ export default function CityleagueEventListSkeleton({ header, days }: Props) {
   const withWinner = latestDate ? cityleagueTermHasWinners(latestDate) : true;
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-3 pt-4 pb-8">
+    // data-nosnippet: 寸法合わせの文字(「0000年00月00日」)を、検索結果の説明文に拾わせない
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-3 pt-4 pb-8" data-nosnippet>
       <CityleagueHubHeaderSkeleton {...header} withShare />
 
       {/* CityleagueEventLinkList 相当（開催日ごとのグループ） */}

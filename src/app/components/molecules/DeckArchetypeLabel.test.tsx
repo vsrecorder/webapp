@@ -41,6 +41,24 @@ describe("DeckArchetypeLabel", () => {
     ]);
   });
 
+  it("ポケモン名が付いていれば画像の alt にし、無い枠は ID のままにする", () => {
+    const { container } = render(
+      <DeckArchetypeLabel
+        archetype={{
+          deckCode: "a-1",
+          archetypeName: "メガルカリオZex",
+          variantName: "メタルメーカー型",
+          label: "メガルカリオZex メタルメーカー型",
+          sprites: ["0448_mega_z", "0375"],
+          spriteNames: ["メガルカリオZ", ""],
+        }}
+      />,
+    );
+
+    const alts = [...container.querySelectorAll("img")].map((img) => img.getAttribute("alt"));
+    expect(alts).toEqual(["メガルカリオZ", "375"]);
+  });
+
   it("型を持たない主デッキは名前だけ、1 体の定義は 2 枠目が unknown", () => {
     const { container } = render(
       <DeckArchetypeLabel

@@ -58,3 +58,44 @@ export function cityleagueResultSummary(
     `入賞${results.length}名のうち、${countDeckCodes(results)}名のデッキコードを掲載しています。`
   );
 }
+
+/*
+ * シティリーグ結果(個別)のタブの題名(検索結果の見出しにもなる)。
+ *
+ * 優勝デッキの呼び名が分かれば、大会名のすぐ後ろに置く。検索する人の言葉は
+ * 「シティリーグ 優勝 (デッキ名)」の形が多く、検索結果では題名の後ろが切られるため
+ * (以前は店舗名の後ろに「結果・優勝デッキ」と書くだけで、何のデッキが勝ったかが題名に無かった)。
+ * 呼び名は説明文・本文と同じ決め方(分類の名前、無ければ主なポケモン)。
+ * 呼びようがない(デッキコード未掲載・内訳が取れない)ときは、これまでの形にする。
+ */
+export function cityleagueResultTitle(
+  event: Pick<OfficialEventType, "title" | "shop_name" | "prefecture_name">,
+  winnerDeckName: string | undefined,
+): string {
+  const place = `${event.shop_name}(${event.prefecture_name})`;
+
+  if (winnerDeckName) {
+    return `${event.title} 優勝は${winnerDeckName}｜${place} 結果・入賞デッキ`;
+  }
+
+  return `${event.title} ${place} 結果・優勝デッキ`;
+}
+
+/*
+ * 順位ごとの節の見出しに添える、デッキの呼び名。優勝の節にだけ出す(ほかの順位は空文字)。
+ *
+ * 見出しが「🥇 優勝」だけだと、何のデッキが勝ったかが見出しに載らない。準優勝より下は
+ * 人数が増えて 1 行に収まらないので、見出しには載せない(冒頭の「順位ごとのデッキ」に全部ある)。
+ * 呼びようのないデッキ(空文字)は省く。
+ */
+export function rankHeadingDeckName(
+  section: { key: string; results: Pick<CityleagueDetailEntry, "deck_code">[] },
+  deckNameOf: (deckCode: string) => string,
+): string {
+  if (section.key !== "1") return "";
+
+  return section.results
+    .map((result) => deckNameOf(result.deck_code))
+    .filter((name) => name !== "")
+    .join(" / ");
+}

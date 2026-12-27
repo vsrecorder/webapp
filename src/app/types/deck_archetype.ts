@@ -13,6 +13,12 @@ export type DeckArchetypeType = {
   label: string | null;
   // 図鑑 ID(DeckPokemonSpriteType.id と同じ体系)。未分類なら空
   sprites: string[];
+  /*
+   * sprites と同じ並びのポケモン名(画像の alt に使う)。名前の分からない枠は空文字。
+   * vslab の応答には無く、サーバ側で core-apiserver のスプライト一覧から書き込む
+   * (utils/pokemonSpriteNamesServer)。1 つも分からなければ項目ごと無い。
+   */
+  spriteNames?: string[];
 };
 
 // デッキコード → 種類。vslab の索引に無いデッキコード(未取り込み・提供範囲外)は含まれない

@@ -4,7 +4,8 @@ import PokemonSprite from "@app/components/atoms/PokemonSprite";
 import { getSpriteBySlot } from "@app/utils/spriteSlot";
 
 // デッキ(DeckPokemonSpriteType)と対戦相手(MatchPokemonSpriteType)のどちらのスプライトでも使える
-type Sprite = { id: string; position?: number };
+// name はポケモン名(画像の alt)。分かっている場所でだけ渡す
+type Sprite = { id: string; position?: number; name?: string };
 
 type Props = {
   sprites: Sprite[] | null | undefined;
@@ -34,9 +35,13 @@ export default function DeckSprites({
 
   return (
     <div className={`flex shrink-0 items-center gap-0 ${className}`}>
-      {([1, 2] as const).map((slot) => (
-        <PokemonSprite key={slot} id={getSpriteBySlot(sprites, slot)?.id} size={size} loading={loading} />
-      ))}
+      {([1, 2] as const).map((slot) => {
+        const sprite = getSpriteBySlot(sprites, slot);
+
+        return (
+          <PokemonSprite key={slot} id={sprite?.id} name={sprite?.name} size={size} loading={loading} />
+        );
+      })}
     </div>
   );
 }

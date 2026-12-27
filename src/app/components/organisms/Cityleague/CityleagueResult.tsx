@@ -373,7 +373,18 @@ export default function CityleagueResult({
                 );
               }}
             >
-              <span>このイベント結果の詳細ページを見る</span>
+              {/*
+                見た目の文言はどのカードも同じなので、どの大会の結果かを読み上げ用に補う。
+                一覧には同じ文言のリンクがカードの数だけ並び(一覧で 18 本、開催日ページでは
+                その日の会場の数)、リンクの文言だけでは行き先が区別できなかった
+                (読み上げでも、リンクを読む検索エンジンにとっても)。
+              */}
+              <span>
+                このイベント結果の詳細ページを見る
+                <span className="sr-only">
+                  （{event.shop_name}・{event.prefecture_name}）
+                </span>
+              </span>
             </HeroLink>
           </div>
         </CardFooter>

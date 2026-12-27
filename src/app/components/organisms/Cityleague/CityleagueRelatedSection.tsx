@@ -2,53 +2,76 @@ import Link from "next/link";
 
 import { LuCalendar, LuCalendarDays, LuChevronRight, LuLayers, LuTrophy } from "react-icons/lu";
 
+import { formatCityleagueWinner } from "@app/components/organisms/Cityleague/CityleagueEventLinkList";
 import CityleagueEventLinkMemory from "@app/components/organisms/Cityleague/CityleagueEventLinkMemory";
 import CityleagueHubLinkMemory from "@app/components/organisms/Cityleague/CityleagueHubLinkMemory";
 
+import { CityleagueWinnerType } from "@app/types/cityleague_result";
 import { OfficialEventType } from "@app/types/official_event";
 import {
   findTermByDate,
   formatEventDate,
   getAllCityleagueEventRefs,
+  getCityleagueEventsInTerm,
   getCityleagueSeasons,
   getEnvironments,
-  getRelatedCityleagueEvents,
+  monthKeyToTerm,
   toMonthKey,
 } from "@app/utils/cityleague";
 import { formatDateParam, formatMonthKey, toDateParam } from "@app/utils/cityleagueDate";
 import { packCityleagueDates } from "@app/utils/cityleagueDateSkeletonHint";
 import { CityleagueHubHint } from "@app/utils/cityleagueHubSkeletonHint";
+import { pickRelatedCityleagueEvents } from "@app/utils/cityleagueRelated";
 import { packCityleagueEvents } from "@app/utils/cityleagueResultSkeletonHint";
 import {
   cityleagueMonthHint,
   cityleagueTermHint,
   toCityleagueDateRefs,
 } from "@app/utils/cityleagueSkeletonHintServer";
+import { getCityleagueWinners } from "@app/utils/cityleagueWinner";
 
 type Props = {
   event: OfficialEventType;
 };
 
-// 同じ月の何件を並べるか。多すぎるとページ末尾がリンクの壁になるため、
-// 1画面で見渡せる程度に留める。
-const LIMIT = 20;
-
-// 個別ページ同士を横に繋ぐセクション。
-//
-// これが無いと個別ページへの内部リンクは開催月ハブからの1本だけになり、
-// クローラは1ページ辿るたびにハブへ戻る必要がある。同じ月の他会場と、
-// 所属する月・シーズン・環境のハブを並べることで、個別ページ間を直接横断できる。
+/*
+ * 個別ページ同士を横に繋ぐセクション。
+ *
+ * これが無いと個別ページへの内部リンクはハブ(開催月・開催日など)からだけになり、
+ * クローラは1ページ辿るたびにハブへ戻る必要がある。同じ日の他会場・同じ都道府県の前後の大会と、
+ * 所属する日・月・シーズン・環境のハブを並べることで、個別ページ間を直接横断できる。
+ *
+ * 並べる大会は、大会ごとに違う「近い大会」にする(選び方と理由は utils/cityleagueRelated)。
+ * 以前は同じ月の先頭 20 件を全ページが並べていて、リンクがその 20 件にだけ集まっていた。
+ */
 export default async function CityleagueRelatedSection({ event }: Props) {
   const monthKey = toMonthKey(event.date);
+  const monthTerm = monthKeyToTerm(monthKey);
 
   // 関連リンクは本文の付随物なので、取得に失敗してもページ本体は出す
   // （getJson は障害時に例外を投げる）。出せる軸だけ出す。
-  const [relatedEvents, seasons, environments, eventRefs] = await Promise.all([
-    getRelatedCityleagueEvents(event, LIMIT).catch(() => []),
+  const [monthEvents, seasons, environments, eventRefs] = await Promise.all([
+    // 開催月のページと同じ取得(同じ URL)なので、キャッシュを分け合う
+    monthTerm
+      ? getCityleagueEventsInTerm(monthTerm.fromDate, monthTerm.toDate).catch(() => [])
+      : Promise.resolve([]),
     getCityleagueSeasons().catch(() => []),
     getEnvironments().catch(() => []),
     getAllCityleagueEventRefs().catch(() => []),
   ]);
+
+  const { sameDate, samePrefecture } = pickRelatedCityleagueEvents(event, monthEvents);
+  const relatedEvents = [...sameDate, ...samePrefecture];
+
+  /*
+   * 各行に添える優勝デッキ。リンクの文言が店舗名だけだと、リンク先で「何のデッキが勝ったか」が
+   * 伝わらない(検索エンジンにも、読む人にも)。一覧の「最近開催されたシティリーグ」と同じ取得で、
+   * 結果は個別ページと同じキャッシュ(24時間)から引く。取れなければ優勝の行が無いだけにする。
+   */
+  const winners: Record<number, CityleagueWinnerType> =
+    relatedEvents.length > 0
+      ? await getCityleagueWinners(relatedEvents).catch(() => ({}))
+      : {};
 
   const season = findTermByDate(seasons, event.date);
   const environment = findTermByDate(environments, event.date);
@@ -105,33 +128,27 @@ export default async function CityleagueRelatedSection({ event }: Props) {
       {relatedEvents.length > 0 && (
         <CityleagueEventLinkMemory
           events={packCityleagueEvents(relatedEvents)}
-          className="flex flex-col gap-2"
+          className="flex flex-col gap-4"
         >
-          <h2 className="px-0.5 font-bold text-small text-default-700">
-            {formatMonthKey(monthKey)}に開催された他のシティリーグ
-          </h2>
+          <RelatedEventList
+            title={`${formatEventDate(event.date)}に開催された他のシティリーグ`}
+            events={sameDate}
+            winners={winners}
+            // 開催日は見出しにあるので、行では繰り返さない
+            describe={(related) =>
+              `${related.league_title}リーグ / ${related.prefecture_name}`
+            }
+          />
 
-          <ul className="flex flex-col divide-y divide-default-100 overflow-hidden rounded-2xl border border-default-100 bg-content1">
-            {relatedEvents.map((related) => (
-              <li key={related.id}>
-                <Link
-                  href={`/cityleague_results/${related.id}`}
-                  className="flex items-center justify-between gap-2 px-3 py-2.5 hover:bg-default-50"
-                >
-                  <span className="flex min-w-0 flex-col gap-0.5">
-                    <span className="truncate font-bold text-small">
-                      {related.shop_name}
-                    </span>
-                    <span className="text-tiny text-default-400">
-                      {formatEventDate(related.date)} / {related.league_title}リーグ /{" "}
-                      {related.prefecture_name}
-                    </span>
-                  </span>
-                  <LuChevronRight className="shrink-0 text-default-300" />
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <RelatedEventList
+            title={`${formatMonthKey(monthKey)}に${event.prefecture_name}で開催されたシティリーグ`}
+            events={samePrefecture}
+            winners={winners}
+            // 都道府県は見出しにあるので、行では繰り返さない
+            describe={(related) =>
+              `${formatEventDate(related.date)} / ${related.league_title}リーグ`
+            }
+          />
         </CityleagueEventLinkMemory>
       )}
 
@@ -158,5 +175,49 @@ export default async function CityleagueRelatedSection({ event }: Props) {
         </CityleagueHubLinkMemory>
       </div>
     </section>
+  );
+}
+
+// 関連する大会の一覧(見出し + 個別ページへのリンク)。1件も無ければ見出しごと出さない
+function RelatedEventList({
+  title,
+  events,
+  winners,
+  describe,
+}: {
+  title: string;
+  events: OfficialEventType[];
+  winners: Record<number, CityleagueWinnerType>;
+  // 店舗名の下に添える行(開催日・リーグ・都道府県のうち、見出しに無いもの)
+  describe: (event: OfficialEventType) => string;
+}) {
+  if (events.length === 0) return null;
+
+  return (
+    <div className="flex flex-col gap-2">
+      <h2 className="px-0.5 font-bold text-small text-default-700">{title}</h2>
+
+      <ul className="flex flex-col divide-y divide-default-100 overflow-hidden rounded-2xl border border-default-100 bg-content1">
+        {events.map((related) => (
+          <li key={related.id}>
+            <Link
+              href={`/cityleague_results/${related.id}`}
+              className="flex items-center justify-between gap-2 px-3 py-2.5 hover:bg-default-50"
+            >
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="truncate font-bold text-small">{related.shop_name}</span>
+                <span className="text-tiny text-default-400">{describe(related)}</span>
+                {winners[related.id] && (
+                  <span className="truncate text-tiny text-default-500">
+                    優勝：{formatCityleagueWinner(winners[related.id])}
+                  </span>
+                )}
+              </span>
+              <LuChevronRight className="shrink-0 text-default-300" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

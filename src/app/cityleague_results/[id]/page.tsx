@@ -15,6 +15,7 @@ import {
   getCityleagueResultByOfficialEventId,
   getOfficialEventById,
 } from "@app/utils/cityleague";
+import { formatDateParam, toDateParam } from "@app/utils/cityleagueDate";
 import { OG_SIZE, renderCityleagueEventOgImage } from "@app/utils/ogImage";
 import { serializeJsonLd } from "@app/utils/breadcrumb";
 import {
@@ -170,6 +171,7 @@ export default async function Page({ params }: Props) {
 
   const domain = process.env.VSRECORDER_DOMAIN;
   const pageUrl = `https://${domain}/cityleague_results/${event.id}`;
+  const dateParam = toDateParam(event.date);
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -212,9 +214,17 @@ export default async function Page({ params }: Props) {
             name: "シティリーグ結果",
             item: `https://${domain}/cityleague_results`,
           },
+          // 開催日のページを階層に挟む(その日の全会場の結果をまとめたページ。末尾の
+          // 「◯日の結果」のリンクと同じ行き先)。大会は「その日の結果」の中の1件という位置づけになる
           {
             "@type": "ListItem",
             position: 3,
+            name: formatDateParam(dateParam),
+            item: `https://${domain}/cityleague_results/dates/${dateParam}`,
+          },
+          {
+            "@type": "ListItem",
+            position: 4,
             name: `${event.title} ${event.shop_name}`,
             item: pageUrl,
           },

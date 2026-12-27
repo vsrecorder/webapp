@@ -109,6 +109,20 @@ describe("CityleagueResult の deferSwiper", () => {
   });
 });
 
+describe("CityleagueResult の詳細ページへのリンク", () => {
+  // 一覧にはこのカードが会場の数だけ並ぶ。見た目の文言はどれも同じなので、
+  // どの大会へのリンクかを、読み上げ(とリンクを読む検索エンジン)に伝える
+  it("見た目の文言はそのままに、どの大会の結果かをリンクの名前に補う", () => {
+    render(<CityleagueResult event_result={EVENT_RESULT} official_event={EVENT} />);
+
+    const link = screen.getByRole("link", { name: /このイベント結果の詳細ページを見る/ });
+    expect(link.getAttribute("href")).toBe("/cityleague_results/1");
+    expect(link.textContent).toContain("（会場・東京都）");
+    // 補ったぶんは画面には出さない
+    expect(link.querySelector(".sr-only")?.textContent).toBe("（会場・東京都）");
+  });
+});
+
 describe("CityleagueResult の withDeckArchetype", () => {
   const slideFlags = () =>
     screen.getAllByTestId("slide").map((slide) => slide.dataset.withDeckArchetype);

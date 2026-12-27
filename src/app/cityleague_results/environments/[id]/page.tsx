@@ -5,6 +5,7 @@ import ReturnPositionArea from "@app/components/molecules/ReturnPositionArea";
 import CityleagueHubShareButtons from "@app/components/molecules/CityleagueHubShareButtons";
 import CityleagueEventLinkList from "@app/components/organisms/Cityleague/CityleagueEventLinkList";
 import CityleagueHubHeader from "@app/components/organisms/Cityleague/CityleagueHubHeader";
+import CityleagueHubPager from "@app/components/organisms/Cityleague/CityleagueHubPager";
 import EnvironmentTitleLine from "@app/components/organisms/Cityleague/EnvironmentTitleLine";
 
 import { buildBreadcrumbJsonLd, JsonLd } from "@app/utils/breadcrumb";
@@ -15,6 +16,7 @@ import {
   getEnvironments,
   toTermKey,
 } from "@app/utils/cityleague";
+import { getAdjacentCityleagueTerms } from "@app/utils/cityleagueAdjacentServer";
 import { getCityleagueDateHints } from "@app/utils/cityleagueSkeletonHintServer";
 import { OG_SIZE, renderCityleagueTermOgImage } from "@app/utils/ogImage";
 import { ogImageUrlFor } from "@app/utils/ogStorage";
@@ -96,7 +98,10 @@ export default async function Page({ params }: Props) {
     environment.to_date,
   );
 
-  const dateHints = await getCityleagueDateHints(events);
+  const [dateHints, adjacent] = await Promise.all([
+    getCityleagueDateHints(events),
+    getAdjacentCityleagueTerms("environments", environment.id),
+  ]);
 
   const jsonLd = buildBreadcrumbJsonLd([
     { name: "バトレコ", path: "/" },
@@ -137,6 +142,9 @@ export default async function Page({ params }: Props) {
           />
 
           <CityleagueEventLinkList events={events} dateHints={dateHints} />
+
+          {/* 前の環境・次の環境へ。索引へ戻らずに続けて見られるようにする */}
+          <CityleagueHubPager axis="環境" {...adjacent} />
         </div>
       </ReturnPositionArea>
     </>

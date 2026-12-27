@@ -251,6 +251,9 @@ function parseDeckArchetype(deckCode: string, value: unknown): DeckArchetypeType
 
   return {
     deckCode,
+    ...(typeof entry.archetypeId === "string" && entry.archetypeId !== ""
+      ? { archetypeId: entry.archetypeId }
+      : {}),
     archetypeName: (entry.archetypeName as string | null) ?? null,
     variantName: (entry.variantName as string | null) ?? null,
     label: (entry.label as string | null) ?? null,
@@ -331,4 +334,33 @@ export function deckDisplayName(
   }
 
   return formatMainPokemon(summary?.mainPokemon ?? []);
+}
+
+// バトラボのデッキ種類ページへ送るための、種類の ID と名前
+export type LabArchetypeLink = { id: string; name: string };
+
+/*
+ * 入賞デッキ(順位順のデッキコード)から、バトラボのデッキ種類ページへ送る種類を集める。
+ * 同じ主デッキは 1 つにまとめ(型は束ねる)、先に出た順位の順に並べる。
+ * 分類の無いデッキ・未分類・ID の無い応答は入らない。
+ */
+export function labArchetypeLinks(
+  deckCodes: string[],
+  deckArchetypes: DeckArchetypeMap,
+): LabArchetypeLink[] {
+  const links = new Map<string, LabArchetypeLink>();
+
+  for (const deckCode of deckCodes) {
+    const archetype = deckArchetypes[deckCode];
+    if (!archetype?.archetypeId || !archetype.archetypeName) continue;
+
+    if (!links.has(archetype.archetypeId)) {
+      links.set(archetype.archetypeId, {
+        id: archetype.archetypeId,
+        name: archetype.archetypeName.replace(/\s+/g, " ").trim(),
+      });
+    }
+  }
+
+  return [...links.values()];
 }

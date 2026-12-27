@@ -7,6 +7,7 @@ import FooterCanvasColor from "@app/components/organisms/Layout/FooterCanvasColo
 import FooterWithdrawLink from "@app/components/organisms/Layout/FooterWithdrawLink";
 import { getAppIconUrl } from "@app/utils/appIcon";
 import { todayJSTDateString } from "@app/utils/date";
+import { VSLAB_PUBLIC_ORIGIN } from "@app/utils/similarDecks";
 
 // 大会結果を探す入口。シティリーグ結果の先頭の軸チップ(CityleagueBrowseSection)と同じ並び
 const RESULT_LINKS = [
@@ -125,6 +126,17 @@ export default async function Footer() {
                 <wbr />
                 （β版）
               </Link>
+              {/* 姉妹サービス(シティリーグの入賞デッキの分析)。全ページから 1 回で行けるようにする。
+                  同じ運営のサイトなのでリファラは渡す(向こうの流入元の手がかりになる) */}
+              <a
+                href={VSLAB_PUBLIC_ORIGIN}
+                target="_blank"
+                rel="noopener"
+                className="flex items-center gap-1 text-sm hover:text-white transition-colors duration-150"
+              >
+                バトラボ
+                <LuExternalLink className="text-xs shrink-0" />
+              </a>
             </div>
 
             <div className="order-2 flex flex-col gap-2.5 min-[680px]:order-3">

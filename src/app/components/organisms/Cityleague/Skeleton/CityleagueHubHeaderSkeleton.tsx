@@ -24,9 +24,9 @@ export function TitleBar({ className }: { className: string }) {
   return <PulseBar className={`h-5 max-w-full ${className}`} />;
 }
 
-// 補足行の期間。「2026年11月27日 〜 2027年1月28日」相当
-export function SubtitleBar() {
-  return <PulseBar className="h-3 w-44" />;
+// 補足行。既定の幅は期間「2026年11月27日 〜 2027年1月28日」相当。ほかの文なら幅を渡す
+export function SubtitleBar({ className = "w-44" }: { className?: string }) {
+  return <PulseBar className={`h-3 max-w-full ${className}`} />;
 }
 
 /*

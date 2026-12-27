@@ -30,7 +30,9 @@ import { LuStar } from "react-icons/lu";
 
 import { CgSearch } from "react-icons/cg";
 
-import Select, { components } from "react-select";
+import { components } from "react-select";
+
+import Select from "@app/components/molecules/Select/AppSelect";
 import { Modal } from "@app/components/atoms/AppModal";
 import DeckSprites from "@app/components/molecules/DeckSprites";
 import {

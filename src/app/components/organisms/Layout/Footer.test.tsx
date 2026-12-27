@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const auth = vi.fn();
 vi.mock("@app/auth", () => ({ auth: () => auth() }));
@@ -11,9 +11,15 @@ vi.mock("@app/components/organisms/Layout/FooterWithdrawLink", () => ({
 
 const { default: Footer } = await import("@app/components/organisms/Layout/Footer");
 
+// 年ごとのまとめへのリンクは日付で年が決まるので、時計を止める
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date("2026-12-28T12:00:00+09:00"), toFake: ["Date"] });
+});
+
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
+  vi.useRealTimers();
 });
 
 const hrefs = () =>
@@ -40,6 +46,7 @@ describe("Footer", () => {
       "/cityleague_results/dates",
       "/cityleague_results/championsleagues",
       "/cityleague_results/upcoming",
+      "/cityleague_results/years/2026",
       "/guide",
       "/deck_meta",
       "/kizuna",
@@ -71,5 +78,16 @@ describe("Footer", () => {
     auth.mockResolvedValue({ user: { id: "u1" } });
     render(await Footer());
     expect(screen.getByRole("button", { name: "退会" })).toBeTruthy();
+  });
+
+  // 年が明けた直後は大会がほとんど無いので、1 月のあいだは前の年のまとめを指す
+  it("年ごとのまとめへのリンクは、1 月のあいだは前の年", async () => {
+    vi.setSystemTime(new Date("2027-01-15T12:00:00+09:00"));
+    auth.mockResolvedValue(null);
+    render(await Footer());
+
+    expect(screen.getByRole("link", { name: "2026年のまとめ" }).getAttribute("href")).toBe(
+      "/cityleague_results/years/2026",
+    );
   });
 });

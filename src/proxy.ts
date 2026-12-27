@@ -246,7 +246,7 @@ export function proxy(request: NextRequest) {
 
   if (isProtectedPath(request.nextUrl.pathname) && !hasSessionCookie(request.cookies.getAll())) {
     // ページ側の redirectToSignIn と同じ行き先。ホストはリクエストのものをそのまま使う。
-    // 元のクエリは next の中に入れて持ち越す。セッション Cookie は14日で消えるので、
+    // 元のクエリは next の中に入れて持ち越す。セッション Cookie は90日(auth.ts の SESSION_MAX_AGE_SECONDS)で消えるので、
     // しばらく来ていない人が push をタップするとここを通る。クエリを捨てると
     // タップ計測(?pd=)ごと失い、ログインし直してもトップに着いてしまう。
     const url = request.nextUrl.clone();

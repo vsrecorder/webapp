@@ -1,13 +1,16 @@
 import type { Metadata } from "next";
 
-export const metadata: Metadata = {
-  title: "利用規約",
-  description:
-    "バトレコの利用規約です。本サービスをご利用いただくにあたっての利用条件を定めています。",
-  alternates: {
-    canonical: "/terms",
-  },
-};
+import { staticPageMetadata } from "@app/utils/staticPageMeta";
+
+// 共有したときの URL・題名・説明もこのページのものにする(utils/staticPageMeta のコメントを参照)
+export function generateMetadata(): Metadata {
+  return staticPageMetadata({
+    path: "/terms",
+    title: "利用規約",
+    description:
+      "バトレコの利用規約です。本サービスをご利用いただくにあたっての利用条件を定めています。",
+  });
+}
 
 export default function Page() {
   return (

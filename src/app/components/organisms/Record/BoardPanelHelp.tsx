@@ -40,13 +40,15 @@ export default function BoardPanelHelp({ label, text }: Props) {
     >
       <PopoverTrigger>
         {/*
-          見出しの行の高さを変えずに当たり判定だけ広げる。
-          アイコンだけだと 14px 角にしかならず、指のタップが少しずれると外れる。
+          見出しの行の高さも、アイコンの位置も変えずに、当たり判定だけ広げる(34px 角)。
+          アイコンだけだと 14px 角にしかならず、指のタップが少しずれると外れる。以前は余白を
+          横 4px・縦 8px しか取っておらず 22×30px で、きずなの「?」(32px 角)より小さかった。
+          余白を足したぶんは負のマージンで打ち消す(左は以前と同じく、アイコンの手前に 4px 残す)。
         */}
         <button
           type="button"
           aria-label={`${label}の説明を表示`}
-          className="-my-2 -mr-1 flex shrink-0 items-center justify-center px-1 py-2 text-default-400 active:opacity-70"
+          className="-my-2.5 -ml-1.5 -mr-2.5 flex shrink-0 items-center justify-center p-2.5 text-default-400 active:opacity-70"
         >
           <LuCircleHelp className="h-3.5 w-3.5" />
         </button>

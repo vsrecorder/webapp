@@ -1,13 +1,16 @@
 import type { Metadata } from "next";
 
-export const metadata: Metadata = {
-  title: "プライバシーポリシー",
-  description:
-    "バトレコにおけるユーザの個人情報の取扱いについて定めたプライバシーポリシーです。",
-  alternates: {
-    canonical: "/privacy",
-  },
-};
+import { staticPageMetadata } from "@app/utils/staticPageMeta";
+
+// 共有したときの URL・題名・説明もこのページのものにする(utils/staticPageMeta のコメントを参照)
+export function generateMetadata(): Metadata {
+  return staticPageMetadata({
+    path: "/privacy",
+    title: "プライバシーポリシー",
+    description:
+      "バトレコにおけるユーザの個人情報の取扱いについて定めたプライバシーポリシーです。",
+  });
+}
 
 export default function Page() {
   return (

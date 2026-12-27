@@ -1,13 +1,16 @@
 import type { Metadata } from "next";
 
-export const metadata: Metadata = {
-  title: "本サービスにつきまして",
-  description:
-    "バトレコはポケモンカードゲームのファンサービスです。商標および著作権の取り扱いについてご案内します。",
-  alternates: {
-    canonical: "/policy",
-  },
-};
+import { staticPageMetadata } from "@app/utils/staticPageMeta";
+
+// 共有したときの URL・題名・説明もこのページのものにする(utils/staticPageMeta のコメントを参照)
+export function generateMetadata(): Metadata {
+  return staticPageMetadata({
+    path: "/policy",
+    title: "本サービスにつきまして",
+    description:
+      "バトレコはポケモンカードゲームのファンサービスです。商標および著作権の取り扱いについてご案内します。",
+  });
+}
 
 export default function Page() {
   return (

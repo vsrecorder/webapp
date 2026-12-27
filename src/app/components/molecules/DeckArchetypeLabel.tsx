@@ -52,7 +52,8 @@ export default function DeckArchetypeLabel({
 
   return (
     <div className="flex w-full min-w-0 flex-col items-center gap-1">
-      <DeckSprites sprites={sprites} size={size} />
+      {/* 空き枠(1 体だけの定義の 2 枠目・未分類)は飾り。何のデッキかは下の名前が伝える */}
+      <DeckSprites sprites={sprites} size={size} decorativeWhenEmpty />
       <div className="flex w-full min-w-0 flex-col items-center">
         {archetype.label ? (
           <div className="w-full min-w-0 truncate text-center font-bold text-large">

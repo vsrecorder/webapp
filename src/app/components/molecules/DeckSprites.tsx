@@ -14,6 +14,8 @@ type Props = {
   loading?: "lazy" | "eager";
   // true なら未登録(0体)のときは何も出さない。既定は unknown を2枠出して幅を確保する
   hideWhenEmpty?: boolean;
+  // 空き枠の画像を飾りとして扱う(alt を空にする。PokemonSprite の同名の指定)
+  decorativeWhenEmpty?: boolean;
 };
 
 /*
@@ -30,6 +32,7 @@ export default function DeckSprites({
   className = "",
   loading,
   hideWhenEmpty = false,
+  decorativeWhenEmpty = false,
 }: Props) {
   if (hideWhenEmpty && (!sprites || sprites.length === 0)) return null;
 
@@ -39,7 +42,14 @@ export default function DeckSprites({
         const sprite = getSpriteBySlot(sprites, slot);
 
         return (
-          <PokemonSprite key={slot} id={sprite?.id} name={sprite?.name} size={size} loading={loading} />
+          <PokemonSprite
+            key={slot}
+            id={sprite?.id}
+            name={sprite?.name}
+            size={size}
+            loading={loading}
+            decorativeWhenEmpty={decorativeWhenEmpty}
+          />
         );
       })}
     </div>

@@ -6,19 +6,13 @@ import {
   deckMetaRankingOgImageUrl,
   deckMetaTrendOgImageUrl,
 } from "@app/utils/deckMetaOg";
-import {
-  normalizeDeckUsageGrouping,
-  UI_DEFAULT_DECK_USAGE_GROUPING,
-} from "@app/utils/deckUsageGrouping";
 import { OG_SIZE } from "@app/utils/ogImage";
-import {
-  currentWeekValue,
-  generateWeekOptions,
-  lastWeekValue,
-  sundayOfWeekValue,
-  weekRangeLabel,
-} from "@app/utils/week";
+import { currentWeekValue, sundayOfWeekValue, weekRangeLabel } from "@app/utils/week";
 import { trendRangeFromQuery, trendWeekCount } from "@app/utils/weeklyDeckUsageTrend";
+import {
+  getInitialWeeklyDeckUsage,
+  initialWeeklyDeckUsageQuery,
+} from "@app/utils/weeklyDeckUsageUpstream";
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -68,14 +62,9 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
     ogImageUrl = deckMetaTrendOgImageUrl(range);
   } else {
     // ランキングの週セレクタと同じく、選べる週(今週を含む直近12週)以外は先週にする
-    const weekParam = first(params.week);
-    const week =
-      weekParam && generateWeekOptions(12).some((o) => o.value === weekParam)
-        ? weekParam
-        : lastWeekValue();
-    const grouping = normalizeDeckUsageGrouping(
+    const { week, grouping } = initialWeeklyDeckUsageQuery(
+      first(params.week),
       first(params.grouping),
-      UI_DEFAULT_DECK_USAGE_GROUPING,
     );
 
     title = `デッキ使用率ランキング（${weekRangeLabel(week)}の週）`;
@@ -112,7 +101,20 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
   };
 }
 
-// 非会員も閲覧できる公開ページのため、auth() は呼ばない。
-export default async function Page() {
-  return <TemplateDeckMeta />;
+/*
+ * 非会員も閲覧できる公開ページのため、auth() は呼ばない。
+ *
+ * ランキングは、最初に出す週のぶんをここで取って HTML に載せる(検索エンジンが読めるように。
+ * 理由と上限は getInitialWeeklyDeckUsage)。推移のタブを開いた URL(view=trend)でも、
+ * ランキングのパネルは隠れた状態で描かれるので同じように渡す。
+ * 取れなければ null で、パネルはこれまでどおり自分で取りに行く。
+ */
+export default async function Page({ searchParams }: Props) {
+  const params = await searchParams;
+  const { week, grouping } = initialWeeklyDeckUsageQuery(
+    first(params.week),
+    first(params.grouping),
+  );
+
+  return <TemplateDeckMeta initialRanking={await getInitialWeeklyDeckUsage(week, grouping)} />;
 }

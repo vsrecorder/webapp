@@ -3,6 +3,8 @@ import { NextResponse, NextRequest } from "next/server";
 import { fetchUpstream, upstreamErrorResponse, upstreamUrl } from "@app/utils/upstream";
 
 import { normalizeDeckUsageGrouping } from "@app/utils/deckUsageGrouping";
+import { getPokemonSpriteNames } from "@app/utils/pokemonSpriteNamesServer";
+import { nameWeeklyDeckUsageSprites } from "@app/utils/weeklyDeckUsageUpstream";
 
 import {
   WeeklyDeckUsageGroupingType,
@@ -37,9 +39,18 @@ export async function GET(request: NextRequest) {
     // core-api は未知の値を 400 にするため、受け付ける値へ寄せてから渡す。
     const grouping = normalizeDeckUsageGrouping(searchParams.get("grouping"));
 
-    const usage = await getWeeklyDeckUsage(week, grouping);
+    // スプライトのポケモン名(画像の alt 用)も添える。ページの最初の描画(サーバ側)と同じ形にして、
+    // 週を切り替えたあとも alt が ID に戻らないようにする。名前の一覧は Data Cache にあり、
+    // 取れなければ名前なしで返る
+    const [usage, names] = await Promise.all([
+      getWeeklyDeckUsage(week, grouping),
+      getPokemonSpriteNames(),
+    ]);
 
-    return NextResponse.json(usage, { status: 200 });
+    return NextResponse.json(
+      Array.isArray(usage?.decks) ? nameWeeklyDeckUsageSprites(usage, names) : usage,
+      { status: 200 },
+    );
   } catch (error) {
     return upstreamErrorResponse(error);
   }

@@ -13,6 +13,10 @@ import {
 } from "@app/utils/cityleague";
 import { CITATION_PATH } from "@app/utils/citation";
 import { toDateParam } from "@app/utils/cityleagueDate";
+import {
+  CITYLEAGUE_YEAR_REVIEW_FIRST_YEAR,
+  cityleagueYearReviewPath,
+} from "@app/utils/cityleagueYearReview";
 import { CITYLEAGUE_UPCOMING_PATH } from "@app/utils/cityleagueUpcoming";
 import { getPendingCityleagueEvents } from "@app/utils/cityleagueUpcomingServer";
 import { GUIDE_INDEX, GUIDE_PAGES, guidePath } from "@app/utils/guidePages";
@@ -79,12 +83,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const environmentLatest = new Map<string, number>();
   const monthLatest = new Map<string, number>();
   const dateLatest = new Map<string, number>();
+  const yearLatest = new Map<string, number>();
 
   for (const ref of eventRefs) {
     keepLatest(seasonLatest, findTermByDate(seasons, ref.date)?.id ?? "", ref.date);
     keepLatest(environmentLatest, findTermByDate(environments, ref.date)?.id ?? "", ref.date);
     keepLatest(monthLatest, toMonthKey(ref.date), ref.date);
     keepLatest(dateLatest, toDateParam(ref.date), ref.date);
+    keepLatest(yearLatest, toMonthKey(ref.date).slice(0, 4), ref.date);
   }
   seasonLatest.delete("");
   environmentLatest.delete("");
@@ -145,6 +151,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...hubPagesOf("dates", dateLatest),
   ];
 
+  // 年ごとのまとめ(大会数・優勝デッキ)。ページを出す年(最初の年以降で、大会のある年)だけ載せる
+  const yearPages: MetadataRoute.Sitemap = [...yearLatest]
+    .filter(([year]) => Number(year) >= CITYLEAGUE_YEAR_REVIEW_FIRST_YEAR)
+    .map(([year, time]) => ({
+      url: url + cityleagueYearReviewPath(Number(year)),
+      lastModified: sitemapLastModified(new Date(time), PAGE_REVISED_AT.year),
+      changeFrequency: "weekly" as const,
+    }));
+
   /*
    * 結果がまだ載っていない大会の個別ページ(開催情報)。開催前から URL を知らせておくと、結果が載った
    * ときに「知っているページの更新」として読み直される(以前は、結果が載って初めて URL が現れていた)。
@@ -156,5 +171,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     changeFrequency: "daily" as const,
   }));
 
-  return [...staticPages, ...hubPages, ...championsleaguePages, ...eventPages, ...upcomingPages];
+  return [
+    ...staticPages,
+    ...hubPages,
+    ...yearPages,
+    ...championsleaguePages,
+    ...eventPages,
+    ...upcomingPages,
+  ];
 }

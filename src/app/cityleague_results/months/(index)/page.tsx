@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import ReturnPositionArea from "@app/components/molecules/ReturnPositionArea";
 import CityleagueHubHeader from "@app/components/organisms/Cityleague/CityleagueHubHeader";
@@ -9,6 +10,11 @@ import { buildBreadcrumbJsonLd, JsonLd } from "@app/utils/breadcrumb";
 import { getAllCityleagueEventRefs, toMonthKey } from "@app/utils/cityleague";
 import { dateParamToMonthKey, formatMonthKey } from "@app/utils/cityleagueDate";
 import { leadingCityleagueDays } from "@app/utils/cityleagueHubSkeletonHint";
+import {
+  CITYLEAGUE_YEAR_REVIEW_FIRST_YEAR,
+  cityleagueYearReviewHeading,
+  cityleagueYearReviewPath,
+} from "@app/utils/cityleagueYearReview";
 import { toCityleagueDateRefs } from "@app/utils/cityleagueSkeletonHintServer";
 import { OG_SIZE, renderCityleagueMonthListOgImage } from "@app/utils/ogImage";
 import { ogImageUrlFor } from "@app/utils/ogStorage";
@@ -72,6 +78,11 @@ export default async function Page() {
     ]),
   );
 
+  // 年ごとのまとめを出す年(最初の年以降で、大会のある年)。新しい順
+  const reviewYears = [...new Set([...counts.keys()].map((monthKey) => Number(monthKey.slice(0, 4))))]
+    .filter((year) => year >= CITYLEAGUE_YEAR_REVIEW_FIRST_YEAR)
+    .sort((a, b) => b - a);
+
   const jsonLd = buildBreadcrumbJsonLd([
     { name: "バトレコ", path: "/" },
     { name: "シティリーグ結果", path: "/cityleague_results" },
@@ -97,6 +108,22 @@ export default async function Page() {
           <CityleagueHubLinkMemory hubs={hubs}>
             <CityleagueIndexList items={items} />
           </CityleagueHubLinkMemory>
+
+          {/* 年ごとのまとめ(大会数・優勝デッキ)へ。一覧の下に置く(読み込み中の形には無いので、
+              上に置くと実体に差し替わるときに一覧が下へ動く) */}
+          {reviewYears.length > 0 && (
+            <nav aria-label="年ごとのまとめ" className="flex flex-wrap gap-2">
+              {reviewYears.map((year) => (
+                <Link
+                  key={year}
+                  href={cityleagueYearReviewPath(year)}
+                  className="inline-flex w-fit items-center rounded-full border border-default-200 bg-content1 px-3 py-1.5 text-tiny font-bold text-default-700 hover:text-default-900 active:opacity-70"
+                >
+                  {cityleagueYearReviewHeading(year)}
+                </Link>
+              ))}
+            </nav>
+          )}
         </div>
       </ReturnPositionArea>
     </>

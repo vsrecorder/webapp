@@ -8,6 +8,10 @@ import FooterWithdrawLink from "@app/components/organisms/Layout/FooterWithdrawL
 import { getAppIconUrl } from "@app/utils/appIcon";
 import { todayJSTDateString } from "@app/utils/date";
 import { CITATION_PATH } from "@app/utils/citation";
+import {
+  cityleagueYearReviewDefaultYear,
+  cityleagueYearReviewPath,
+} from "@app/utils/cityleagueYearReview";
 import { VSLAB_PUBLIC_ORIGIN } from "@app/utils/similarDecks";
 
 // 大会結果を探す入口。シティリーグ結果の先頭の軸チップ(CityleagueBrowseSection)と同じ並び
@@ -24,6 +28,12 @@ const RESULT_LINKS = [
 
 export default async function Footer() {
   const session = await auth();
+  // 年ごとのまとめ(大会数・優勝デッキ)への入口。1 月のあいだは前の年を指す
+  const reviewYear = cityleagueYearReviewDefaultYear(todayJSTDateString());
+  const resultLinks = [
+    ...RESULT_LINKS,
+    { href: cityleagueYearReviewPath(reviewYear), label: `${reviewYear}年のまとめ` },
+  ];
   const iconUrl = getAppIconUrl();
 
   return (
@@ -98,7 +108,7 @@ export default async function Footer() {
               <span className="text-xs text-neutral-400 uppercase tracking-widest font-bold">
                 大会結果
               </span>
-              {RESULT_LINKS.map((link) => (
+              {resultLinks.map((link) => (
                 <Link
                   key={link.href}
                   href={link.href}

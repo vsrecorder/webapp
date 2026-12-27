@@ -1217,10 +1217,11 @@ export default function UpdateMatchModal({
                   >
                     {renderMatchForm("bo1")}
                   </Tab>
-                  {/* bo3_flg が true の場合のみ BO3 を有効化 */}
+                  {/* bo3_flg が true の場合のみ BO3 を有効化。押せないのは「登録済みの対戦の形式は
+                      変えられない」からで、BO3 自体は追加で使える(以前は「BO3(準備中)」と出していた) */}
                   <Tab
                     key="bo3"
-                    title={(match?.bo3_flg ?? false) ? "BO3" : "BO3(準備中)"}
+                    title="BO3"
                     isDisabled={!(match?.bo3_flg ?? false)}
                   >
                     {renderMatchForm("bo3")}

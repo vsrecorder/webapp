@@ -22,9 +22,12 @@ export default function DeckUnavailable() {
         <LuFolderX className="text-3xl text-default-400" />
         <p className="font-bold text-medium">このデッキは表示できません</p>
         <p className="text-tiny text-default-500">
-          削除されたか、ほかの方のデッキの可能性があります。
+          {/* 幅 320px では「…可能性がありま／す。」と1文字だけ折れるので、読点の位置で改行する */}
+          <span className="inline-block">削除されたか、</span>
+          <span className="inline-block">ほかの方のデッキの可能性があります。</span>
           <br />
-          デッキ詳細は、デッキを登録したご本人だけが開けます。
+          <span className="inline-block">デッキ詳細は、</span>
+          <span className="inline-block">デッキを登録したご本人だけが開けます。</span>
         </p>
       </div>
     </div>

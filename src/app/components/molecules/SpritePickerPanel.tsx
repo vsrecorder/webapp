@@ -281,6 +281,8 @@ export default function SpritePickerPanel({
         startContent={<CgSearch className="shrink-0 text-lg text-default-400" />}
         isClearable
         onClear={() => setQuery("")}
+        // キーボードの確定キーを「検索」にする(絞り込みのキーワード欄と同じ)
+        enterKeyHint="search"
         aria-label="ポケモンを検索"
       />
 

@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import TabLabelsSkeleton from "@app/components/molecules/Skeleton/TabLabelsSkeleton";
 import CityleagueMonthLink from "@app/components/organisms/Cityleague/CityleagueMonthLink";
 import CityleagueHubHeaderSkeleton, {
+  SubtitleBar,
   TitleBar,
 } from "@app/components/organisms/Cityleague/Skeleton/CityleagueHubHeaderSkeleton";
 import { CityleagueResultSkeleton } from "@app/components/organisms/Cityleague/Skeleton/CityleagueResultSkeleton";
@@ -50,6 +51,8 @@ export default function Loading() {
         backLabel="開催日から探す"
         eyebrow="DATE"
         titleLines={[dateParam ? dateLine : <TitleBar key="date" className="w-48" />, restLine]}
+        // 優勝デッキの内訳の行。デッキの種類が付く日にだけある(実体と同じ判定)
+        subtitle={isDeckArchetypeDate(date) ? <SubtitleBar className="w-72" /> : undefined}
         count={leagueCounts?.reduce((total, item) => total + item.count, 0)}
         withShare
       />

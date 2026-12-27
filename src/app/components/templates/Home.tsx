@@ -16,6 +16,9 @@ import {
   LuChevronRight,
 } from "react-icons/lu";
 
+import CityleagueHomeLatestSection, {
+  CityleagueHomeLatestSectionFallback,
+} from "@app/components/organisms/Cityleague/CityleagueHomeLatestSection";
 import Footer from "@app/components/organisms/Layout/Footer";
 import StatsCounter from "@app/components/molecules/StatsCounter";
 import PhoneMock from "@app/components/molecules/PhoneMock";
@@ -468,6 +471,12 @@ export default function TemplateHome() {
             ))}
           </div>
         </section>
+
+        {/* 最近のシティリーグ結果(優勝デッキつき)。core-apiserver への往復を抱えるので、
+            統計と同じく Suspense の内側に置く */}
+        <Suspense fallback={<CityleagueHomeLatestSectionFallback />}>
+          <CityleagueHomeLatestSection />
+        </Suspense>
       </div>
 
       <Footer />

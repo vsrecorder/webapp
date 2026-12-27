@@ -4,6 +4,11 @@
 // 表示に使う項目だけを抜き出したもの。判定に使った環境や日付は持たない。
 export type DeckArchetypeType = {
   deckCode: string;
+  /*
+   * 主デッキの ID(例「dragapult-ex」)。バトラボのデッキ種類ページの URL に使う
+   * (utils/similarDecks の vslabArchetypePageUrl)。未分類・応答に無いときは項目ごと無い。
+   */
+  archetypeId?: string;
   // 主デッキ名(例「ドラパルトex」)。どの主デッキにも当たらない(未分類)なら null
   archetypeName: string | null;
   // 型の名前(例「バシャーモ型」)。主デッキが型を持たなければ null。

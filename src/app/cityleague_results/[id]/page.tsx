@@ -34,7 +34,7 @@ import {
   settleDeckSummaries,
   watchDeckSummaries,
 } from "@app/utils/cityleagueResultServer";
-import { isDeckArchetypeSeason } from "@app/utils/deckArchetype";
+import { isDeckArchetypeSeason, labArchetypeLinks } from "@app/utils/deckArchetype";
 import { getDeckArchetypesByEvent } from "@app/utils/deckArchetypeServer";
 import { getDeckSummaries } from "@app/utils/deckSummaryServer";
 import { ogImageUrlFor } from "@app/utils/ogStorage";
@@ -325,7 +325,13 @@ async function ResultsWithDeckSummaries({
       relatedSection={
         // props で渡す Suspense には key を付ける(理由は一覧ページ側のコメント)
         <Suspense key="related" fallback={null}>
-          <CityleagueRelatedSection event={event} />
+          <CityleagueRelatedSection
+            event={event}
+            labArchetypes={labArchetypeLinks(
+              cityleagueResult.results.map((result) => result.deck_code),
+              deckArchetypes,
+            )}
+          />
         </Suspense>
       }
     />

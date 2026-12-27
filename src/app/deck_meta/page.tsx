@@ -1,7 +1,13 @@
+import { cache } from "react";
 import type { Metadata } from "next";
 
 import TemplateDeckMeta from "@app/components/templates/DeckMeta";
 
+import {
+  DECK_META_DESCRIPTION,
+  deckMetaRankingDescription,
+  deckMetaRankingTitle,
+} from "@app/utils/deckMetaText";
 import {
   deckMetaRankingOgImageUrl,
   deckMetaTrendOgImageUrl,
@@ -20,9 +26,11 @@ type Props = {
   searchParams: Promise<SearchParams>;
 };
 
-const TITLE = "対戦環境分析（週次デッキ使用率）";
-const DESCRIPTION =
-  "バトレコの対戦記録から集計した、週ごとのポケモンカード対戦環境のデッキ使用率です（β機能）。";
+/*
+ * 最初に出す週のランキング。題名・説明(generateMetadata)とページの両方が使うので、
+ * 1 回の要求の中では 1 度だけ取る(取得そのものは Data Cache 経由。ここで束ねるのは待ちの上限の時計)。
+ */
+const getInitialRanking = cache(getInitialWeeklyDeckUsage);
 
 function first(value: string | string[] | undefined): string | null {
   return (Array.isArray(value) ? value[0] : value) ?? null;
@@ -42,12 +50,18 @@ function shortDate(ymd: string): string {
  *
  * 検索結果に出すページは1つなので、canonical はどの表示でも /deck_meta のまま。
  * og:url だけ表示中の状態(view・週・期間)を持たせ、シェアした先で同じ表示を開けるようにする。
+ *
+ * タブの題名・検索結果の見出しと説明は、ランキングでは週と上位のデッキを入れる
+ * (文の作りと理由は utils/deckMetaText)。SNS のカードの題名は従来の文のまま。
  */
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const params = await searchParams;
   const currentWeek = currentWeekValue();
 
+  // SNS のカードの題名(og:title)
   let title: string;
+  // タブ・検索結果の題名
+  let pageTitle: string;
   let description: string;
   let query: URLSearchParams;
   let ogImageUrl: string | null;
@@ -57,6 +71,7 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
     const rangeLabel = `${shortDate(range.from)}〜${shortDate(sundayOfWeekValue(range.to))}`;
 
     title = `使用率順位の推移（${rangeLabel}）`;
+    pageTitle = `ポケカ環境のデッキ使用率 順位の推移（${rangeLabel}）`;
     description = `バトレコの対戦記録から集計した、デッキ使用率ランキングの順位の推移です（${rangeLabel}の${trendWeekCount(range)}週）。1体目のポケモンでまとめた集計の上位30位を週ごとに線でつないでいます。`;
     query = new URLSearchParams({ view: "trend", from: range.from, to: range.to });
     ogImageUrl = deckMetaTrendOgImageUrl(range);
@@ -67,8 +82,11 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
       first(params.grouping),
     );
 
+    const initial = await getInitialRanking(week, grouping);
+
     title = `デッキ使用率ランキング（${weekRangeLabel(week)}の週）`;
-    description = DESCRIPTION;
+    pageTitle = deckMetaRankingTitle(week);
+    description = initial ? deckMetaRankingDescription(week, initial.stat) : DECK_META_DESCRIPTION;
     query = new URLSearchParams({ week, grouping });
     ogImageUrl = deckMetaRankingOgImageUrl(week, grouping);
   }
@@ -76,9 +94,8 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
   const url = `/deck_meta?${query.toString()}`;
 
   return {
-    // タブのタイトル・検索結果の見出しは従来どおり。表示中の週・期間はカードにだけ出す
-    title: TITLE,
-    description: DESCRIPTION,
+    title: pageTitle,
+    description,
     alternates: {
       canonical: "/deck_meta",
     },
@@ -116,5 +133,5 @@ export default async function Page({ searchParams }: Props) {
     first(params.grouping),
   );
 
-  return <TemplateDeckMeta initialRanking={await getInitialWeeklyDeckUsage(week, grouping)} />;
+  return <TemplateDeckMeta initialRanking={await getInitialRanking(week, grouping)} />;
 }

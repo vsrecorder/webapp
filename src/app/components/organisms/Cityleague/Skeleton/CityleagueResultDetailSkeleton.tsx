@@ -88,8 +88,10 @@ export default function CityleagueResultDetailSkeleton({
   });
 
   return (
-    // 上の余白(旧 pt-1)は実体と同じく先頭の固定バーの中身が持つ
-    <div className="flex flex-col gap-3 pb-3" inert>
+    // 上の余白(旧 pt-1)は実体と同じく先頭の固定バーの中身が持つ。
+    // data-nosnippet: 寸法合わせの伏せ字(「シティリーグ〇〇 シーズン〇…」)が HTML の先頭に文字として載る。
+    // 実体はこのあとに流れてきて差し替わるが、検索結果の説明文に伏せ字を拾わせないための保険。
+    <div className="flex flex-col gap-3 pb-3" inert data-nosnippet>
       <CityleagueResultTopBar />
 
       <CityleagueResultEventCard

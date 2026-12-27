@@ -9,11 +9,10 @@ import {
   OfficialEventUpstreamResponseType,
 } from "@app/types/official_event";
 import { withoutAwaitingCityleagueEvents } from "@app/utils/cityleagueAwaitingServer";
+import { OFFICIAL_EVENT_TYPE_ID_CITYLEAGUE } from "@app/utils/cityleagueUpcoming";
 import { LIST_REVALIDATE_SECONDS, getJson } from "@app/utils/coreApi";
 import { toJSTDateString } from "@app/utils/date";
 
-// 公式イベント種別のうち「シティリーグ」を指すID。
-const OFFICIAL_EVENT_TYPE_ID_CITYLEAGUE = 2;
 
 export async function getOfficialEventById(
   id: number,
@@ -129,7 +128,8 @@ function toDateOnly(date: Date | string): string {
   return toJSTDateString(date);
 }
 
-async function getOfficialEventsByTerm(
+// 期間内のシティリーグ(結果の有無によらない、公式の予定どおりの一覧)。期間は 186 日まで(上流の上限)
+export async function getOfficialEventsByTerm(
   fromDate: Date | string,
   toDate: Date | string,
 ): Promise<OfficialEventType[]> {

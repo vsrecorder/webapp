@@ -12,11 +12,14 @@ import {
   toMonthKey,
 } from "@app/utils/cityleague";
 import { toDateParam } from "@app/utils/cityleagueDate";
+import { CITYLEAGUE_UPCOMING_PATH } from "@app/utils/cityleagueUpcoming";
+import { getPendingCityleagueEvents } from "@app/utils/cityleagueUpcomingServer";
 import { GUIDE_INDEX, GUIDE_PAGES, guidePath } from "@app/utils/guidePages";
 import {
   PAGE_REVISED_AT,
   keepLatest,
   sitemapLastModified,
+  upcomingLastModified,
 } from "@app/utils/sitemapLastModified";
 
 // sitemap.ts はデフォルトでビルド時に静的生成される。しかし VSRECORDER_DOMAIN は
@@ -35,6 +38,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: url + "/cityleague_results/months", changeFrequency: "weekly" },
     { url: url + "/cityleague_results/dates", changeFrequency: "weekly" },
     { url: url + "/cityleague_results/championsleagues", changeFrequency: "weekly" },
+    // 開催予定の一覧。日が進むと大会が抜け、公式の発表で増える
+    { url: url + CITYLEAGUE_UPCOMING_PATH, changeFrequency: "daily" },
     { url: url + "/deck_meta", changeFrequency: "weekly" },
     { url: url + "/kizuna", changeFrequency: "weekly" },
     // 使い方のページ(一覧と各ページ)。文面を直したときだけ変わる
@@ -54,12 +59,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     environments,
     championsleagueSummaries,
     championsleagueLeagueRefs,
+    pendingEvents,
   ] = await Promise.all([
     getAllCityleagueEventRefs(),
     getCityleagueSeasons(),
     getEnvironments(),
     getChampionsleagueScheduleSummaries(),
     getChampionsleagueLeagueRefs(),
+    // 取れなくても、ほかの URL は載せる(開催前の個別ページは次の取得で戻る)
+    getPendingCityleagueEvents().catch(() => []),
   ]);
 
   // 結果が1件も無いシーズン・環境・月・開催日はページ自体を出さないため、sitemap にも載せない。
@@ -134,5 +142,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...hubPagesOf("dates", dateLatest),
   ];
 
-  return [...staticPages, ...hubPages, ...championsleaguePages, ...eventPages];
+  /*
+   * 結果がまだ載っていない大会の個別ページ(開催情報)。開催前から URL を知らせておくと、結果が載った
+   * ときに「知っているページの更新」として読み直される(以前は、結果が載って初めて URL が現れていた)。
+   * 結果が載ると eventPages 側に移り、更新日が開催日になる(ここでの更新日より新しい)。
+   */
+  const upcomingPages: MetadataRoute.Sitemap = pendingEvents.map((event) => ({
+    url: `${url}/cityleague_results/${event.id}`,
+    lastModified: upcomingLastModified(event.date, PAGE_REVISED_AT.upcoming),
+    changeFrequency: "daily" as const,
+  }));
+
+  return [...staticPages, ...hubPages, ...championsleaguePages, ...eventPages, ...upcomingPages];
 }

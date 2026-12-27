@@ -10,6 +10,7 @@ import {
 } from "@app/utils/cityleague";
 import { getRecentDeckArchetypes } from "@app/utils/cityleagueAwaitingServer";
 import { toCityleagueDetailEvent } from "@app/utils/cityleagueResultDetail";
+import { CityleagueUpcomingInfo, toCityleagueUpcoming } from "@app/utils/cityleagueUpcoming";
 import {
   CityleagueResultSkeletonHint,
   classifiedDeckNames,
@@ -163,6 +164,27 @@ export function arrivedDeckNames(board: DeckSummaryBoard): Record<string, string
   );
 }
 
+/*
+ * 結果を出せない大会(結果がまだ無い・分類待ちで隠している)の、代わりに出す開催情報。
+ * 出さない大会(シティリーグでない・開催日から日が経ちすぎた)は undefined(404 にする)。
+ *
+ * ページ本体・題名や説明(generateMetadata)・骨格の手がかりの 3 か所が同じ決め方をするように、ここを通す。
+ */
+export function cityleagueUpcomingOf(
+  event: OfficialEventType,
+  { resultsHidden = false }: { resultsHidden?: boolean } = {},
+): CityleagueUpcomingInfo | undefined {
+  return toCityleagueUpcoming(event, todayJSTDateString(), { resultsHidden });
+}
+
+// 結果がまだ載っていない大会の、骨格の手がかり
+function cityleagueUpcomingHint(
+  event: OfficialEventType,
+  upcoming: CityleagueUpcomingInfo | undefined,
+): CityleagueResultSkeletonHint | undefined {
+  return upcoming ? { event: toCityleagueDetailEvent(event), upcoming } : undefined;
+}
+
 // 大会と入賞が分かった時点での、骨格の手がかり。deckNames は呼び名の決まっているデッキだけ
 export function cityleagueResultHint(
   event: OfficialEventType,
@@ -203,7 +225,8 @@ export const DECK_SUMMARY_WAIT_MS = 400;
  * 画面の中のリンクに触れたとき(/cityleague_results/[id]/skeleton_hint)に作る。
  *
  * 大会・入賞・デッキ分類(どれも速い)は待つ。カード内訳は deckSummaryWaitMs までに届いたぶんを使う。
- * 404 になる大会(結果が無い・分類待ちで隠している)では何も返さない。
+ * 結果がまだ載っていない大会(結果が無い・分類待ちで隠している)では、開催情報の手がかりを返す。
+ * 404 になる大会では何も返さない。
  */
 export async function getCityleagueResultHint(
   officialEventId: number,
@@ -217,7 +240,8 @@ export async function getCityleagueResultHint(
     getOfficialEventById(officialEventId),
     getCityleagueResultByOfficialEventId(officialEventId),
   ]);
-  if (!event || !cityleagueResult) return undefined;
+  if (!event) return undefined;
+  if (!cityleagueResult) return cityleagueUpcomingHint(event, cityleagueUpcomingOf(event));
 
   // 内訳は先に投げておき、分類を待つあいだに届くぶんも拾う
   const board = watchDeckSummaries(officialEventId, cityleagueResult);
@@ -228,7 +252,9 @@ export async function getCityleagueResultHint(
       : Promise.resolve<DeckArchetypeMap>({}),
     isEventAwaitingArchetypes(officialEventId, cityleagueResult),
   ]);
-  if (isAwaiting) return undefined;
+  if (isAwaiting) {
+    return cityleagueUpcomingHint(event, cityleagueUpcomingOf(event, { resultsHidden: true }));
+  }
 
   await settleDeckSummaries(board, deckSummaryLimit);
 

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CityleagueResultType } from "@app/types/cityleague_result";
 import { DeckSummaryType } from "@app/types/deckcard";
@@ -151,6 +151,78 @@ describe("getCityleagueResultHint", () => {
     expect(await getCityleagueResultHint(3, 30)).toBeUndefined();
     expect(await getCityleagueResultHint(Number("abc"), 30)).toBeUndefined();
     expect(getDeckSummary).not.toHaveBeenCalled();
+  });
+});
+
+describe("getCityleagueResultHint(結果がまだ載っていない大会)", () => {
+  // 開催前のシティリーグ(本番の応答の形)
+  const scheduled = (id: number) =>
+    ({
+      ...event(id),
+      type_id: 2,
+      address: "東京都千代田区1-2-3",
+      capacity: 64,
+      regulation_title: "スタンダード",
+      standard_regulation_marks: "H・I・J",
+      date: "2027-01-09T00:00:00+09:00",
+      started_at: "2027-01-09T10:00:00+09:00",
+    }) as unknown as OfficialEventType;
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("開催前のシティリーグでは、開催情報の手がかりを返す(入賞やデッキ名は持たない)", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-28T12:00:00+09:00"), toFake: ["Date"] });
+    vi.mocked(getOfficialEventById).mockResolvedValue(scheduled(20));
+    vi.mocked(getCityleagueResultByOfficialEventId).mockResolvedValue(null);
+
+    const hint = await getCityleagueResultHint(20, 30);
+
+    expect(hint?.upcoming).toMatchObject({
+      id: 20,
+      status: "scheduled",
+      dateParam: "2027-01-09",
+      startTime: "10:00",
+      capacity: 64,
+    });
+    expect(hint?.event?.shop_name).toBe("テストの店");
+    expect(hint?.results).toBeUndefined();
+    expect(getDeckSummary).not.toHaveBeenCalled();
+  });
+
+  it("開催日から日が経っても結果が無い大会・シティリーグでない大会では、何も返さない", async () => {
+    vi.useFakeTimers({ now: new Date("2027-01-17T12:00:00+09:00"), toFake: ["Date"] });
+    vi.mocked(getOfficialEventById).mockResolvedValue(scheduled(21));
+    vi.mocked(getCityleagueResultByOfficialEventId).mockResolvedValue(null);
+    expect(await getCityleagueResultHint(21, 30)).toBeUndefined();
+
+    vi.setSystemTime(new Date("2026-12-28T12:00:00+09:00"));
+    vi.mocked(getOfficialEventById).mockResolvedValue({ ...scheduled(22), type_id: 1 });
+    expect(await getCityleagueResultHint(22, 30)).toBeUndefined();
+  });
+
+  it("結果は届いたが分類待ちで出していない大会では、「結果待ち」の開催情報を返す", async () => {
+    vi.useFakeTimers({ now: new Date("2027-01-09T20:00:00+09:00"), toFake: ["Date"] });
+    vi.mocked(getOfficialEventById).mockResolvedValue(scheduled(23));
+    vi.mocked(getCityleagueResultByOfficialEventId).mockResolvedValue({
+      ...result(23, "2027s2", ["a"]),
+      date: new Date("2027-01-09T00:00:00+09:00"),
+    });
+    vi.mocked(getDeckArchetypesByEvent).mockResolvedValue({});
+    vi.mocked(getDeckSummary).mockResolvedValue(summary("a", "ミライドンex"));
+    vi.mocked(getRecentDeckArchetypes).mockResolvedValue({
+      today: "2027-01-09",
+      checked: [23],
+      awaiting: [23],
+      decks: {},
+      events: [],
+    });
+
+    const hint = await getCityleagueResultHint(23, 30);
+
+    expect(hint?.upcoming?.status).toBe("held");
+    expect(hint?.results).toBeUndefined();
   });
 });
 

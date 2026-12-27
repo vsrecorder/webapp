@@ -5,6 +5,8 @@ import { notFound } from "next/navigation";
 
 import ReturnPositionArea from "@app/components/molecules/ReturnPositionArea";
 import CityleagueRelatedSection from "@app/components/organisms/Cityleague/CityleagueRelatedSection";
+import CityleagueUpcomingEvent from "@app/components/organisms/Cityleague/CityleagueUpcomingEvent";
+import CityleagueUpcomingRelatedSection from "@app/components/organisms/Cityleague/CityleagueUpcomingRelatedSection";
 import CityleagueResultDetailSkeleton from "@app/components/organisms/Cityleague/Skeleton/CityleagueResultDetailSkeleton";
 import TemplateCityleagueResultByOfficialEventId from "@app/components/templates/CityleagueResultByOfficialEventId";
 
@@ -17,6 +19,12 @@ import {
 } from "@app/utils/cityleague";
 import { formatDateParam, toDateParam } from "@app/utils/cityleagueDate";
 import { cityleagueResultTitle } from "@app/utils/cityleagueResultDetail";
+import {
+  CITYLEAGUE_UPCOMING_PATH,
+  CityleagueUpcomingInfo,
+  cityleagueUpcomingDescription,
+  cityleagueUpcomingTitle,
+} from "@app/utils/cityleagueUpcoming";
 import { OG_SIZE, renderCityleagueEventOgImage } from "@app/utils/ogImage";
 import { serializeJsonLd } from "@app/utils/breadcrumb";
 import {
@@ -28,6 +36,7 @@ import {
   arrivedDeckNames,
   DECK_SUMMARY_WAIT_MS,
   cityleagueResultHint,
+  cityleagueUpcomingOf,
   DescriptionWinner,
   getDescriptionWinner,
   isEventAwaitingArchetypes,
@@ -69,12 +78,18 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     getCityleagueResultByOfficialEventId(officialEventId),
   ]);
 
-  // 本文が 404 になる大会では、説明文や OGP 画像を作らない
-  if (
-    !event ||
-    (cityleagueResult && (await isEventAwaitingArchetypes(officialEventId, cityleagueResult)))
-  ) {
-    return { title: "シティリーグ結果" };
+  if (!event) return { title: "シティリーグ結果" };
+
+  /*
+   * 結果を出せない大会(結果がまだ無い・分類待ちで隠している)。開催前〜開催直後のシティリーグなら
+   * 開催情報のページの題名と説明を、そうでなければ(本文が 404 になる)何も作らない。
+   */
+  const resultsHidden =
+    !!cityleagueResult && (await isEventAwaitingArchetypes(officialEventId, cityleagueResult));
+  if (!cityleagueResult || resultsHidden) {
+    const upcoming = cityleagueUpcomingOf(event, { resultsHidden });
+
+    return upcoming ? upcomingMetadata(event, upcoming) : { title: "シティリーグ結果" };
   }
 
   // 優勝デッキは description のために引くもので、題名のために待ち時間は増えない
@@ -117,6 +132,127 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
+/*
+ * 結果がまだ載っていない大会の題名・説明。OGP 画像は、優勝デッキの無い大会の画像(大会名・店舗・
+ * 開催日)をそのまま使う。結果が載っても同じキーなので、作り直しにならない。
+ */
+function upcomingMetadata(event: OfficialEventType, upcoming: CityleagueUpcomingInfo): Metadata {
+  const title = cityleagueUpcomingTitle(upcoming);
+  const description = cityleagueUpcomingDescription(upcoming);
+  const path = `/cityleague_results/${event.id}`;
+  const ogImageUrl = ogImageUrlFor(cityleagueEventOgName(event.id, null), () =>
+    renderCityleagueEventOgImage(event, null),
+  );
+
+  return {
+    title,
+    description,
+    alternates: {
+      canonical: path,
+    },
+    openGraph: {
+      url: path,
+      type: "article",
+      title,
+      description,
+      locale: "ja_JP",
+      siteName: "バトレコ",
+      images: ogImageUrl ? [{ url: ogImageUrl, ...OG_SIZE, alt: title }] : undefined,
+    },
+    twitter: {
+      card: "summary_large_image",
+      site: "@vsrecorder_mobi",
+      title,
+      description,
+      images: ogImageUrl ? [ogImageUrl] : undefined,
+    },
+  };
+}
+
+// 結果がまだ載っていない大会のページ(開催情報)。構造化データは、予定されたイベントとして出す
+function UpcomingPage({
+  event,
+  upcoming,
+}: {
+  event: OfficialEventType;
+  upcoming: CityleagueUpcomingInfo;
+}) {
+  const domain = process.env.VSRECORDER_DOMAIN;
+  const pageUrl = `https://${domain}/cityleague_results/${event.id}`;
+  const name = `${event.title} ${event.shop_name}`;
+
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Event",
+        name,
+        description: cityleagueUpcomingDescription(upcoming),
+        // 開始時刻が入っていない大会(時刻が読めない)は、開催日だけを渡す
+        startDate: upcoming.startTime ? String(event.started_at) : upcoming.dateParam,
+        eventStatus: "https://schema.org/EventScheduled",
+        eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
+        url: pageUrl,
+        ...(upcoming.capacity > 0 && { maximumAttendeeCapacity: upcoming.capacity }),
+        location: {
+          "@type": "Place",
+          name: event.shop_name,
+          address: {
+            "@type": "PostalAddress",
+            addressCountry: "JP",
+            addressRegion: event.prefecture_name,
+            streetAddress: event.address,
+          },
+        },
+        superEvent: {
+          "@type": "Event",
+          name: event.title,
+        },
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "バトレコ", item: `https://${domain}` },
+          {
+            "@type": "ListItem",
+            position: 2,
+            name: "シティリーグ結果",
+            item: `https://${domain}/cityleague_results`,
+          },
+          // 開催日のページは結果が載るまで無いので、開催予定の一覧を階層に挟む
+          {
+            "@type": "ListItem",
+            position: 3,
+            name: "開催予定のシティリーグ",
+            item: `https://${domain}${CITYLEAGUE_UPCOMING_PATH}`,
+          },
+          { "@type": "ListItem", position: 4, name, item: pageUrl },
+        ],
+      },
+    ],
+  };
+
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
+      />
+      <ReturnPositionArea>
+        <CityleagueUpcomingEvent
+          upcoming={upcoming}
+          // 関連リンクは待たずに流す(結果のページと同じ。ページ末尾にあり、初期表示に要らない)
+          relatedSection={
+            <Suspense key="related" fallback={null}>
+              <CityleagueUpcomingRelatedSection event={event} />
+            </Suspense>
+          }
+        />
+      </ReturnPositionArea>
+    </>
+  );
+}
+
 export default async function Page({ params }: Props) {
   const { id } = await params;
   const officialEventId = Number(id);
@@ -134,12 +270,23 @@ export default async function Page({ params }: Props) {
     getCityleagueResultByOfficialEventId(officialEventId),
   ]);
 
-  if (!event || !cityleagueResult) {
+  if (!event) {
     notFound();
   }
 
   /*
-   * 構造化データ(と description)に載せる優勝デッキと、分類が揃っているか(揃っていなければ 404)だけ、ここで待つ。
+   * 結果がまだ無い大会。開催前〜開催直後のシティリーグなら、同じ URL で開催情報を出す
+   * (結果が載ったら、そのまま結果のページに切り替わる)。それ以外は今までどおり 404。
+   */
+  if (!cityleagueResult) {
+    const upcoming = cityleagueUpcomingOf(event);
+    if (!upcoming) notFound();
+
+    return <UpcomingPage event={event} upcoming={upcoming} />;
+  }
+
+  /*
+   * 構造化データ(と description)に載せる優勝デッキと、分類が揃っているか(揃っていなければ開催情報)だけ、ここで待つ。
    *
    * generateMetadata が同じ取得をしているので、1回の描画の中では fetch がまとめられ、
    * 上流への往復は増えない。入賞16件のカード内訳を全部待つのとは桁が違う
@@ -153,8 +300,12 @@ export default async function Page({ params }: Props) {
     isEventAwaitingArchetypes(officialEventId, cityleagueResult),
   ]);
 
+  // 結果は届いたが、分類が揃うまでは一覧でも出していない。そのあいだは「結果待ち」として開催情報を出す
   if (isAwaiting) {
-    notFound();
+    const upcoming = cityleagueUpcomingOf(event, { resultsHidden: true });
+    if (!upcoming) notFound();
+
+    return <UpcomingPage event={event} upcoming={upcoming} />;
   }
 
   /*

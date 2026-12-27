@@ -15,7 +15,9 @@ export type SignUpPromptSource =
   | "cityleague_result_banner"
   | "cityleague_deck_modal"
   // 使い方のページ(/guide)の登録の案内
-  | "guide_page";
+  | "guide_page"
+  // 結果がまだ載っていない大会のページの「この大会の対戦を記録する」
+  | "cityleague_upcoming";
 
 export type SignUpPromptState = {
   isOpen: boolean;

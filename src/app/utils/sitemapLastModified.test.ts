@@ -4,6 +4,7 @@ import {
   PAGE_REVISED_AT,
   keepLatest,
   sitemapLastModified,
+  upcomingLastModified,
 } from "@app/utils/sitemapLastModified";
 
 describe("sitemapLastModified", () => {
@@ -31,6 +32,30 @@ describe("sitemapLastModified", () => {
     expect(sitemapLastModified("こわれた日付", revisedAt).toISOString()).toBe(
       new Date(revisedAt).toISOString(),
     );
+  });
+});
+
+describe("upcomingLastModified(結果がまだ載っていない大会)", () => {
+  const revisedAt = "2026-12-28T04:00:00+09:00";
+
+  it("先の大会は、ページの作りを変えた日", () => {
+    expect(upcomingLastModified("2027-01-09T00:00:00+09:00", revisedAt)).toEqual(
+      new Date(revisedAt),
+    );
+  });
+
+  // 結果が載ると更新日は開催日になる。それより新しい日付を先に載せると、更新日が過去へ戻る
+  it("作りを変えた日より前に開かれた大会は、開催日の前日(結果が載ったときの更新日より古い)", () => {
+    const lastModified = upcomingLastModified("2026-12-28T00:00:00+09:00", revisedAt);
+
+    expect(lastModified).toEqual(new Date("2026-12-27T00:00:00+09:00"));
+    expect(lastModified.getTime()).toBeLessThan(
+      sitemapLastModified("2026-12-28T00:00:00+09:00", "2026-12-27T21:33:00+09:00").getTime(),
+    );
+  });
+
+  it("開催日が読めなければ、作りを変えた日", () => {
+    expect(upcomingLastModified("こわれた値", revisedAt)).toEqual(new Date(revisedAt));
   });
 });
 

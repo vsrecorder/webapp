@@ -44,6 +44,7 @@ describe("Footer", () => {
       "/cityleague_results/environments",
       "/cityleague_results/months",
       "/cityleague_results/dates",
+      "/cityleague_results/shops",
       "/cityleague_results/championsleagues",
       "/cityleague_results/upcoming",
       "/cityleague_results/years/2026",

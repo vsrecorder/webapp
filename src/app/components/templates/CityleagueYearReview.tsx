@@ -16,6 +16,7 @@ import {
   monthDayText,
   percentText,
 } from "@app/utils/cityleagueYearReview";
+import { CITYLEAGUE_SHOPS_PATH, CITYLEAGUE_SHOPS_TITLE } from "@app/utils/cityleagueShop";
 import { CityleagueYearReview as YearReview } from "@app/utils/cityleagueYearReviewServer";
 import { VSLAB_PUBLIC_ORIGIN, vslabArchetypePageUrl } from "@app/utils/similarDecks";
 
@@ -388,6 +389,9 @@ export default function CityleagueYearReview({ review }: { review: YearReview })
           </Link>
           <Link href="/cityleague_results/environments" className={LINK_CHIP}>
             環境から探す
+          </Link>
+          <Link href={CITYLEAGUE_SHOPS_PATH} className={LINK_CHIP}>
+            {CITYLEAGUE_SHOPS_TITLE}
           </Link>
           <a href={VSLAB_PUBLIC_ORIGIN} target="_blank" rel="noopener" className={LINK_CHIP}>
             バトラボで環境を分析する

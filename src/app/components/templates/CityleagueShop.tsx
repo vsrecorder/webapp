@@ -175,6 +175,8 @@ export default function TemplateCityleagueShop({
           {/* 結果の一覧や個別ページは、大会の側の表記で店舗名を出している */}
           {eventName && <InfoRow label="大会での表記">{eventName}</InfoRow>}
           {address && <InfoRow label="所在地">{address}</InfoRow>}
+          {/* 店舗の外の会場(ホールなど)で開いた・店舗が移転した、のどちらか */}
+          {shop.venue_address && <InfoRow label="直近の会場">{shop.venue_address}</InfoRow>}
           {siteUrl && (
             <InfoRow label="店舗のサイト">
               {/* 店舗が公式サイトに登録している URL。バトレコが確かめたものではないので nofollow */}
@@ -193,6 +195,10 @@ export default function TemplateCityleagueShop({
         <p className={NOTE}>
           {!shop.listed &&
             "この店舗・会場は、いまは公式サイトの店舗一覧に載っていません。名称と所在地は、最後に開催された大会のものです。"}
+          {shop.current &&
+            `名称と所在地は、最後に開催された大会のものです。公式サイトの店舗一覧には、いまは「${shop.current.name}」（${shop.current.address}）として載っています。`}
+          {shop.venue_address &&
+            "「直近の会場」は、最後に開催された大会の会場です。所在地と違うのは、店舗の外の会場で開催されたか、店舗が移転したためです。"}
           バトレコは、店舗が運営するサイトではありません。営業時間や大会の受付については、店舗または公式サイトでご確認ください。
         </p>
       </Section>

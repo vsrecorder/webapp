@@ -10,6 +10,7 @@ import {
   CityleagueShopType,
   classifiedCityleagueShopEvents,
   cityleagueShopWinners,
+  toCityleagueShop,
 } from "@app/utils/cityleagueShop";
 import { getScheduledCityleagueEvents } from "@app/utils/cityleagueUpcomingServer";
 import { getJson, LIST_REVALIDATE_SECONDS } from "@app/utils/coreApi";
@@ -40,7 +41,7 @@ export const getCityleagueShops = cache(async (): Promise<CityleagueShopType[]> 
   );
 
   // 形の違う応答は、店舗が無いものとして扱う
-  return Array.isArray(response?.shops) ? response.shops : [];
+  return Array.isArray(response?.shops) ? response.shops.map(toCityleagueShop) : [];
 });
 
 export type CityleagueShopDetail = {
@@ -66,7 +67,7 @@ export const getCityleagueShop = cache(
       return null;
     }
 
-    return { shop: response.shop, events: response.events };
+    return { shop: toCityleagueShop(response.shop), events: response.events };
   },
 );
 

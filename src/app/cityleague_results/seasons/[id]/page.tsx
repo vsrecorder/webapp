@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import ReturnPositionArea from "@app/components/molecules/ReturnPositionArea";
 import CityleagueHubShareButtons from "@app/components/molecules/CityleagueHubShareButtons";
+import CitationNote from "@app/components/organisms/Citation/CitationNote";
 import CityleagueEventLinkList from "@app/components/organisms/Cityleague/CityleagueEventLinkList";
 import CityleagueHubHeader from "@app/components/organisms/Cityleague/CityleagueHubHeader";
 import CityleagueHubPager from "@app/components/organisms/Cityleague/CityleagueHubPager";
@@ -147,6 +148,9 @@ export default async function Page({ params }: Props) {
 
           {/* 前のシーズン・次のシーズンへ。索引へ戻らずに続けて見られるようにする */}
           <CityleagueHubPager axis="シーズン" {...adjacent} />
+
+          {/* 記事や動画で引用する人へ: コピーできる出典の一行と、引用の条件へのリンク */}
+          <CitationNote path={`/cityleague_results/seasons/${season.id}`} title={buildTitle(season)} placement="cityleague_season" />
         </div>
       </ReturnPositionArea>
     </>

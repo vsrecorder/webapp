@@ -7,6 +7,7 @@ import FooterCanvasColor from "@app/components/organisms/Layout/FooterCanvasColo
 import FooterWithdrawLink from "@app/components/organisms/Layout/FooterWithdrawLink";
 import { getAppIconUrl } from "@app/utils/appIcon";
 import { todayJSTDateString } from "@app/utils/date";
+import { CITATION_PATH } from "@app/utils/citation";
 import { VSLAB_PUBLIC_ORIGIN } from "@app/utils/similarDecks";
 
 // 大会結果を探す入口。シティリーグ結果の先頭の軸チップ(CityleagueBrowseSection)と同じ並び
@@ -176,6 +177,15 @@ export default async function Footer() {
                 className="text-sm hover:text-white transition-colors duration-150"
               >
                 クレジット
+              </Link>
+              {/* 結果や集計を記事・動画で引用するときの条件と、出典の書き方 */}
+              <Link
+                href={CITATION_PATH}
+                className="text-sm hover:text-white transition-colors duration-150"
+              >
+                データの引用
+                <wbr />
+                について
               </Link>
             </div>
 

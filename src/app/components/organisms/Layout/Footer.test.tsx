@@ -47,6 +47,7 @@ describe("Footer", () => {
       "/privacy",
       "/policy",
       "/credits",
+      "/citation",
     ]);
   });
 

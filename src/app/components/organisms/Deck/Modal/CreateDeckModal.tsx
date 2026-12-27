@@ -440,6 +440,11 @@ export default function CreateDeckModal({
                   isInvalid={!isValidatedDeckCode}
                   errorMessage="有効なデッキコードを貼り付けてください"
                   type="text"
+                  // 英数字のコード。先頭の大文字化・自動修正を止める(iOS は勝手に書き換える)
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck="false"
+                  autoComplete="off"
                   label="デッキコード"
                   labelPlacement="outside"
                   placeholder="デッキコードを貼り付け"

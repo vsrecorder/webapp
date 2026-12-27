@@ -6,6 +6,7 @@ import { LuTriangleAlert, LuIdCard } from "react-icons/lu";
 
 import PanelHeading from "@app/components/atoms/PanelHeading";
 import LinkPlayerIdModal from "@app/components/organisms/User/Modal/LinkPlayerIdModal";
+import { isPlayerLinkLocked, isValidPlayerId } from "@app/utils/playerId";
 import { UserPlayerType } from "@app/types/user_player";
 import { savePlayerLinkedCache, usePlayerLinkedHint } from "@app/utils/playerLinkCache";
 import { triggerPlayerLinkChanged } from "@app/utils/playerLinkEvents";
@@ -90,8 +91,7 @@ export default function PlayerLinkCard({ initial, initialFetchedAt = null }: Pro
     const params = new URLSearchParams(window.location.search);
     if (params.get("link_player") !== "1") return;
 
-    const locked = userPlayer != null && new Date(userPlayer.locked_until) > new Date();
-    if (!locked) onOpen();
+    if (!isPlayerLinkLocked(userPlayer)) onOpen();
 
     params.delete("link_player");
     const query = params.toString();
@@ -140,7 +140,10 @@ export default function PlayerLinkCard({ initial, initialFetchedAt = null }: Pro
     );
   }
 
-  const isLocked = userPlayer != null && new Date(userPlayer.locked_until) > new Date();
+  const isLocked = isPlayerLinkLocked(userPlayer);
+  // 形を確かめる前に登録された、形の合わないプレイヤーID(桁の打ち間違い・別のIDの貼り付け)。
+  // シティリーグの入賞と結び付かないので、知らせてすぐ入れ直せるようにする
+  const isMalformed = userPlayer != null && !isValidPlayerId(userPlayer.player_id);
 
   return (
     <>
@@ -154,6 +157,17 @@ export default function PlayerLinkCard({ initial, initialFetchedAt = null }: Pro
             </span>
           ) : (
             <span className="text-xs text-default-500">まだ連携されていません</span>
+          )}
+
+          {isMalformed && (
+            <div className="flex items-start gap-2 text-xs text-warning-600 bg-warning-50 rounded-xl p-3">
+              <LuTriangleAlert className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>
+                登録されているプレイヤーIDの形が正しくありません(プレイヤーIDは
+                <span className="font-bold">半角数字10桁</span>
+                です)。このままではシティリーグの入賞と結び付かないので、入れ直してください。
+              </span>
+            </div>
           )}
 
           {isLocked && userPlayer && (

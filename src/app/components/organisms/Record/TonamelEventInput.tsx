@@ -75,6 +75,11 @@ export default function TonamelEventInput({
         <Input
           isRequired
           type="text"
+          // 英数字のID。先頭の大文字化・自動修正を止める(iOS は勝手に書き換える)
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck="false"
+          autoComplete="off"
           placeholder="例) YFUVY"
           // 確認できなかったとき(通信の失敗など)も同じ行に出す。IDが間違っているとは言わない
           isInvalid={isInvalidInput || isUnavailable}

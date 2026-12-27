@@ -1,6 +1,6 @@
 import { Result } from "@app/types/cityleague_result";
 import { OfficialEventType } from "@app/types/official_event";
-import { formatJSTDateWithWeekday } from "@app/utils/date";
+import { formatJSTDateWithWeekday, toJSTDateString } from "@app/utils/date";
 
 /*
  * シティリーグ結果(個別)の情報カードに出す中身。実体と骨格で共有する
@@ -59,6 +59,15 @@ export function cityleagueResultSummary(
   );
 }
 
+// 題名に入れる開催日(「12/12」)。読めない値は空文字
+function titleMonthDay(date: Date | string): string {
+  if (Number.isNaN(new Date(date).getTime())) return "";
+
+  const [, month, day] = toJSTDateString(date).split("-");
+
+  return `${Number(month)}/${Number(day)}`;
+}
+
 /*
  * シティリーグ結果(個別)のタブの題名(検索結果の見出しにもなる)。
  *
@@ -66,13 +75,19 @@ export function cityleagueResultSummary(
  * 「シティリーグ 優勝 (デッキ名)」の形が多く、検索結果では題名の後ろが切られるため
  * (以前は店舗名の後ろに「結果・優勝デッキ」と書くだけで、何のデッキが勝ったかが題名に無かった)。
  * 呼び名は説明文・本文と同じ決め方(分類の名前、無ければ主なポケモン)。
- * 呼びようがない(デッキコード未掲載・内訳が取れない)ときは、これまでの形にする。
+ * 呼びようがない(デッキコード未掲載・内訳が取れない)ときは、大会名・開催日・店舗名の形にする。
+ *
+ * 開催日は店舗名の前に月日だけ置く(年は大会名のシーズンで分かる)。同じ店舗は 1 シーズンに何度も
+ * 開くので、日付が無いと、優勝デッキまで同じ回は題名がまったく同じになる(2027 シーズン2 では
+ * 371 大会のうち 284 が同じ店舗の別の回で、28 は題名まで同じだった。2026-12-27)。
  */
 export function cityleagueResultTitle(
-  event: Pick<OfficialEventType, "title" | "shop_name" | "prefecture_name">,
+  // 開催日は API の応答では文字列で届く(型は Date)。どちらでも読む
+  event: Pick<OfficialEventType, "title" | "shop_name" | "prefecture_name"> & { date: Date | string },
   winnerDeckName: string | undefined,
 ): string {
-  const place = `${event.shop_name}(${event.prefecture_name})`;
+  const monthDay = titleMonthDay(event.date);
+  const place = `${monthDay ? `${monthDay} ` : ""}${event.shop_name}(${event.prefecture_name})`;
 
   if (winnerDeckName) {
     return `${event.title} 優勝は${winnerDeckName}｜${place} 結果・入賞デッキ`;

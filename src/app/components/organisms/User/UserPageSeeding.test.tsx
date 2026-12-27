@@ -187,6 +187,37 @@ describe("プレイヤーズクラブ連携のカード", () => {
   });
 });
 
+/*
+ * 連携は一度すると1ヶ月変えられない。形を確かめる前に登録された、形の合わないプレイヤーID
+ * (桁の打ち間違い・バトレコのユーザIDの貼り付け)はシティリーグの入賞と結び付かないので、
+ * 知らせて、期間の途中でも入れ直せるようにする。
+ */
+describe("プレイヤーズクラブ連携のカードの、変更できない期間", () => {
+  const changeButton = () => screen.getByRole("button", { name: "プレイヤーIDを変更" }) as HTMLButtonElement;
+  const future = "2099-01-01T00:00:00+09:00";
+
+  it("形の合うIDは、変更できる日が来るまで変更のボタンを押せない", () => {
+    render(<PlayerLinkCard initial={{ ...userPlayer, locked_until: future }} initialFetchedAt={fresh()} />);
+
+    expect(changeButton().disabled).toBe(true);
+    expect(screen.getByText(/次に変更できるのは/)).toBeTruthy();
+    expect(screen.queryByText(/形が正しくありません/)).toBeNull();
+  });
+
+  it("形の合わないIDは、形が正しくないことを知らせ、期間の途中でも変更のボタンを押せる", () => {
+    for (const playerId of ["123456789", "12345678901", "AbCdEfGh12345678"]) {
+      const { unmount } = render(
+        <PlayerLinkCard initial={{ ...userPlayer, player_id: playerId, locked_until: future }} initialFetchedAt={fresh()} />,
+      );
+
+      expect(screen.getByText(/形が正しくありません/), playerId).toBeTruthy();
+      expect(changeButton().disabled, playerId).toBe(false);
+      expect(screen.queryByText(/次に変更できるのは/), playerId).toBeNull();
+      unmount();
+    }
+  });
+});
+
 describe("Myジムのカード", () => {
   it("サーバが渡した一覧があれば、最初の描画から店舗を出し、取りたてなら取りに行かない", async () => {
     const { container } = render(<MyGymCard initial={myGyms} initialFetchedAt={fresh()} />);

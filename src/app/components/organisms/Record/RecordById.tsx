@@ -9,6 +9,7 @@ import { useSeededResource } from "@app/hooks/useSeededResource";
 import DisplayRecordById from "@app/components/organisms/Record//DisplayRecordById";
 import RecordDetailSkeleton from "@app/components/organisms/Record/Skeleton/RecordDetailSkeleton";
 import { useAwaitedRecordSkeletonHint } from "@app/components/organisms/Record/Skeleton/RecordSkeletonHintProvider";
+import RecordUnavailable from "@app/components/organisms/Record/RecordUnavailable";
 import FetchError from "@app/components/molecules/FetchError";
 
 import { RecordGetByIdResponseType } from "@app/types/record";
@@ -30,7 +31,10 @@ import {
   PENDING_REOPEN_WITH_RECORDS,
 } from "@app/utils/recordModalReopen";
 
-async function fetchRecordById(id: string) {
+// 記録本体を取得する。
+// 開いた人に見せられない記録(他人の記録・削除済み・存在しない ID)なら null を返す。
+// 再読み込みしても変わらないので、取得の失敗(FetchError)とは分けて「表示できません」を出す
+async function fetchRecordById(id: string): Promise<RecordGetByIdResponseType | null> {
   try {
     const res = await fetch(`/api/records/` + id, {
       cache: "no-store",
@@ -39,6 +43,10 @@ async function fetchRecordById(id: string) {
         Accept: "application/json",
       },
     });
+
+    if (res.status === 400 || res.status === 403 || res.status === 404) {
+      return null;
+    }
 
     if (!res.ok) {
       throw new Error("Failed to fetch");
@@ -172,16 +180,13 @@ export default function RecordById({ id }: Props) {
     );
   }
 
-  if (!record || !session) {
+  if (!session) {
     return;
   }
 
-  if (record.user_id !== session.user.id) {
-    return (
-      <div className="flex flex-col items-center justify-center gap-1">
-        <div className="text-sm text-center">この記録は非公開に設定されています</div>
-      </div>
-    );
+  // 見せられない記録(取得の結果が null)と、ほかの方の記録
+  if (!record || record.user_id !== session.user.id) {
+    return <RecordUnavailable />;
   }
 
   return (

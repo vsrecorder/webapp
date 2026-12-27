@@ -24,6 +24,7 @@ import DesignationPanelSkeleton, {
   DESIGNATION_LADDER_ROW_SIZE,
 } from "@app/components/organisms/Designation/Skeleton/DesignationPanelSkeleton";
 import { usePlayerLinkedHint } from "@app/utils/playerLinkCache";
+import { isValidPlayerId } from "@app/utils/playerId";
 import { useCityleagueResultsHeight } from "@app/utils/cityleagueResultsHeightCache";
 
 import {
@@ -200,10 +201,20 @@ export default function DesignationPanel({
   const [isPlayerLinked, setIsPlayerLinked] = useState<boolean | null>(() =>
     initialUserPlayer !== undefined ? initialUserPlayer != null : null,
   );
+  // 登録されているプレイヤーIDの形が合わない(半角数字10桁でない)か。形を確かめる前に登録された
+  // 打ち間違い・別のIDの貼り付けで、入賞と結び付かない。本人は連携できたつもりでいるので知らせる
+  const [isPlayerIdMalformed, setIsPlayerIdMalformed] = useState(
+    () => initialUserPlayer != null && !isValidPlayerId(initialUserPlayer.player_id),
+  );
   // サーバが渡す連携状態が変わったら合わせる(別の画面で連携したあと、ホームが描き直されたとき)
   const initialLinked = initialUserPlayer !== undefined ? initialUserPlayer != null : null;
-  useSyncOnChange({ initialLinked }, () => {
-    if (initialLinked !== null) setIsPlayerLinked(initialLinked);
+  const initialMalformed =
+    initialUserPlayer != null && !isValidPlayerId(initialUserPlayer.player_id);
+  useSyncOnChange({ initialLinked, initialMalformed }, () => {
+    if (initialLinked !== null) {
+      setIsPlayerLinked(initialLinked);
+      setIsPlayerIdMalformed(initialMalformed);
+    }
   });
   // 前回の連携状態。連携済みだと「入賞したシティリーグ」の節が増えるので、
   // スケルトンの高さを決めるのに使う(表示の可否は上の isPlayerLinked のまま=取得結果で決める)
@@ -249,7 +260,10 @@ export default function DesignationPanel({
   const loadPlayerLink = useCallback(() => {
     fetch("/api/usersplayers", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((data: UserPlayerType | null) => setIsPlayerLinked(data != null))
+      .then((data: UserPlayerType | null) => {
+        setIsPlayerLinked(data != null);
+        setIsPlayerIdMalformed(data != null && !isValidPlayerId(data.player_id));
+      })
       .catch(() => setIsPlayerLinked(false));
   }, []);
 
@@ -458,6 +472,18 @@ export default function DesignationPanel({
         */}
         {isPlayerLinked === true && (
           <div className="border-t border-default-100 pt-4">
+            {isPlayerIdMalformed && (
+              <div className="mb-3 flex items-start gap-2 rounded-xl bg-warning-50 p-3 text-left text-xs text-warning-600">
+                <LuTriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  登録されているプレイヤーIDの形が正しくありません(プレイヤーIDは半角数字10桁です)。このままでは入賞が結び付かないので、
+                  <Link href="/users" className="font-bold underline underline-offset-2">
+                    トレーナー情報
+                  </Link>
+                  から入れ直してください。
+                </span>
+              </div>
+            )}
             <PlayerCityleagueResults
               season={season}
               seasonLabel={seasonOptions.find((opt) => opt.value === season)?.label}

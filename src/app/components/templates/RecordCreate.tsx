@@ -1515,6 +1515,11 @@ export default function TemplateRecordCreate({
                   isRequired
                   type="text"
                   radius="none"
+                  // 英数字のID。先頭の大文字化・自動修正を止める(iOS は勝手に書き換える)
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck="false"
+                  autoComplete="off"
                   placeholder="例）YFUVY"
                   isInvalid={showsTonamelEventError}
                   errorMessage={

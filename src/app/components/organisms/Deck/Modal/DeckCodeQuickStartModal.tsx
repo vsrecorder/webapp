@@ -310,6 +310,11 @@ export default function DeckCodeQuickStartModal({ isOpen, onOpenChange }: Props)
                   isInvalid={deckCode !== "" && !isValidatedDeckCode}
                   errorMessage="有効なデッキコード(20桁)を入力してください"
                   type="text"
+                  // 英数字のコード。先頭の大文字化・自動修正を止める(iOS は勝手に書き換える)
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck="false"
+                  autoComplete="off"
                   label="デッキコード"
                   labelPlacement="outside"
                   placeholder="デッキコードを貼り付け"

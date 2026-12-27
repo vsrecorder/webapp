@@ -128,6 +128,19 @@ describe("UpdateMatchModal の予選/本戦", () => {
     expect(stageBox("🏆 本戦").checked).toBe(false);
   });
 
+  /*
+   * BO1 の対戦では BO3 のタブは押せない(登録済みの対戦の形式は変えられない)。以前はこのタブを
+   * 「BO3(準備中)」と出していたが、BO3 は対戦の追加で使えるので、準備中ではない。
+   */
+  it("BO1 の対戦を開いても、BO3 のタブを「準備中」とは出さない", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("[]", { headers: json })));
+    render(modalElement(bo1Match("m1", { q: true })));
+
+    const bo3 = await screen.findByRole("tab", { name: "BO3" });
+    expect(isDisabled(bo3)).toBe(true);
+    expect(screen.queryByText(/準備中/)).toBeNull();
+  });
+
   it("別の対戦を開き直すと、その対戦の予選/本戦に選び直す", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("[]", { headers: json })));
     const { rerender } = render(modalElement(bo1Match("m1", { q: true })));

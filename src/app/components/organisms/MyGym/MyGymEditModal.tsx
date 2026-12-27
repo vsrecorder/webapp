@@ -274,6 +274,8 @@ export default function MyGymEditModal({
                   startContent={<LuSearch className="w-4 h-4 text-default-400" />}
                   isClearable
                   onClear={() => setKeyword("")}
+                  // キーボードの確定キーを「検索」にする(絞り込みのキーワード欄と同じ)
+                  enterKeyHint="search"
                   // 【Android】キーボードが出ると react-aria は入力欄が「見える最小限」しか
                   // スクロールしないため、入力欄がキーボードのすぐ上に貼り付き、その下に出る
                   // 検索結果がキーボードの裏に隠れる。検索ブロックごと可視領域の上端へ

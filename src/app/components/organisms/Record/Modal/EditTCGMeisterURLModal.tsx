@@ -168,6 +168,11 @@ export default function UpdateUsedDeckModal({
                 size="md"
                 radius="md"
                 type="text"
+                // URL 用のキーボード(「/」「.」が打ちやすい)を出し、大文字化・自動修正を止める
+                inputMode="url"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck="false"
                 label=""
                 labelPlacement="outside"
                 placeholder="https://tcg.sfc-jpn.jp/tour.asp?tid=XXXXXX"

@@ -8,6 +8,7 @@ import { Card, CardHeader, CardBody } from "@heroui/react";
 import { Skeleton } from "@heroui/react";
 import { Button } from "@heroui/react";
 import { Link } from "@heroui/react";
+import { sendGAEvent } from "@next/third-parties/google";
 
 import {
   ModalContent,
@@ -43,7 +44,10 @@ import ZoomableDeckImage from "@app/components/atoms/ZoomableDeckImage";
  */
 import BoardPanel from "@app/components/organisms/Record/BoardPanel";
 
+import { preloadSocialSignIn } from "@app/components/molecules/SignIn/LazySocialSignIn";
+
 import { createLazyModal } from "@app/utils/lazyModal";
+import { openSignUpPrompt } from "@app/utils/signUpPrompt";
 
 import { ResultCardEntry } from "@app/types/cityleague_result";
 import { DeckArchetypeType } from "@app/types/deck_archetype";
@@ -566,6 +570,33 @@ export default function CityleagueResultCard({
                   >
                     このデッキコードでデッキを登録
                   </Button>
+                </ModalFooter>
+              )}
+              {/* 未ログインの人には、同じ場所に登録の入口を出す(以前は何も出していなかった)。
+                  登録が済むとこのページへ戻り、上の「このデッキコードでデッキを登録」が使えるようになる。
+                  セッションはサーバから渡っているので、読み込み中(loading)に一瞬出ることはない */}
+              {status === "unauthenticated" && result.deck_code && (
+                <ModalFooter className="flex flex-col gap-1.5 px-3 pt-0">
+                  <Button
+                    fullWidth
+                    color="primary"
+                    variant="flat"
+                    startContent={<LuLayers className="text-lg" />}
+                    onPress={() => {
+                      sendGAEvent("event", "signup_cta_click", {
+                        placement: "cityleague_deck_modal",
+                      });
+                      openSignUpPrompt("cityleague_deck_modal");
+                    }}
+                    // 押し始めた時点で登録ボタン群(Firebase を含む)を読み始める(ヘッダーの新規登録と同じ)
+                    onPressStart={preloadSocialSignIn}
+                    className="font-bold"
+                  >
+                    このデッキで対戦を記録する（無料）
+                  </Button>
+                  <p className="text-center text-tiny leading-relaxed text-default-500">
+                    バトレコに無料登録すると、このデッキコードを自分のデッキとして保存し、対戦の勝敗を記録できます。
+                  </p>
                 </ModalFooter>
               )}
             </>

@@ -20,6 +20,13 @@ vi.mock("@app/components/organisms/Cityleague/CityleagueResultCard", () => ({
 }));
 vi.mock("@app/components/atoms/Floating/ScrollUpFloating", () => ({ default: () => null }));
 
+// 登録の案内(CityleagueGuestSignUpCard)がログイン中かどうかを読む。検索から来る人と同じ未ログインを既定にする
+const session = vi.hoisted(() => ({ status: "unauthenticated" }));
+vi.mock("next-auth/react", () => ({
+  useSession: () => ({ status: session.status }),
+}));
+vi.mock("@next/third-parties/google", () => ({ sendGAEvent: () => {} }));
+
 // 固定バーが使う。jsdom には無い
 vi.stubGlobal(
   "ResizeObserver",
@@ -29,7 +36,10 @@ vi.stubGlobal(
   },
 );
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  session.status = "unauthenticated";
+});
 
 const event = {
   id: 10,
@@ -123,6 +133,38 @@ describe("シティリーグ結果(個別)の骨格", () => {
     const headings = (root: HTMLElement) =>
       [...root.querySelectorAll("section")].map((s) => s.firstElementChild?.textContent);
     expect(headings(skeleton)).toEqual(headings(real));
+  });
+
+  it("未ログインの人への登録の案内は、骨格にも実体にも、優勝の節のすぐ下に同じ中身で置く", () => {
+    const result = resultOf(12, [1, 2, 3, 3, 5, 5, 5, 5]);
+
+    const skeleton = render(<CityleagueResultDetailSkeleton />).container;
+    const real = render(
+      <CityleagueResultByOfficialEventId event={event} cityleagueResult={result} />,
+    ).container;
+
+    for (const root of [skeleton, real]) {
+      const guides = root.querySelectorAll('aside[aria-label="バトレコの紹介"]');
+      expect(guides).toHaveLength(1);
+      // 先頭の節(優勝)の次、2 つめの節(準優勝)の前
+      const sections = root.querySelectorAll("section");
+      expect(guides[0].previousElementSibling).toBe(sections[0]);
+      expect(guides[0].nextElementSibling).toBe(sections[1]);
+    }
+    expect(skeleton.querySelector("aside")!.innerHTML).toBe(real.querySelector("aside")!.innerHTML);
+  });
+
+  it("ログイン中の人には、骨格にも実体にも登録の案内を置かない", () => {
+    session.status = "authenticated";
+    const result = resultOf(13, [1, 2, 3, 3, 5, 5, 5, 5]);
+
+    const skeleton = render(<CityleagueResultDetailSkeleton />).container;
+    const real = render(
+      <CityleagueResultByOfficialEventId event={event} cityleagueResult={result} />,
+    ).container;
+
+    expect(skeleton.querySelector("aside")).toBeNull();
+    expect(real.querySelector("aside")).toBeNull();
   });
 
   it("一覧が落とした9位以下は、人数だけ戻してデッキ名は棒にする", () => {

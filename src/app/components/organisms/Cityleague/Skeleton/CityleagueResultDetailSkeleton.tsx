@@ -1,3 +1,6 @@
+import { Fragment } from "react";
+
+import CityleagueGuestSignUpCard from "@app/components/organisms/Cityleague/CityleagueGuestSignUpCard";
 import CityleagueRankHeading from "@app/components/organisms/Cityleague/CityleagueRankHeading";
 import CityleagueResultEventCard from "@app/components/organisms/Cityleague/CityleagueResultEventCard";
 import CityleagueResultTopBar from "@app/components/organisms/Cityleague/CityleagueResultTopBar";
@@ -106,31 +109,35 @@ export default function CityleagueResultDetailSkeleton({
       />
 
       {/* 順位ごとのセクション */}
-      {buildRankSections(results).map((section) => (
-        <section key={section.key} className="flex flex-col gap-2">
-          {/* 優勝の節の見出しにはデッキの呼び名が続く。分かっていればそのまま、まだなら棒にする */}
-          <CityleagueRankHeading
-            section={section}
-            deckName={rankHeadingDeckName(
-              section,
-              (deckCode) => known[deckCode] ?? fillers[deckCode],
-            )}
-            skeleton
-            countUnknown={!hint.results}
-            deckNameUnknown={section.results.some((result) => known[result.deck_code] === undefined)}
-          />
+      {buildRankSections(results).map((section, sectionIndex) => (
+        <Fragment key={section.key}>
+          <section className="flex flex-col gap-2">
+            {/* 優勝の節の見出しにはデッキの呼び名が続く。分かっていればそのまま、まだなら棒にする */}
+            <CityleagueRankHeading
+              section={section}
+              deckName={rankHeadingDeckName(
+                section,
+                (deckCode) => known[deckCode] ?? fillers[deckCode],
+              )}
+              skeleton
+              countUnknown={!hint.results}
+              deckNameUnknown={section.results.some((result) => known[result.deck_code] === undefined)}
+            />
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {section.results.map((result, index) => (
-              <CityleagueResultCardSkeleton
-                key={index}
-                showRankLabel={false}
-                withDeckArchetype={withDeckArchetype}
-                rank={result.rank}
-              />
-            ))}
-          </div>
-        </section>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {section.results.map((result, index) => (
+                <CityleagueResultCardSkeleton
+                  key={index}
+                  showRankLabel={false}
+                  withDeckArchetype={withDeckArchetype}
+                  rank={result.rank}
+                />
+              ))}
+            </div>
+          </section>
+          {/* 未ログインの人への登録の案内。中身は大会によらないので、実体と同じ部品をそのまま置く */}
+          {sectionIndex === 0 && <CityleagueGuestSignUpCard />}
+        </Fragment>
       ))}
     </div>
   );

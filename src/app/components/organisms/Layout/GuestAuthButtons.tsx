@@ -13,6 +13,10 @@ import dynamic from "next/dynamic";
  */
 const SignUp = dynamic(() => import("./SignUp"));
 const SignIn = dynamic(() => import("./SignIn"));
+// ページの中の登録の案内(大会結果の案内カードなど)から開く、新規登録のモーダル
+const SignUpPromptHost = dynamic(
+  () => import("@app/components/molecules/SignUp/SignUpPromptHost"),
+);
 
 type Props = {
   iconUrl: string;
@@ -24,6 +28,7 @@ export default function GuestAuthButtons({ iconUrl, isDevEnv }: Props) {
     <>
       <SignUp iconUrl={iconUrl} isDevEnv={isDevEnv} />
       <SignIn iconUrl={iconUrl} isDevEnv={isDevEnv} />
+      <SignUpPromptHost iconUrl={iconUrl} isDevEnv={isDevEnv} />
     </>
   );
 }

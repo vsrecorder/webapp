@@ -1,9 +1,12 @@
 "use client";
 
+import { Fragment } from "react";
+
 import { addToast } from "@heroui/react";
 
 import ScrollUpFloating from "@app/components/atoms/Floating/ScrollUpFloating";
 import CityleagueDeckCardTexts from "@app/components/organisms/Cityleague/CityleagueDeckCardTexts";
+import CityleagueGuestSignUpCard from "@app/components/organisms/Cityleague/CityleagueGuestSignUpCard";
 import CityleagueRankHeading from "@app/components/organisms/Cityleague/CityleagueRankHeading";
 import CityleagueResultCard from "@app/components/organisms/Cityleague/CityleagueResultCard";
 import CityleagueResultEventCard from "@app/components/organisms/Cityleague/CityleagueResultEventCard";
@@ -90,27 +93,31 @@ export default function CityleagueResultByOfficialEventId({
       />
 
       {/* 順位ごとに区切ることで、同じ「ベスト16」ラベルが8枚並ぶ冗長さをなくす */}
-      {sections.map((section) => (
-        <section key={section.key} className="flex flex-col gap-2">
-          <CityleagueRankHeading
-            section={section}
-            deckName={rankHeadingDeckName(section, deckNameOf)}
-          />
+      {sections.map((section, index) => (
+        <Fragment key={section.key}>
+          <section className="flex flex-col gap-2">
+            <CityleagueRankHeading
+              section={section}
+              deckName={rankHeadingDeckName(section, deckNameOf)}
+            />
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {section.results.map((result) => (
-              <CityleagueResultCard
-                key={result.player_id}
-                result={result}
-                date={cityleagueResult.date}
-                showRankLabel={false}
-                deckSummary={deckSummaries[result.deck_code]}
-                deckArchetype={deckArchetypes[result.deck_code]}
-                withDeckArchetype={withDeckArchetype}
-              />
-            ))}
-          </div>
-        </section>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {section.results.map((result) => (
+                <CityleagueResultCard
+                  key={result.player_id}
+                  result={result}
+                  date={cityleagueResult.date}
+                  showRankLabel={false}
+                  deckSummary={deckSummaries[result.deck_code]}
+                  deckArchetype={deckArchetypes[result.deck_code]}
+                  withDeckArchetype={withDeckArchetype}
+                />
+              ))}
+            </div>
+          </section>
+          {/* 未ログインの人への登録の案内。先頭の節(優勝)のすぐ下に 1 つだけ置く(骨格も同じ位置) */}
+          {index === 0 && <CityleagueGuestSignUpCard />}
+        </Fragment>
       ))}
 
       {/* カードリストを文字でも置く(畳んだ 1 行。理由は部品のコメント) */}

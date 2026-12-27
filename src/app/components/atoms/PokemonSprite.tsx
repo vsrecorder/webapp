@@ -24,6 +24,12 @@ import { spriteFitStyle } from "@app/utils/spriteFit";
 
 type Props = {
   id?: string | null;
+  /**
+   * ポケモン名。分かっていれば画像の alt にする(無ければ ID の数字)。
+   * デッキや相手のデッキの応答は ID しか持たないので、名前を引いてある場所でだけ渡す
+   * (入賞デッキの種類は、サーバが分類に名前を書き込んでいる)。
+   */
+  name?: string;
   /** 枠の一辺(px)。既存レイアウトに合わせて指定する。既定 44 */
   size?: number;
   /** 枠 div に付与する追加クラス */
@@ -39,6 +45,7 @@ type Props = {
 
 export default function PokemonSprite({
   id,
+  name,
   size = 44,
   className = "",
   loading,
@@ -68,7 +75,8 @@ export default function PokemonSprite({
     [id],
   );
 
-  const alt = effectiveId ? effectiveId.replace(/^0+(?!$)/, "") : "unknown";
+  // 画像を取れずに unknown へ落としたときは、名前も当てはまらないので使わない
+  const alt = effectiveId ? name || effectiveId.replace(/^0+(?!$)/, "") : "unknown";
   const src = spriteImageUrl(effectiveId);
   const style = spriteFitStyle(effectiveId, size);
 

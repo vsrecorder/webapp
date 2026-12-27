@@ -16,6 +16,7 @@ import {
   getOfficialEventById,
 } from "@app/utils/cityleague";
 import { formatDateParam, toDateParam } from "@app/utils/cityleagueDate";
+import { cityleagueResultTitle } from "@app/utils/cityleagueResultDetail";
 import { OG_SIZE, renderCityleagueEventOgImage } from "@app/utils/ogImage";
 import { serializeJsonLd } from "@app/utils/breadcrumb";
 import {
@@ -43,10 +44,6 @@ type Props = {
     id: string;
   }>;
 };
-
-function buildTitle(event: OfficialEventType): string {
-  return `${event.title} ${event.shop_name}(${event.prefecture_name}) 結果・優勝デッキ`;
-}
 
 function buildDescription(event: OfficialEventType, winner: DescriptionWinner | null): string {
   const winnerText = winner
@@ -80,8 +77,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     return { title: "シティリーグ結果" };
   }
 
-  const title = buildTitle(event);
+  // 優勝デッキは description のために引くもので、題名のために待ち時間は増えない
   const winner = await getDescriptionWinner(officialEventId, cityleagueResult);
+  const title = cityleagueResultTitle(event, winner?.deckName);
   const description = buildDescription(event, winner);
   const path = `/cityleague_results/${event.id}`;
 

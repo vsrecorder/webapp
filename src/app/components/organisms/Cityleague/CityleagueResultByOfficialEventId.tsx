@@ -14,7 +14,7 @@ import { DeckSummaryType } from "@app/types/deckcard";
 import { OfficialEventType } from "@app/types/official_event";
 
 import { buildRankSections } from "@app/utils/cityleagueRank";
-import { toCityleagueDetailEvent } from "@app/utils/cityleagueResultDetail";
+import { rankHeadingDeckName, toCityleagueDetailEvent } from "@app/utils/cityleagueResultDetail";
 import {
   cityleagueResultPath,
   cityleagueResultXIntentUrl,
@@ -91,7 +91,10 @@ export default function CityleagueResultByOfficialEventId({
       {/* 順位ごとに区切ることで、同じ「ベスト16」ラベルが8枚並ぶ冗長さをなくす */}
       {sections.map((section) => (
         <section key={section.key} className="flex flex-col gap-2">
-          <CityleagueRankHeading section={section} />
+          <CityleagueRankHeading
+            section={section}
+            deckName={rankHeadingDeckName(section, deckNameOf)}
+          />
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {section.results.map((result) => (

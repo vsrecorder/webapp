@@ -13,6 +13,20 @@ type StatsCounterProps = {
 // 引っかかる値にしている。
 const MAX_FRAME_MS = 50;
 
+/*
+ * 件数をカウントアップで見せる。
+ *
+ * HTML の文字としては、いつも本当の値(value)を持つ。数えている途中の値は見た目だけで、
+ * 文字としては持たない(CSS の content で描く)。以前は数えている途中の値をそのまま文字にしていて、
+ * サーバが返す HTML は「0」だった。検索エンジンや AI が HTML を読むと「0 + ユーザ数」になり、
+ * 検索結果の抜粋にも 0 が出うる。
+ *
+ * 本当の値は透明にして置いておき(幅もこれで決まる)、同じマスに途中の値を重ねる。
+ * 数え終わったら重ねた方を外し、本当の値を見せる。見た目は、数え始める前が「0」、
+ * 途中が増えていく値、終わりが本当の値で、これまでと同じ。
+ * 途中の値は右にそろえる(後ろに続く「+」から離れないように)。
+ * 読み上げには本当の値だけを渡す(透明でも読み上げの対象のまま。途中の値は aria-hidden)。
+ */
 export default function StatsCounter({ value, duration = 1500 }: StatsCounterProps) {
   const [displayValue, setDisplayValue] = useState(0);
   const spanRef = useRef<HTMLSpanElement>(null);
@@ -87,5 +101,21 @@ export default function StatsCounter({ value, duration = 1500 }: StatsCounterPro
     };
   }, [value, duration]);
 
-  return <span ref={spanRef}>{displayValue.toLocaleString("ja-JP")}</span>;
+  // 数え終わったか(数える必要が無い 0 件のときも含む)
+  const settled = displayValue === value;
+
+  return (
+    <span ref={spanRef} className="inline-grid justify-items-end">
+      <span className={`col-start-1 row-start-1 ${settled ? "" : "opacity-0"}`}>
+        {value.toLocaleString("ja-JP")}
+      </span>
+      {!settled && (
+        <span
+          aria-hidden
+          data-count={displayValue.toLocaleString("ja-JP")}
+          className="col-start-1 row-start-1 after:content-[attr(data-count)]"
+        />
+      )}
+    </span>
+  );
 }

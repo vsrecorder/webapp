@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { cookies } from "next/headers";
 
 import { auth } from "@app/auth";
@@ -14,6 +15,16 @@ import {
 
 type Props = {
   searchParams: Promise<SearchParams>;
+};
+
+// タブ・履歴・アクセス解析で画面を見分けられるよう、題名だけ持たせる(サイト名はルートの template が付ける)
+export const metadata: Metadata = {
+  title: "記録一覧",
+  // 本人の対戦記録を並べる非公開ページ
+  robots: {
+    index: false,
+    follow: false,
+  },
 };
 
 export default async function Page({ searchParams }: Props) {

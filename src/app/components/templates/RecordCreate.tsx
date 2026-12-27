@@ -1213,6 +1213,8 @@ export default function TemplateRecordCreate({
                 <div ref={deckSelectRef}>
                   <Select
                     instanceId="record-create-official-deck"
+                    // 案内文(placeholder)は読み上げの名前にならないので、名前を別に付ける
+                    aria-label="デッキを検索"
                     theme={reactSelectTheme}
                     placeholder={
                       <div className="flex items-center gap-2">
@@ -1573,6 +1575,8 @@ export default function TemplateRecordCreate({
                 <div ref={deckSelectRef}>
                   <Select
                     instanceId="record-create-tonamel-deck"
+                    // 案内文(placeholder)は読み上げの名前にならないので、名前を別に付ける
+                    aria-label="デッキを検索"
                     theme={reactSelectTheme}
                     placeholder={
                       <div className="flex items-center gap-2">
@@ -1896,6 +1900,8 @@ export default function TemplateRecordCreate({
                 <div ref={deckSelectRef}>
                   <Select
                     instanceId="record-create-unofficial-deck"
+                    // 案内文(placeholder)は読み上げの名前にならないので、名前を別に付ける
+                    aria-label="デッキを検索"
                     theme={reactSelectTheme}
                     placeholder={
                       <div className="flex items-center gap-2">

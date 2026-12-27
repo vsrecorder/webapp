@@ -22,7 +22,8 @@ type Props = {
   dateHints?: PackedCityleagueDates;
 };
 
-function formatWinner(winner: CityleagueWinnerType): string {
+// 「優勝：」の後ろに続ける文言。個別ページ末尾の関連する大会(CityleagueRelatedSection)も同じ形で出す
+export function formatCityleagueWinner(winner: CityleagueWinnerType): string {
   return winner.deckName
     ? `${winner.deckName}（${winner.playerName}選手）`
     : `${winner.playerName}選手`;
@@ -105,7 +106,7 @@ export default function CityleagueEventLinkList({
                     </span>
                     {winners?.[event.id] && (
                       <span className="truncate text-tiny text-default-500">
-                        優勝：{formatWinner(winners[event.id])}
+                        優勝：{formatCityleagueWinner(winners[event.id])}
                       </span>
                     )}
                   </span>

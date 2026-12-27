@@ -27,6 +27,8 @@ const shop = (overrides: Partial<CityleagueShopType> = {}): CityleagueShopType =
   event_count: 3,
   first_date: "2025-12-13T00:00:00+09:00",
   last_date: "2026-12-19T00:00:00+09:00",
+  venue_address: "",
+  current: null,
   ...overrides,
 });
 
@@ -124,6 +126,46 @@ describe("CityleagueShop", () => {
     expect(section.textContent).not.toContain("公式サイトの店舗一覧に載っていません");
   });
 
+  it("店舗の外の会場で開いた店舗では、所在地とは別に直近の会場を出す", () => {
+    renderShop({ shop: shop({ venue_address: "広島県広島市中区基町5-25 イベントホール" }) });
+
+    const section = screen.getByRole("heading", { name: "店舗・会場の情報" }).closest("section")!;
+
+    expect(section.textContent).toContain("所在地広島県広島市中区紙屋町1丁目4－7");
+    expect(section.textContent).toContain("直近の会場広島県広島市中区基町5-25 イベントホール");
+    expect(section.textContent).toContain("店舗の外の会場で開催されたか、店舗が移転したためです。");
+  });
+
+  it("大会の表記へ読み替えた店舗では、公式サイトにいま載っている名前と所在地を断る", () => {
+    renderShop({
+      shop: shop({
+        shop_name: "TSUTAYA JR尼崎駅前店",
+        event_shop_name: "TSUTAYA　JR尼崎駅前店",
+        prefecture_id: 28,
+        prefecture_name: "兵庫県",
+        address: "尼崎市潮江1丁目4番5号",
+        url: "",
+        current: { name: "TSUTAYA 阪急伊丹駅前店", address: "兵庫県伊丹市中央1丁目1番1号" },
+      }),
+    });
+
+    expect(
+      screen.getByRole("heading", { level: 1, name: "TSUTAYA JR尼崎駅前店のシティリーグ結果" }),
+    ).toBeTruthy();
+
+    const section = screen.getByRole("heading", { name: "店舗・会場の情報" }).closest("section")!;
+
+    expect(section.textContent).toContain("名称TSUTAYA JR尼崎駅前店");
+    expect(section.textContent).toContain("所在地兵庫県尼崎市潮江1丁目4番5号");
+    expect(section.textContent).not.toContain("大会での表記");
+    expect(section.textContent).not.toContain("直近の会場");
+    expect(section.textContent).toContain(
+      "公式サイトの店舗一覧には、いまは「TSUTAYA 阪急伊丹駅前店」（兵庫県伊丹市中央1丁目1番1号）として載っています。",
+    );
+    // 店舗のサイトは今の店舗のものなので出さない
+    expect(within(section).queryByRole("link")).toBeNull();
+  });
+
   it("表記が同じ・サイトが無い・住所が無い店舗では、その行を出さない", () => {
     renderShop({
       shop: shop({
@@ -140,6 +182,8 @@ describe("CityleagueShop", () => {
 
     expect(section.textContent).not.toContain("大会での表記");
     expect(section.textContent).not.toContain("所在地");
+    expect(section.textContent).not.toContain("直近の会場");
+    expect(section.textContent).not.toContain("として載っています");
     expect(within(section).queryByRole("link")).toBeNull();
     // 都道府県が分からなければ、索引の先頭へ送る
     expect(screen.getByRole("link", { name: "店舗の一覧を見る" }).getAttribute("href")).toBe(

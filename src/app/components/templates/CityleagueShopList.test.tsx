@@ -25,6 +25,8 @@ const shop = (
   event_count,
   first_date: "2022-10-08T00:00:00+09:00",
   last_date: "2026-12-19T00:00:00+09:00",
+  venue_address: "",
+  current: null,
 });
 
 const groups = groupCityleagueShopsByPrefecture([

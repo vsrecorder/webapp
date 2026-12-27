@@ -11,7 +11,11 @@
  */
 
 // どこから開いたか。計測(GA)の placement と、モーダルに添える説明の出し分けに使う
-export type SignUpPromptSource = "cityleague_result_banner" | "cityleague_deck_modal";
+export type SignUpPromptSource =
+  | "cityleague_result_banner"
+  | "cityleague_deck_modal"
+  // 使い方のページ(/guide)の登録の案内
+  | "guide_page";
 
 export type SignUpPromptState = {
   isOpen: boolean;

@@ -25,8 +25,8 @@ const hrefs = () =>
 describe("Footer", () => {
   /*
    * フッターは未ログインでも読めるページのすべてに出る。ここに並ぶページは、サイトのどのページからも
-   * 1回で行けることになるので、検索から開かれるページ(大会結果を探す5つの軸・対戦環境分析・きずな)を
-   * 落とさない。以前はシーズン・環境・大型大会・きずなが無かった。
+   * 1回で行けることになるので、検索から開かれるページ(大会結果を探す5つの軸・使い方・対戦環境分析・
+   * きずな)を落とさない。以前はシーズン・環境・大型大会・きずなが無かった。
    */
   it("未ログインでも読めるページへのリンクを、すべて並べる", async () => {
     auth.mockResolvedValue(null);
@@ -39,6 +39,7 @@ describe("Footer", () => {
       "/cityleague_results/months",
       "/cityleague_results/dates",
       "/cityleague_results/championsleagues",
+      "/guide",
       "/deck_meta",
       "/kizuna",
       "/terms",

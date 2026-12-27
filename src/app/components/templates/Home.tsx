@@ -81,6 +81,8 @@ const features: {
         どのデッキを使っているかすぐわかります。
       </>
     ),
+    href: "/guide/deck-management",
+    linkLabel: "デッキの管理についてくわしく",
     images: [
       {
         src: "https://xx8nnpgt.user.webaccel.jp/images/icons/decks.png",
@@ -98,6 +100,8 @@ const features: {
         相手のデッキ・先後・勝敗を1戦ずつ記録。
       </>
     ),
+    href: "/guide/match-record",
+    linkLabel: "対戦記録のつけ方を見る",
     images: [
       {
         src: "https://xx8nnpgt.user.webaccel.jp/images/icons/records-create.png",
@@ -119,6 +123,8 @@ const features: {
         積み重ねた戦績が次の対戦へのヒントに。
       </>
     ),
+    href: "/guide/win-rate",
+    linkLabel: "勝率・相性の管理についてくわしく",
     images: [
       {
         src: "https://xx8nnpgt.user.webaccel.jp/images/icons/user_stats.png",
@@ -428,7 +434,9 @@ export default function TemplateHome() {
                     {feature.href && (
                       <Link
                         href={feature.href}
-                        className="group inline-flex items-center gap-1 pt-1 font-bold text-sm lg:text-base text-primary hover:underline"
+                        // justify-center: スマホ幅では説明文が中央寄せなので、リンクも中央に置く
+                        // (縦並びの中では幅いっぱいに伸びるので、指定しないと左に寄る)
+                        className="group inline-flex items-center justify-center gap-1 pt-1 font-bold text-sm lg:justify-start lg:text-base text-primary hover:underline"
                       >
                         {feature.linkLabel}
                         <LuChevronRight className="shrink-0 transition-transform group-hover:translate-x-0.5" />

@@ -8,6 +8,16 @@ import FooterWithdrawLink from "@app/components/organisms/Layout/FooterWithdrawL
 import { getAppIconUrl } from "@app/utils/appIcon";
 import { todayJSTDateString } from "@app/utils/date";
 
+// 大会結果を探す入口。シティリーグ結果の先頭の軸チップ(CityleagueBrowseSection)と同じ並び
+const RESULT_LINKS = [
+  { href: "/cityleague_results", label: "シティリーグ結果" },
+  { href: "/cityleague_results/seasons", label: "シーズンから探す" },
+  { href: "/cityleague_results/environments", label: "環境から探す" },
+  { href: "/cityleague_results/months", label: "開催月から探す" },
+  { href: "/cityleague_results/dates", label: "開催日から探す" },
+  { href: "/cityleague_results/championsleagues", label: "大型大会の結果" },
+];
+
 export default async function Footer() {
   const session = await auth();
   const iconUrl = getAppIconUrl();
@@ -33,7 +43,10 @@ export default async function Footer() {
           片方だけ狭いとデスクトップでフッターの中身が中央に寄って見える */}
       <div className="max-w-2xl lg:max-w-6xl xl:max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-8">
         {/* ブランド + リンクグループ */}
-        <div className="flex flex-col sm:flex-row sm:justify-between gap-8 pb-8 border-b border-neutral-800">
+        {/* ブランドとリンクを横に並べるのは xl から。リンクが4グループになり、それより狭い幅では
+            (ログイン後はサイドバーと左右の余白のぶん、さらに狭い)横に入りきらず、ブランドが
+            縦書きのように潰れてリンクが右へはみ出した。入らない幅ではブランドを上の段に置く */}
+        <div className="flex flex-col xl:flex-row xl:justify-between gap-8 pb-8 border-b border-neutral-800">
           {/* ブランドエリア */}
           <div className="flex flex-col gap-2">
             <div className="flex items-center gap-3">
@@ -57,7 +70,7 @@ export default async function Footer() {
           </div>
 
           {/* リンクグループ。
-              3グループをモバイルで横一列に並べると幅375pxの端末で折り返すため、
+              4グループをモバイルで横一列に並べると入りきらないため、
               モバイルだけ2列のグリッドに畳む。
 
               列の幅は半分ずつに固定せず、中身に合わせる(auto)。半分ずつだと幅 390px でも
@@ -65,32 +78,37 @@ export default async function Footer() {
               「本サービスにつきま／して」と語の途中で折れていた(360px では3つのリンクが折れた)。
               左右の余白(px-4)と列の間隔(gap-x-6)も、幅 360px で1行に収まる寸法にしてある。
               それでも入らない幅(344px 以下)では、break-keep と <wbr /> で文節の切れ目でだけ折る。 */}
-          <div className="grid grid-cols-[auto_auto] gap-x-6 gap-y-8 break-keep sm:flex sm:gap-12">
+          <div className="grid grid-cols-[auto_auto] gap-x-6 gap-y-8 break-keep min-[680px]:flex min-[680px]:gap-x-5 md:gap-x-8 lg:gap-x-10">
             {/* 未ログインでも読めるコンテンツへの導線。
-                シティリーグ結果は個別ページが7,000件以上あるが、ここから辿れないと
-                サイト内のどこからもリンクされない孤立ページ群になる。 */}
-            <div className="flex flex-col gap-2.5">
+                シティリーグ結果は個別ページが8,000件以上あるが、ここから辿れないと
+                サイト内のどこからもリンクされない孤立ページ群になる。
+
+                フッターは未ログインでも読めるページのすべてに出る(PageWithFooter)ので、
+                ここに並べたページは、サイトのどのページからも1回で行ける。大会結果を探す軸
+                (シーズン・環境・開催月・開催日・大型大会)は、どれも入口としてここに並べる。
+
+                モバイルの2列では、行の多い「大会結果」「サービス」を上の段に、少ない
+                「コンテンツ」「サポート」を下の段に置く(order)。4つが横に並ぶ幅(680px 以上)では
+                書いた順に並ぶ。680px は、4つがどれも折り返さずに入る最小の幅(実測で約 660px)。 */}
+            <div className="order-1 flex flex-col gap-2.5">
+              <span className="text-xs text-neutral-400 uppercase tracking-widest font-bold">
+                大会結果
+              </span>
+              {RESULT_LINKS.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className="text-sm hover:text-white transition-colors duration-150"
+                >
+                  {link.label}
+                </Link>
+              ))}
+            </div>
+
+            <div className="order-3 flex flex-col gap-2.5 min-[680px]:order-2">
               <span className="text-xs text-neutral-400 uppercase tracking-widest font-bold">
                 コンテンツ
               </span>
-              <Link
-                href="/cityleague_results"
-                className="text-sm hover:text-white transition-colors duration-150"
-              >
-                シティリーグ結果
-              </Link>
-              <Link
-                href="/cityleague_results/months"
-                className="text-sm hover:text-white transition-colors duration-150"
-              >
-                開催月から探す
-              </Link>
-              <Link
-                href="/cityleague_results/dates"
-                className="text-sm hover:text-white transition-colors duration-150"
-              >
-                開催日から探す
-              </Link>
               <Link
                 href="/deck_meta"
                 className="text-sm hover:text-white transition-colors duration-150"
@@ -99,9 +117,17 @@ export default async function Footer() {
                 <wbr />
                 （β機能）
               </Link>
+              <Link
+                href="/kizuna"
+                className="text-sm hover:text-white transition-colors duration-150"
+              >
+                きずな
+                <wbr />
+                （β版）
+              </Link>
             </div>
 
-            <div className="flex flex-col gap-2.5">
+            <div className="order-2 flex flex-col gap-2.5 min-[680px]:order-3">
               <span className="text-xs text-neutral-400 uppercase tracking-widest font-bold">
                 サービス
               </span>
@@ -135,7 +161,7 @@ export default async function Footer() {
               </Link>
             </div>
 
-            <div className="flex flex-col gap-2.5">
+            <div className="order-4 flex flex-col gap-2.5">
               <span className="text-xs text-neutral-400 uppercase tracking-widest font-bold">
                 サポート
               </span>

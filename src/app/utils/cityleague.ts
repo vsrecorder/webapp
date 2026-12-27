@@ -198,25 +198,6 @@ export async function getLatestCityleagueEvents(
   return events.slice(0, limit);
 }
 
-/**
- * 指定イベントと同じ月に開催された、結果が登録済みの他のシティリーグを limit 件返す。
- *
- * 個別ページ同士を横に繋ぐために使う。これが無いと個別ページへの内部リンクは
- * 開催月ハブからの1本だけになり、クローラが個別ページ間を辿れない。
- */
-export async function getRelatedCityleagueEvents(
-  event: OfficialEventType,
-  limit: number,
-): Promise<OfficialEventType[]> {
-  const term = monthKeyToTerm(toMonthKey(event.date));
-
-  if (!term) return [];
-
-  const events = await getCityleagueEventsInTerm(term.fromDate, term.toDate);
-
-  return events.filter((related) => related.id !== event.id).slice(0, limit);
-}
-
 type TermBounds = {
   term: CityleagueTerm;
   from: string;

@@ -70,25 +70,34 @@ export default async function Page() {
   const initial = await getCityleagueListInitialData(cityleagueTabToLeagueType(tab));
 
   return (
-    <TemplateCityleagueResults
-      initial={initial}
-      initialTab={tab}
-      browseSection={<CityleagueBrowseSection />}
-      // CityleagueLatestSection は core-apiserver へ2往復する（全イベント一覧 → 期間内のイベント）。
-      // Suspense で包まないとこのページ全体がその往復を待ってから描画されるため、
-      // loading.tsx の骨格からタブ・一覧へ切り替わるのがまるごと遅れる。
-      // ページ末尾のリンク集で初期表示に要らないので、後から流し込む。
-      // events が0件のとき自身が null を返す作りなので、fallback も同じく何も出さない。
-      //
-      // key はこの Suspense を配列の要素として識別させるためのもの。クライアント
-      // コンポーネントへ props で渡した Suspense は、遅れて解決したぶんが key の無い
-      // 配列として差し込まれ「Each child in a list should have a unique key prop」が
-      // 開発時に出る(実測で発生源をここまで絞った。Tabs は無関係)。付けると出なくなる。
-      latestSection={
-        <Suspense key="latest" fallback={null}>
-          <CityleagueLatestSection />
-        </Suspense>
-      }
-    />
+    <>
+      {/*
+        ページの見出し。このページは先頭からタブと一覧で埋まっていて、見出しを見せる場所が無く、
+        h1 が1つも無かった(見出しは「最近開催されたシティリーグ」の h2 から始まっていた)。
+        見た目は変えずに、読み上げと検索エンジンへページの主題を伝える。
+      */}
+      <h1 className="sr-only">{title}</h1>
+
+      <TemplateCityleagueResults
+        initial={initial}
+        initialTab={tab}
+        browseSection={<CityleagueBrowseSection />}
+        // CityleagueLatestSection は core-apiserver へ2往復する（全イベント一覧 → 期間内のイベント）。
+        // Suspense で包まないとこのページ全体がその往復を待ってから描画されるため、
+        // loading.tsx の骨格からタブ・一覧へ切り替わるのがまるごと遅れる。
+        // ページ末尾のリンク集で初期表示に要らないので、後から流し込む。
+        // events が0件のとき自身が null を返す作りなので、fallback も同じく何も出さない。
+        //
+        // key はこの Suspense を配列の要素として識別させるためのもの。クライアント
+        // コンポーネントへ props で渡した Suspense は、遅れて解決したぶんが key の無い
+        // 配列として差し込まれ「Each child in a list should have a unique key prop」が
+        // 開発時に出る(実測で発生源をここまで絞った。Tabs は無関係)。付けると出なくなる。
+        latestSection={
+          <Suspense key="latest" fallback={null}>
+            <CityleagueLatestSection />
+          </Suspense>
+        }
+      />
+    </>
   );
 }

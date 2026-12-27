@@ -5,10 +5,12 @@ import CityleagueHubShareButtons from "@app/components/molecules/CityleagueHubSh
 import CityleagueDateEventTabs from "@app/components/organisms/Cityleague/CityleagueDateEventTabs";
 import CityleagueHubHeader from "@app/components/organisms/Cityleague/CityleagueHubHeader";
 import CityleagueHubLinkMemory from "@app/components/organisms/Cityleague/CityleagueHubLinkMemory";
+import CityleagueHubPager from "@app/components/organisms/Cityleague/CityleagueHubPager";
 import CityleagueMonthLink from "@app/components/organisms/Cityleague/CityleagueMonthLink";
 
 import { buildBreadcrumbJsonLd, JsonLd } from "@app/utils/breadcrumb";
 import { getAllCityleagueEventRefs, getCityleagueEventsInTerm } from "@app/utils/cityleague";
+import { getAdjacentCityleagueDates } from "@app/utils/cityleagueAdjacentServer";
 import {
   cityleagueDateTitleLines,
   dateParamToMonthKey,
@@ -116,7 +118,10 @@ export default async function Page({ params }: Props) {
   }
 
   // 一覧と同じ結果カード(入賞デッキ入り)で並べるための、その日の全リーグの結果
-  const dateResults = await getCityleagueDateResults(dateParam, events);
+  const [dateResults, adjacent] = await Promise.all([
+    getCityleagueDateResults(dateParam, events),
+    getAdjacentCityleagueDates(dateParam),
+  ]);
 
   const dateLabel = formatDateParam(dateParam);
   const monthKey = dateParamToMonthKey(dateParam);
@@ -162,6 +167,9 @@ export default async function Page({ params }: Props) {
           results={dateResults?.results}
           deckArchetypes={dateResults?.deckArchetypes}
         />
+
+        {/* 前の開催日・次の開催日へ。索引へ戻らずに続けて見られるようにする */}
+        <CityleagueHubPager axis="開催日" {...adjacent} />
 
         {/* 押した先の日ごとの大会数を、開催月のページの骨格へ引き継ぐ */}
         <CityleagueHubLinkMemory

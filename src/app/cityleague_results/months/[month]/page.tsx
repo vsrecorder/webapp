@@ -5,9 +5,11 @@ import ReturnPositionArea from "@app/components/molecules/ReturnPositionArea";
 import CityleagueHubShareButtons from "@app/components/molecules/CityleagueHubShareButtons";
 import CityleagueEventLinkList from "@app/components/organisms/Cityleague/CityleagueEventLinkList";
 import CityleagueHubHeader from "@app/components/organisms/Cityleague/CityleagueHubHeader";
+import CityleagueHubPager from "@app/components/organisms/Cityleague/CityleagueHubPager";
 
 import { buildBreadcrumbJsonLd, JsonLd } from "@app/utils/breadcrumb";
 import { getCityleagueEventsInTerm, monthKeyToTerm } from "@app/utils/cityleague";
+import { getAdjacentCityleagueMonths } from "@app/utils/cityleagueAdjacentServer";
 import { cityleagueMonthTitleLines, formatMonthKey } from "@app/utils/cityleagueDate";
 import { getCityleagueDateHints } from "@app/utils/cityleagueSkeletonHintServer";
 import { OG_SIZE, renderCityleagueMonthOgImage } from "@app/utils/ogImage";
@@ -88,7 +90,10 @@ export default async function Page({ params }: Props) {
     notFound();
   }
 
-  const dateHints = await getCityleagueDateHints(events);
+  const [dateHints, adjacent] = await Promise.all([
+    getCityleagueDateHints(events),
+    getAdjacentCityleagueMonths(month),
+  ]);
 
   const jsonLd = buildBreadcrumbJsonLd([
     { name: "バトレコ", path: "/" },
@@ -121,6 +126,9 @@ export default async function Page({ params }: Props) {
           />
 
           <CityleagueEventLinkList events={events} dateHints={dateHints} />
+
+          {/* 前の月・次の月へ。索引へ戻らずに続けて見られるようにする */}
+          <CityleagueHubPager axis="月" {...adjacent} />
         </div>
       </ReturnPositionArea>
     </>

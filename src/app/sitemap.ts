@@ -12,6 +12,11 @@ import {
   toMonthKey,
 } from "@app/utils/cityleague";
 import { toDateParam } from "@app/utils/cityleagueDate";
+import {
+  PAGE_REVISED_AT,
+  keepLatest,
+  sitemapLastModified,
+} from "@app/utils/sitemapLastModified";
 
 // sitemap.ts はデフォルトでビルド時に静的生成される。しかし VSRECORDER_DOMAIN は
 // docker-compose が実行時にのみ与えるため、静的生成すると URL に "https://undefined" が
@@ -51,19 +56,20 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ]);
 
   // 結果が1件も無いシーズン・環境・月・開催日はページ自体を出さないため、sitemap にも載せない。
-  const seasonIds = new Set<string>();
-  const environmentIds = new Set<string>();
-  const monthKeys = new Set<string>();
-  const dateParams = new Set<string>();
+  // あわせて、まとめごとのいちばん新しい開催日を覚える(まとめページの更新日に使う。結果が増えた日)。
+  const seasonLatest = new Map<string, number>();
+  const environmentLatest = new Map<string, number>();
+  const monthLatest = new Map<string, number>();
+  const dateLatest = new Map<string, number>();
 
   for (const ref of eventRefs) {
-    seasonIds.add(findTermByDate(seasons, ref.date)?.id ?? "");
-    environmentIds.add(findTermByDate(environments, ref.date)?.id ?? "");
-    monthKeys.add(toMonthKey(ref.date));
-    dateParams.add(toDateParam(ref.date));
+    keepLatest(seasonLatest, findTermByDate(seasons, ref.date)?.id ?? "", ref.date);
+    keepLatest(environmentLatest, findTermByDate(environments, ref.date)?.id ?? "", ref.date);
+    keepLatest(monthLatest, toMonthKey(ref.date), ref.date);
+    keepLatest(dateLatest, toDateParam(ref.date), ref.date);
   }
-  seasonIds.delete("");
-  environmentIds.delete("");
+  seasonLatest.delete("");
+  environmentLatest.delete("");
 
   // 個別ページは全期間を載せる。
   //
@@ -73,17 +79,18 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // 古い大会が占めていた。クロールの量はもう律速ではないので、絞る理由が無くなった。
   // 全期間でも 1 万 URL 弱で、1 ファイルの上限(5 万 URL・50MB)には収まる。
   //
-  // 結果が確定した過去のイベントは内容が変わらないため、lastModified に開催日を入れて
-  // 再クロールの必要が無いことをクローラに伝える。
+  // 結果が確定した過去のイベントは内容が変わらないので、更新日(lastModified)は開催日を基本にする。
+  // ただしページの作り(題名・見出し・本文)を変えたあとは、その日のほうを入れて読み直しを促す
+  // (決め方は utils/sitemapLastModified)。
   const eventPages: MetadataRoute.Sitemap = eventRefs.map((event) => ({
     url: `${url}/cityleague_results/${event.id}`,
-    lastModified: new Date(event.date),
+    lastModified: sitemapLastModified(event.date, PAGE_REVISED_AT.event),
     changeFrequency: "yearly",
   }));
 
   // 大型大会は大会ページ(区分の索引)とリーグ区分ごとの結果ページに分かれる。
-  // シティリーグの個別ページと同じく全件を載せる。結果が確定した過去の大会は内容が変わらないので
-  // lastModified に会期の最終日を入れて再クロールの必要が無いことを伝える。
+  // シティリーグの個別ページと同じく全件を載せる。更新日は会期の最終日と、ページの作りを変えた日の
+  // 新しいほう。
   const scheduleToDate = new Map(
     championsleagueSummaries.map(({ schedule }) => [schedule.id, schedule.to_date]),
   );
@@ -91,33 +98,33 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const championsleaguePages: MetadataRoute.Sitemap = [
     ...championsleagueSummaries.map(({ schedule }) => ({
       url: `${url}/cityleague_results/championsleagues/${schedule.id}`,
-      lastModified: new Date(schedule.to_date),
+      lastModified: sitemapLastModified(schedule.to_date, PAGE_REVISED_AT.championsleague),
       changeFrequency: "yearly" as const,
     })),
     ...championsleagueLeagueRefs.map((ref) => ({
       url: `${url}/cityleague_results/championsleagues/${ref.scheduleId}/${ref.slug}`,
-      lastModified: new Date(scheduleToDate.get(ref.scheduleId) ?? Date.now()),
+      lastModified: sitemapLastModified(
+        scheduleToDate.get(ref.scheduleId),
+        PAGE_REVISED_AT.championsleague,
+      ),
       changeFrequency: "yearly" as const,
     })),
   ];
 
+  // まとめページの更新日は、そのまとめでいちばん新しい開催日(結果が増えた日)と、ページの作りを変えた日の
+  // 新しいほう。以前は更新日を付けていなかった。
+  const hubPagesOf = (path: string, latest: Map<string, number>): MetadataRoute.Sitemap =>
+    [...latest].map(([key, time]) => ({
+      url: `${url}/cityleague_results/${path}/${key}`,
+      lastModified: sitemapLastModified(new Date(time), PAGE_REVISED_AT.hub),
+      changeFrequency: "weekly" as const,
+    }));
+
   const hubPages: MetadataRoute.Sitemap = [
-    ...[...seasonIds].map((id) => ({
-      url: `${url}/cityleague_results/seasons/${id}`,
-      changeFrequency: "weekly" as const,
-    })),
-    ...[...environmentIds].map((id) => ({
-      url: `${url}/cityleague_results/environments/${id}`,
-      changeFrequency: "weekly" as const,
-    })),
-    ...[...monthKeys].map((monthKey) => ({
-      url: `${url}/cityleague_results/months/${monthKey}`,
-      changeFrequency: "weekly" as const,
-    })),
-    ...[...dateParams].map((dateParam) => ({
-      url: `${url}/cityleague_results/dates/${dateParam}`,
-      changeFrequency: "weekly" as const,
-    })),
+    ...hubPagesOf("seasons", seasonLatest),
+    ...hubPagesOf("environments", environmentLatest),
+    ...hubPagesOf("months", monthLatest),
+    ...hubPagesOf("dates", dateLatest),
   ];
 
   return [...staticPages, ...hubPages, ...championsleaguePages, ...eventPages];

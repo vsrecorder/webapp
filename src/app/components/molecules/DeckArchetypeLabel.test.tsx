@@ -84,6 +84,9 @@ describe("DeckArchetypeLabel", () => {
       "https://xx8nnpgt.user.webaccel.jp/images/pokemon-sprites/558.png",
       "https://xx8nnpgt.user.webaccel.jp/images/pokemon-sprites/unknown.png",
     ]);
+    // 空き枠は飾り(alt を空にする)。HTML に「unknown」を並べない
+    const alts = [...container.querySelectorAll("img")].map((img) => img.getAttribute("alt"));
+    expect(alts).toEqual(["558", ""]);
   });
 
   it("未分類は unknown の 2 枠と「デッキ名：不明」で出す", () => {

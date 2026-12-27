@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import WeeklyDeckUsagePanel from "@app/components/organisms/DeckMeta/WeeklyDeckUsagePanel";
 
 import { WeeklyDeckUsageItemType } from "@app/types/weekly_deck_usage_stat";
+import { generateWeekOptions } from "@app/utils/week";
 
 // jsdom は ResizeObserver を持たない。HeroUI の Tabs が下線の位置を追うのに使う
 globalThis.ResizeObserver = class {
@@ -136,6 +138,74 @@ describe("WeeklyDeckUsagePanel", () => {
 
     const aggregated = await screen.findByAltText("25");
     expect(aggregated.closest('[role="button"]')).toBeNull();
+  });
+});
+
+describe("WeeklyDeckUsagePanel にサーバが取ったランキングを渡したとき", () => {
+  // 週は選べる週(直近12週)の中から。先週と、その1つ前
+  const [, lastWeek, olderWeek] = generateWeekOptions(12).map((o) => o.value);
+
+  const initial = {
+    week: olderWeek,
+    grouping: "exact" as const,
+    stat: {
+      ...FIRST_SPRITE,
+      grouping: "exact" as const,
+      decks: [
+        {
+          ...row(["0006", "0018"], 36),
+          pokemon_sprites: [
+            { id: "0006", position: 1, name: "リザードン" },
+            { id: "0018", position: 2, name: "ピジョット" },
+          ],
+        },
+        row(["0025"], 12),
+      ],
+    },
+  };
+
+  it("取得を待たずにランキングを描く(サーバが返す HTML に載る)", () => {
+    stubFetch();
+    // React が文字のつなぎ目に入れる印(<!-- -->)は外して読む
+    const html = renderToString(<WeeklyDeckUsagePanel initial={initial} />).replace(/<!-- -->/g, "");
+
+    expect(html).toContain("36.0");
+    expect(html).toContain("(36件)");
+    // ポケモン名は画像の alt。名前の無いスプライトは ID、空き枠は飾り(alt 無し)
+    expect(html).toContain('alt="リザードン"');
+    expect(html).toContain('alt="ピジョット"');
+    expect(html).toContain('alt="25"');
+    expect(html).not.toContain('alt="unknown"');
+    expect(html).not.toContain("animate-pulse");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("週と集計単位は渡された値から始め、最初は取りに行かない", async () => {
+    stubFetch();
+    render(<WeeklyDeckUsagePanel initial={initial} />);
+
+    expect(screen.getByAltText("リザードン")).toBeTruthy();
+    expect((screen.getByRole("combobox") as HTMLSelectElement).value).toBe(olderWeek);
+    expect(screen.getAllByRole("tab")[1].getAttribute("aria-selected")).toBe("true");
+
+    // 描画のあとの effect まで待っても呼ばれない
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("週を変えたら取りに行き、元の週へ戻したときも取り直す", async () => {
+    stubFetch();
+    render(<WeeklyDeckUsagePanel initial={initial} />);
+
+    const select = screen.getByRole("combobox");
+
+    fireEvent.change(select, { target: { value: lastWeek } });
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(String(vi.mocked(fetch).mock.calls[0][0])).toContain(`week=${lastWeek}`);
+
+    fireEvent.change(select, { target: { value: olderWeek } });
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(String(vi.mocked(fetch).mock.calls[1][0])).toContain(`week=${olderWeek}`);
   });
 });
 

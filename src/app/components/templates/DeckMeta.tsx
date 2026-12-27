@@ -14,6 +14,8 @@ import {
   prefetchWeeklyDeckUsageTrend,
 } from "@app/components/organisms/DeckMeta/weeklyDeckUsageTrendLoader";
 
+import { InitialWeeklyDeckUsageType } from "@app/types/weekly_deck_usage_stat";
+
 // ページ内の表示の切り替え。URL の view パラメータでも指定できる(共有・再訪用)
 type DeckMetaView = "ranking" | "trend";
 
@@ -21,7 +23,12 @@ function normalizeView(value: string | null): DeckMetaView {
   return value === "trend" ? "trend" : "ranking";
 }
 
-export default function TemplateDeckMeta() {
+type Props = {
+  // サーバが最初の描画のために取ったランキング(取れなければ null。パネルが自分で取る)
+  initialRanking?: InitialWeeklyDeckUsageType | null;
+};
+
+export default function TemplateDeckMeta({ initialRanking = null }: Props) {
   const searchParams = useSearchParams();
   const [view, setView] = useState<DeckMetaView>(() =>
     normalizeView(searchParams.get("view")),
@@ -44,7 +51,10 @@ export default function TemplateDeckMeta() {
   // タブを切り替えるたびにこのテンプレートは描き直すが、中のパネルは巻き込まない。
   // 同じ要素を渡し続けると React は子の描き直しを省く(ランキングは約50行あり、
   // 隠れているのに押すたび作り直すと、タブを押してから動くまでが重くなる)
-  const rankingPanel = useMemo(() => <WeeklyDeckUsagePanel />, []);
+  const rankingPanel = useMemo(
+    () => <WeeklyDeckUsagePanel initial={initialRanking} />,
+    [initialRanking],
+  );
   const trendPanel = useMemo(() => <WeeklyDeckUsageTrendPanel />, []);
 
   /*

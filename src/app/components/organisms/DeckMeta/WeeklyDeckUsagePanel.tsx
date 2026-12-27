@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
@@ -37,6 +37,7 @@ import {
 } from "@app/utils/deckUsageGrouping";
 import { generateWeekOptions, lastWeekValue } from "@app/utils/week";
 import {
+  InitialWeeklyDeckUsageType,
   WeeklyDeckUsageGroupingType,
   WeeklyDeckUsageStatType,
 } from "@app/types/weekly_deck_usage_stat";
@@ -135,13 +136,24 @@ function DeltaPoints({
 type Props = {
   // 指定時は上位N件のみ表示し、以降は個別ページへの誘導に置き換える（ダッシュボード埋め込み用）
   limit?: number;
+  /*
+   * サーバが最初の描画のために取ったランキング(対戦環境分析のページだけが渡す)。
+   *
+   * 渡されると、その週・集計単位から始め、取得を待たずにランキングを描く(サーバが返す HTML に
+   * ランキングが載る)。週と集計単位もここから取るのは、サーバとブラウザで別々に決めると、
+   * 週の変わり目に食い違って描き直しになるため。
+   * 週や集計単位を切り替えたあとは、これまでどおりブラウザが取りに行く。
+   */
+  initial?: InitialWeeklyDeckUsageType | null;
 };
 
-export default function WeeklyDeckUsagePanel({ limit }: Props) {
+export default function WeeklyDeckUsagePanel({ limit, initial = null }: Props) {
   const weekOptions = useMemo(() => generateWeekOptions(12), []);
   const searchParams = useSearchParams();
   // URLの week パラメータがあれば初期表示週として引き継ぐ（「N位以下を見る」からの遷移時など）
   const [week, setWeek] = useState<string>(() => {
+    if (initial) return initial.week;
+
     const weekParam = searchParams.get("week");
     return weekParam && weekOptions.some((o) => o.value === weekParam)
       ? weekParam
@@ -150,13 +162,15 @@ export default function WeeklyDeckUsagePanel({ limit }: Props) {
   // URLの grouping パラメータがあれば初期表示の集計単位として引き継ぐ。
   // 無ければ「1体目でまとめる」から見せる
   const [grouping, setGrouping] = useState<WeeklyDeckUsageGroupingType>(() =>
-    normalizeDeckUsageGrouping(
-      searchParams.get("grouping"),
-      UI_DEFAULT_DECK_USAGE_GROUPING,
-    ),
+    initial
+      ? initial.grouping
+      : normalizeDeckUsageGrouping(searchParams.get("grouping"), UI_DEFAULT_DECK_USAGE_GROUPING),
   );
-  const [stat, setStat] = useState<WeeklyDeckUsageStatType | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [stat, setStat] = useState<WeeklyDeckUsageStatType | null>(initial?.stat ?? null);
+  const [isLoading, setIsLoading] = useState(initial == null);
+  // サーバが取ったランキングの条件(週/集計単位/再読み込みの回数)。この条件のあいだは取りに行かない。
+  // 一度でも別の条件に変えたら忘れる(元の週へ戻ったときは、ほかの週と同じく取り直す)
+  const initialKey = useRef(initial ? `${initial.week}/${initial.grouping}/0` : null);
   // 取得に失敗したか。失敗時は集計を捨ててエラー表示に切り替える
   // (前の週の数字が新しい週の見出しのまま残ると、その週の集計として読めてしまう)
   const [isError, setIsError] = useState(false);
@@ -191,6 +205,11 @@ export default function WeeklyDeckUsagePanel({ limit }: Props) {
   }
 
   useEffect(() => {
+    // 最初の表示ぶんはサーバが取ってある。同じものをもう一度取りに行かない
+    // (週・集計単位を変えたとき、「再読み込み」を押したときは、ここを通らずに取りに行く)
+    if (initialKey.current === `${week}/${grouping}/${reloadKey}`) return;
+    initialKey.current = null;
+
     let cancelled = false;
 
     async function fetchStat() {
@@ -444,7 +463,14 @@ export default function WeeklyDeckUsagePanel({ limit }: Props) {
                           )}
                         </span>
                       </div>
-                      <DeckSprites sprites={deck.pokemon_sprites} size={32} />
+                      {/* 行はスプライトだけでデッキを表す(名前の文字は無い)。ポケモン名は画像の alt で
+                          伝える(サーバが集計に書き込む)。空き枠(1体目でまとめた行の 2 枠目・
+                          「その他」)は飾り */}
+                      <DeckSprites
+                        sprites={deck.pokemon_sprites}
+                        size={32}
+                        decorativeWhenEmpty
+                      />
                       {isOther && (
                         <span className="font-bold text-xs text-default-500 truncate">
                           その他

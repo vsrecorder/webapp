@@ -88,7 +88,7 @@ export default function BreakdownRow({
           )}
         </span>
       )}
-      <DeckSprites sprites={item.pokemon_sprites} size={32} />
+      <DeckSprites sprites={item.pokemon_sprites} size={32} decorativeWhenEmpty />
       <div className="ml-auto flex flex-col items-end shrink-0 leading-none">
         <span className="text-sm font-black tabular-nums text-default-600">
           {(usageRate * 100).toFixed(1)}

@@ -573,7 +573,7 @@ export default function Records({
 
       {/* 空状態。前に開いたとき0件だったタブは、読み込み中もカードの骨格を並べず、同じ大きさの骨格を出す */}
       {((!holdSkeleton && isEmpty && !isFiltered) || showEmptySkeleton) && (
-        <RecordListEmpty eventType={event_type as RecordsTab} skeleton={showEmptySkeleton} />
+        <RecordListEmpty eventType={event_type as RecordsTab} deckId={deck_id} skeleton={showEmptySkeleton} />
       )}
 
       <div className={`grid grid-cols-1 w-full gap-3 ${gridColsClass}`}>

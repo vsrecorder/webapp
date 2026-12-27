@@ -64,7 +64,8 @@ export default function Loading() {
     "優勝からベスト16までの入賞者のデッキコードとカードリストをリーグ区分ごとに掲載しています。";
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-3 pt-4 pb-8">
+    // data-nosnippet: 寸法合わせの伏せ字(「優勝は〇〇〇〇選手…」)を、検索結果の説明文に拾わせない
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-3 pt-4 pb-8" data-nosnippet>
       <CityleagueHubHeaderSkeleton
         backHref="/cityleague_results/championsleagues"
         backLabel="大型大会の結果一覧"

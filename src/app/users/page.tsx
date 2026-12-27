@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { cookies } from "next/headers";
 
 import { auth } from "@app/auth";
@@ -11,6 +12,16 @@ import { getUserPageInitialData } from "@app/utils/userPageServer";
 
 type Props = {
   searchParams: Promise<SearchParams>;
+};
+
+// タブ・履歴・アクセス解析で画面を見分けられるよう、題名だけ持たせる(サイト名はルートの template が付ける)
+export const metadata: Metadata = {
+  title: "トレーナー情報",
+  // 本人の登録情報を載せる非公開ページ
+  robots: {
+    index: false,
+    follow: false,
+  },
 };
 
 export default async function Page({ searchParams }: Props) {

@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+
 import { auth } from "@app/auth";
 import { redirect } from "next/navigation";
 
@@ -13,6 +15,16 @@ type Props = {
     deck_name?: string;
     pd?: string;
   }>;
+};
+
+// タブ・履歴・アクセス解析で画面を見分けられるよう、題名だけ持たせる(サイト名はルートの template が付ける)
+export const metadata: Metadata = {
+  title: "クイック記録",
+  // 本人の対戦記録を作る非公開ページ
+  robots: {
+    index: false,
+    follow: false,
+  },
 };
 
 // 施策A-3: 記録＋対戦を1画面で入力する簡素化フォームのページ。

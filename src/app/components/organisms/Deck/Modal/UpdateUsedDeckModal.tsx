@@ -585,7 +585,11 @@ export default function UpdateUsedDeckModal({
                           <div className="text-xl">
                             <CgSearch />
                           </div>
-                          <span className="text-sm">デッキ</span>
+                          {/* 読み込み中は点々の印が場所を取り、幅 340px 未満では2行に折れて欄の高さが
+                              変わるので、折らせず、狭い幅では文字を一段小さくして1行に収める */}
+                          <span className="whitespace-nowrap text-sm max-[339px]:text-xs">
+                            デッキ名・ポケモン名で検索
+                          </span>
                         </div>
                       }
                       isLoading={isLoadingDeckOptions}

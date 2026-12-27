@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { auth } from "@app/auth";
@@ -12,6 +13,16 @@ type Props = {
     id: string;
   }>;
   searchParams: Promise<SearchParams>;
+};
+
+// タブ・履歴・アクセス解析で画面を見分けられるよう、題名だけ持たせる(サイト名はルートの template が付ける)
+export const metadata: Metadata = {
+  title: "デッキの詳細",
+  // 本人のデッキを載せる非公開ページ
+  robots: {
+    index: false,
+    follow: false,
+  },
 };
 
 export default async function Page({ params, searchParams }: Props) {

@@ -302,6 +302,8 @@ export default function OfficialEventSelect({
     <div ref={containerRef} className="flex flex-col gap-2">
       <WindowedSelect
         instanceId={instanceId}
+        // 案内文(placeholder)は読み上げの名前にならないので、名前を別に付ける
+        aria-label="イベントを検索"
         theme={reactSelectTheme}
         components={selectComponents}
         placeholder={

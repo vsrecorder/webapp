@@ -117,7 +117,13 @@ export default function DashboardCalendar({ userId }: Props) {
     <>
       <Card>
         <CardHeader className="flex items-center justify-between px-2 pt-3 pb-1">
-          <Button isIconOnly size="sm" variant="light" onPress={goToPrevMonth}>
+          <Button
+            isIconOnly
+            size="sm"
+            variant="light"
+            aria-label="前の月を表示"
+            onPress={goToPrevMonth}
+          >
             <LuChevronLeft className="text-lg" />
           </Button>
           <div className="flex flex-col items-center">
@@ -141,6 +147,7 @@ export default function DashboardCalendar({ userId }: Props) {
             isIconOnly
             size="sm"
             variant="light"
+            aria-label="次の月を表示"
             isDisabled={isCurrentMonth}
             onPress={goToNextMonth}
           >

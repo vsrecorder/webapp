@@ -194,6 +194,13 @@ describe("UpdateUsedDeckModal のデッキの検索", () => {
   const optionNames = () =>
     [...document.querySelectorAll("[role=option]")].map((o) => decks.find((d) => o.textContent?.includes(d.name))?.name);
 
+  // 記録作成の選択欄と同じ探し方ができるので、案内の文字もそろえる(「デッキ」だけでは伝わらない)
+  it("検索欄の案内で、ポケモン名でも探せることを伝える", async () => {
+    renderWith(() => new Response(JSON.stringify(sprites), { headers: json }));
+
+    expect(await screen.findByText("デッキ名・ポケモン名で検索")).toBeTruthy();
+  });
+
   it("アイコンのポケモン名で探せる", async () => {
     renderWith(() => new Response(JSON.stringify(sprites), { headers: json }));
 

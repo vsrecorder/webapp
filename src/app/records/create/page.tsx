@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+
 import { auth } from "@app/auth";
 import { cookies } from "next/headers";
 import { parseDate } from "@internationalized/date";
@@ -75,6 +77,16 @@ async function getDecks(userId: string): Promise<DeckGetAllType | null> {
   const data = await res.json();
   return Array.isArray(data) ? data : [];
 }
+
+// タブ・履歴・アクセス解析で画面を見分けられるよう、題名だけ持たせる(サイト名はルートの template が付ける)
+export const metadata: Metadata = {
+  title: "記録作成",
+  // 本人の対戦記録を作る非公開ページ
+  robots: {
+    index: false,
+    follow: false,
+  },
+};
 
 export default async function Page({ searchParams }: Props) {
   // searchParams は auth() と並行して解決してよい。直列にすると、開催日が決まるまで

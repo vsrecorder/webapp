@@ -238,6 +238,13 @@ describe("OfficialEventSelect", () => {
     expect(selectedTitle()).toBe("");
   });
 
+  // 案内文(placeholder)は読み上げの名前にならないので、検索欄に名前を付けている
+  it("検索欄に読み上げ用の名前がある", () => {
+    render(<Harness />);
+
+    expect(screen.getByRole("combobox", { name: "イベントを検索" })).toBeTruthy();
+  });
+
   /*
    * react-select は、開いている欄をもう一度タップして閉じたときや Esc で閉じたときに
    * 検索欄へフォーカスを残すので、そのままではソフトウェアキーボードが出たままになる。

@@ -30,6 +30,34 @@ const DISALLOW_PATHS = [
   "/health",
 ];
 
+/*
+ * AI 検索のクローラ。回答に出典としてページへのリンクを出すもの(検索用の索引づくりと、利用者の質問を
+ * 受けてその場でページを読みに来るもの)だけを載せる。
+ *
+ * このファイルは許可するものだけを並べる作りで、載っていないクローラは末尾の "*" で全て不許可になる。
+ * そのため AI 検索も不許可のままで、OpenAI の案内では、不許可のサイトは ChatGPT の検索の回答に
+ * 要約つきでは出ない(リンクだけになる)。一方で需要はあり、本番のログ(2026-11-29〜12-27)では、
+ * 利用者の質問を受けた ChatGPT-User が大会結果のページを約 1,350 回読みに来て、ChatGPT からの着地が
+ * 26 回あった。
+ *
+ *   OAI-SearchBot / ChatGPT-User       ChatGPT の検索の索引 / 利用者の質問を受けた取得
+ *   PerplexityBot / Perplexity-User    Perplexity の検索の索引 / 同上
+ *   Claude-SearchBot / Claude-User     Claude の検索の索引 / 同上
+ *
+ * 学習用のクローラ(GPTBot・ClaudeBot・Google-Extended・CCBot・meta-externalagent・Bytespider など)は
+ * 載せない。"*" のまま不許可にする。検索に出すことと、学習に使わせることは別の判断なので、
+ * 学習用を許可するときはここへ足さず、別の組として分けて書くこと。
+ * Gemini と Copilot の回答は Googlebot・bingbot の索引から作られるので、追加は要らない。
+ */
+const AI_SEARCH_USER_AGENTS = [
+  "OAI-SearchBot",
+  "ChatGPT-User",
+  "PerplexityBot",
+  "Perplexity-User",
+  "Claude-SearchBot",
+  "Claude-User",
+];
+
 export default function robots(): MetadataRoute.Robots {
   const domain = process.env.VSRECORDER_DOMAIN;
 
@@ -54,6 +82,11 @@ export default function robots(): MetadataRoute.Robots {
       },
       {
         userAgent: ["Applebot", "bingbot", "Y!J-BRW", "Linespider", "notebot"],
+        allow: "/",
+        disallow: DISALLOW_PATHS,
+      },
+      {
+        userAgent: AI_SEARCH_USER_AGENTS,
         allow: "/",
         disallow: DISALLOW_PATHS,
       },

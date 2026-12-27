@@ -46,6 +46,7 @@ import {
 import { isDeckArchetypeSeason, labArchetypeLinks } from "@app/utils/deckArchetype";
 import { getDeckArchetypesByEvent } from "@app/utils/deckArchetypeServer";
 import { getDeckSummaries } from "@app/utils/deckSummaryServer";
+import { buildEventJsonLd, eventEndDate, eventStartDate } from "@app/utils/eventJsonLd";
 import { ogImageUrlFor } from "@app/utils/ogStorage";
 
 type Props = {
@@ -62,6 +63,40 @@ function buildDescription(event: OfficialEventType, winner: DescriptionWinner | 
     : "";
 
   return `${formatEventDate(event.date)}に${event.prefecture_name}の${event.shop_name}で開催された${event.title}（${event.league_title}リーグ）の結果です。${winnerText}優勝からベスト16までの入賞者のデッキコードとカードリストを掲載しています。`;
+}
+
+/*
+ * OGP 画像の URL。メタデータ(og:image)と構造化データ(Event の image)の両方に同じものを載せる。
+ *
+ * 優勝デッキの分類が分かれば、画像にスプライトとデッキ名を載せる。キーは載せる中身ごとに変わる
+ * (cityleagueEventOg)。優勝者がデッキコードを掲載していなければ、入賞カードと同じく unknown の
+ * 2 枠と「デッキコード未掲載」を載せる。結果がまだ無い大会は winner を渡さない(大会名・店舗・開催日
+ * だけの画像。結果が載っても同じキーなので、作り直しにならない)。
+ */
+function eventOgImageUrl(event: OfficialEventType, winner?: DescriptionWinner | null): string | null {
+  const ogWinner =
+    eventOgWinner(winner?.archetype) ?? (winner?.missingDeckCode ? NO_DECK_CODE_OG_WINNER : null);
+
+  return ogImageUrlFor(cityleagueEventOgName(event.id, ogWinner), () =>
+    renderCityleagueEventOgImage(event, ogWinner),
+  );
+}
+
+// 構造化データ(Event)のうち、結果のページと開催情報のページで同じになる部分(日時・会場・主催者)
+function eventJsonLdBase(event: OfficialEventType) {
+  return {
+    name: `${event.title} ${event.shop_name}`,
+    url: `https://${process.env.VSRECORDER_DOMAIN}/cityleague_results/${event.id}`,
+    startDate: eventStartDate(event.started_at, event.date),
+    endDate: eventEndDate(event.ended_at, event.started_at, event.date),
+    place: {
+      name: event.shop_name,
+      region: event.prefecture_name,
+      streetAddress: event.address,
+    },
+    // 公式イベントのデータで「イベント主催者」にあたるのは開催店舗
+    organizer: { name: event.shop_name },
+  };
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -98,14 +133,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const description = buildDescription(event, winner);
   const path = `/cityleague_results/${event.id}`;
 
-  // 優勝デッキの分類が分かれば、画像にスプライトとデッキ名を載せる。分類は description のために
-  // 既に引いてあるので、画像のために待ち時間は増えない。キーは載せる中身ごとに変わる(cityleagueEventOg)。
-  // 優勝者がデッキコードを掲載していなければ、入賞カードと同じく unknown の 2 枠と「デッキコード未掲載」を載せる
-  const ogWinner =
-    eventOgWinner(winner?.archetype) ?? (winner?.missingDeckCode ? NO_DECK_CODE_OG_WINNER : null);
-  const ogImageUrl = ogImageUrlFor(cityleagueEventOgName(event.id, ogWinner), () =>
-    renderCityleagueEventOgImage(event, ogWinner),
-  );
+  // 優勝デッキの分類は description のために既に引いてあるので、画像のために待ち時間は増えない
+  const ogImageUrl = eventOgImageUrl(event, winner);
 
   return {
     title,
@@ -140,9 +169,7 @@ function upcomingMetadata(event: OfficialEventType, upcoming: CityleagueUpcoming
   const title = cityleagueUpcomingTitle(upcoming);
   const description = cityleagueUpcomingDescription(upcoming);
   const path = `/cityleague_results/${event.id}`;
-  const ogImageUrl = ogImageUrlFor(cityleagueEventOgName(event.id, null), () =>
-    renderCityleagueEventOgImage(event, null),
-  );
+  const ogImageUrl = eventOgImageUrl(event);
 
   return {
     title,
@@ -184,31 +211,12 @@ function UpcomingPage({
   const jsonLd = {
     "@context": "https://schema.org",
     "@graph": [
-      {
-        "@type": "Event",
-        name,
+      buildEventJsonLd({
+        ...eventJsonLdBase(event),
         description: cityleagueUpcomingDescription(upcoming),
-        // 開始時刻が入っていない大会(時刻が読めない)は、開催日だけを渡す
-        startDate: upcoming.startTime ? String(event.started_at) : upcoming.dateParam,
-        eventStatus: "https://schema.org/EventScheduled",
-        eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
-        url: pageUrl,
-        ...(upcoming.capacity > 0 && { maximumAttendeeCapacity: upcoming.capacity }),
-        location: {
-          "@type": "Place",
-          name: event.shop_name,
-          address: {
-            "@type": "PostalAddress",
-            addressCountry: "JP",
-            addressRegion: event.prefecture_name,
-            streetAddress: event.address,
-          },
-        },
-        superEvent: {
-          "@type": "Event",
-          name: event.title,
-        },
-      },
+        image: eventOgImageUrl(event),
+        capacity: upcoming.capacity,
+      }),
       {
         "@type": "BreadcrumbList",
         itemListElement: [
@@ -325,29 +333,11 @@ export default async function Page({ params }: Props) {
   const jsonLd = {
     "@context": "https://schema.org",
     "@graph": [
-      {
-        "@type": "Event",
-        name: `${event.title} ${event.shop_name}`,
+      buildEventJsonLd({
+        ...eventJsonLdBase(event),
         description: buildDescription(event, winner),
-        startDate: String(event.started_at),
-        eventStatus: "https://schema.org/EventScheduled",
-        eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
-        url: pageUrl,
-        location: {
-          "@type": "Place",
-          name: event.shop_name,
-          address: {
-            "@type": "PostalAddress",
-            addressCountry: "JP",
-            addressRegion: event.prefecture_name,
-            streetAddress: event.address,
-          },
-        },
-        superEvent: {
-          "@type": "Event",
-          name: event.title,
-        },
-      },
+        image: eventOgImageUrl(event, winner),
+      }),
       {
         "@type": "BreadcrumbList",
         itemListElement: [

@@ -110,6 +110,10 @@ export default async function Footer() {
               <span className="text-xs text-neutral-400 uppercase tracking-widest font-bold">
                 コンテンツ
               </span>
+              {/* 使い方のページ(/guide)。サービスを探している検索の受け皿で、ここが全ページからの入口になる */}
+              <Link href="/guide" className="text-sm hover:text-white transition-colors duration-150">
+                使い方
+              </Link>
               <Link
                 href="/deck_meta"
                 className="text-sm hover:text-white transition-colors duration-150"

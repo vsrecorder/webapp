@@ -12,6 +12,7 @@ import {
   toMonthKey,
 } from "@app/utils/cityleague";
 import { toDateParam } from "@app/utils/cityleagueDate";
+import { GUIDE_INDEX, GUIDE_PAGES, guidePath } from "@app/utils/guidePages";
 import {
   PAGE_REVISED_AT,
   keepLatest,
@@ -36,6 +37,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: url + "/cityleague_results/championsleagues", changeFrequency: "weekly" },
     { url: url + "/deck_meta", changeFrequency: "weekly" },
     { url: url + "/kizuna", changeFrequency: "weekly" },
+    // 使い方のページ(一覧と各ページ)。文面を直したときだけ変わる
+    { url: url + GUIDE_INDEX.path, changeFrequency: "monthly" },
+    ...GUIDE_PAGES.map((page) => ({
+      url: url + guidePath(page.slug),
+      changeFrequency: "monthly" as const,
+    })),
     { url: url + "/terms", changeFrequency: "monthly" },
     { url: url + "/privacy", changeFrequency: "monthly" },
     { url: url + "/policy", changeFrequency: "monthly" },

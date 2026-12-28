@@ -1,4 +1,5 @@
 import { CityleagueWinnerType } from "@app/types/cityleague_result";
+import { OfficialEventType } from "@app/types/official_event";
 import { cityleagueLeagueTitle } from "@app/utils/cityleagueRank";
 import { DateWinnerDeck } from "@app/utils/cityleagueDateShare";
 import { formatJSTDate, formatJSTYearMonth, toJSTDateString } from "@app/utils/date";
@@ -191,6 +192,48 @@ export function cityleagueShopSiteUrl(url: string): string | null {
   } catch {
     return null;
   }
+}
+
+// 行き先がホスト名から分からない、短縮 URL のホスト
+const SHORTENED_URL_HOSTS = new Set(["t.co", "bit.ly"]);
+
+// 店舗名を比べるための形。全角半角・空白の入り方の違いは同じとみなす
+function shopNameKey(name: string): string {
+  return name.normalize("NFKC").replace(/[\s\u3000]/g, "");
+}
+
+/*
+ * 大会の構造化データ(Event の organizer.url)に載せる、開催店舗のサイトの URL。載せられなければ undefined。
+ *
+ * Search Console は organizer に url が無いと「項目『url』がありません」(重大ではない問題)を出す。
+ * 店舗のサイトは店舗マスタ(公式サイトの店舗一覧の今の値)にしか無いので、大会の店舗と同じ店だと
+ * 言えるときだけ載せる。推奨項目は、違う店の URL で埋めるより欠けているほうがよい。
+ *
+ * - 店舗のサイトが登録されていない店舗(半分強)は載せない。警告は残るが、ページは有効のまま
+ * - 大会での店舗名か住所の、どちらかが店舗マスタと同じなら同じ店とみなす(改称しただけ・店舗の外の
+ *   会場で開いただけ、のときも載せる)。名前も住所も違う大会は、移転・改称の前か、店舗の番号が
+ *   別の店に付け替わる前の大会なので載せない
+ * - 短縮 URL は行き先が分からないので載せない
+ *
+ * shops は toCityleagueShop を通したもの(いちばん新しい大会と名前も住所も違う店舗は url が空)。
+ */
+export function cityleagueEventOrganizerUrl(
+  event: Pick<OfficialEventType, "shop_id" | "shop_name" | "address">,
+  shops: CityleagueShopType[],
+): string | undefined {
+  if (!(event.shop_id > 0)) return undefined;
+
+  const shop = shops.find((candidate) => candidate.shop_id === event.shop_id);
+  if (!shop) return undefined;
+
+  const siteUrl = cityleagueShopSiteUrl(shop.url);
+  if (!siteUrl || SHORTENED_URL_HOSTS.has(new URL(siteUrl).hostname)) return undefined;
+
+  const sameName = shopNameKey(event.shop_name ?? "") === shopNameKey(shop.shop_name);
+  const sameAddress =
+    addressKey(event.address ?? "") === addressKey(cityleagueShopAddress(shop));
+
+  return sameName || sameAddress ? siteUrl : undefined;
 }
 
 // リンクの文字に出す、店舗のサイトのホスト名(先頭の www. は落とす)

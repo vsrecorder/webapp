@@ -40,6 +40,11 @@ import {
 import { getCityleagueWinners } from "@app/utils/cityleagueWinner";
 import { LabArchetypeLink } from "@app/utils/deckArchetype";
 import { vslabArchetypePageUrl } from "@app/utils/similarDecks";
+import { vslabEventDatePageUrl, vslabEventPageUrl } from "@app/utils/vslabPages";
+
+// バトラボへ送る札(種類のページ・同じ大会・同じ開催日)。下の「まとめて結果を見る」の札と同じ形
+const LAB_CHIP =
+  "flex items-center gap-1 rounded-full border border-default-200 bg-content1 px-2.5 py-1 font-bold text-tiny text-default-600 hover:bg-default-100";
 
 type Props = {
   event: OfficialEventType;
@@ -194,7 +199,7 @@ export default async function CityleagueRelatedSection({ event, labArchetypes = 
                 href={vslabArchetypePageUrl(archetype.id)}
                 target="_blank"
                 rel="noopener"
-                className="flex items-center gap-1 rounded-full border border-default-200 bg-content1 px-2.5 py-1 font-bold text-tiny text-default-600 hover:bg-default-100"
+                className={LAB_CHIP}
               >
                 <span>{archetype.name}</span>
                 <LuExternalLink className="h-3 w-3 shrink-0 text-default-400" />
@@ -202,8 +207,31 @@ export default async function CityleagueRelatedSection({ event, labArchetypes = 
             ))}
           </nav>
 
+          {/*
+            同じ大会・同じ開催日のバトラボのページ。上の種類のページは「その種類の全体」で、
+            こちらは「この大会(この日)で何が何件入賞したか」の内訳へ 1 回で着く。
+            公式イベントの ID と開催日はバトラボと同じなので、URL は手元の値で組める。
+            分類が届いている(= バトラボの索引にこの大会がある)ときだけ出すので、行き先が 404 にならない。
+            縦に並べるのは下の「まとめて結果を見る」と同じ理由(右下のボタンに重ねない)。
+          */}
+          <nav className="flex flex-col items-start gap-2">
+            <a href={vslabEventPageUrl(event.id)} target="_blank" rel="noopener" className={LAB_CHIP}>
+              <span>この大会のデッキ種類の内訳</span>
+              <LuExternalLink className="h-3 w-3 shrink-0 text-default-400" />
+            </a>
+            <a
+              href={vslabEventDatePageUrl(dateParam)}
+              target="_blank"
+              rel="noopener"
+              className={LAB_CHIP}
+            >
+              <span>{formatDateParam(dateParam)}の全会場のデッキ種類の内訳</span>
+              <LuExternalLink className="h-3 w-3 shrink-0 text-default-400" />
+            </a>
+          </nav>
+
           <p className="px-0.5 text-tiny text-default-400">
-            バトラボは、シティリーグの入賞デッキを分析する姉妹サービスです。種類ごとの採用カードや入賞数の推移を見られます。
+            バトラボは、シティリーグの入賞デッキを分析する姉妹サービスです。種類ごとの採用カードや入賞数の推移、大会・開催日ごとの内訳を見られます。
           </p>
         </div>
       )}

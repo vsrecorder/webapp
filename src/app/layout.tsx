@@ -14,7 +14,7 @@ import { OG_SIZE, renderSiteOgImage } from "@app/utils/ogImage";
 import { ogImageUrlFor } from "@app/utils/ogStorage";
 import { CDN_ORIGIN } from "@app/utils/cdn";
 import { NONCE_HEADER } from "@app/utils/csp";
-import { SITE_DESCRIPTION, SITE_TITLE } from "@app/utils/siteMeta";
+import { SITE_DESCRIPTION, SITE_ROBOTS, SITE_TITLE } from "@app/utils/siteMeta";
 
 const domain = process.env.VSRECORDER_DOMAIN;
 
@@ -42,6 +42,8 @@ export async function generateMetadata(): Promise<Metadata> {
     alternates: {
       canonical: "/",
     },
+    // 検索結果・Discover で大きい画像を出せるようにする(理由は utils/siteMeta)
+    robots: SITE_ROBOTS,
     // 開発環境ではタブのfaviconをdev用アイコンに差し替える（本番はicon.png等の静的ファイル規約に任せる）
     icons: isDevEnv()
       ? {

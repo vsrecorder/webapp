@@ -12,6 +12,9 @@ import { isZeroDate, toJSTDate, toJSTDateString } from "@app/utils/date";
  *   - 時刻が分からない日時を「0 時ちょうど」で書かない(Google は日付だけの形を勧めている)。
  *     上流は時刻の分からない値を開催日の 0:00 で返すので、そのまま書くと 0 時開始のイベントになる。
  *   - endDate・image・organizer を書く(どれも推奨項目)。
+ *   - organizer には url も書く。無いと「項目『url』がありません(organizer に含まれる)」の指摘が出る
+ *     (重大ではない問題)。シティリーグは開催店舗のサイトで、登録の無い店舗(半分強)は書かない
+ *     (utils/cityleagueShop の cityleagueEventOrganizerUrl)。その大会には指摘が残るが、直し漏れではない。
  *
  * offers(参加費・申込先)と performer(出演者)は書かない。参加費と申込期間は手元のデータに無く、
  * 大会に出演者はいない。推奨項目は、不正確な値で埋めるより欠けているほうがよい(Google の指針)。

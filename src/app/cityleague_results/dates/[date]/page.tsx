@@ -8,6 +8,7 @@ import CityleagueDateEventTabs from "@app/components/organisms/Cityleague/Cityle
 import CityleagueHubHeader from "@app/components/organisms/Cityleague/CityleagueHubHeader";
 import CityleagueHubLinkMemory from "@app/components/organisms/Cityleague/CityleagueHubLinkMemory";
 import CityleagueHubPager from "@app/components/organisms/Cityleague/CityleagueHubPager";
+import CityleagueLabLink from "@app/components/organisms/Cityleague/CityleagueLabLink";
 import CityleagueMonthLink from "@app/components/organisms/Cityleague/CityleagueMonthLink";
 
 import { buildBreadcrumbJsonLd, JsonLd } from "@app/utils/breadcrumb";
@@ -31,6 +32,7 @@ import { isDeckArchetypeDate } from "@app/utils/deckArchetype";
 import { toCityleagueDateRefs } from "@app/utils/cityleagueSkeletonHintServer";
 import { OG_SIZE, renderCityleagueDateOgImage } from "@app/utils/ogImage";
 import { ogImageUrlFor } from "@app/utils/ogStorage";
+import { vslabEventDatePageUrl } from "@app/utils/vslabPages";
 
 /*
  * 開催日の OGP 画像のキーの改訂番号。集計の仕方を直して、既に置いた画像を作り直させたいときに上げる。
@@ -162,6 +164,9 @@ export default async function Page({ params }: Props) {
 
   const adjacent = await getAdjacentCityleagueDates(dateParam);
 
+  // バトラボにこの日のページがあるか(分類はバトラボの索引から引くので、届いていれば向こうに大会がある)
+  const hasLabPage = Object.keys(dateResults?.deckArchetypes ?? {}).length > 0;
+
   const dateLabel = formatDateParam(dateParam);
   const monthKey = dateParamToMonthKey(dateParam);
   const monthRefs = toCityleagueDateRefs(await getAllCityleagueEventRefs()).filter(
@@ -230,6 +235,18 @@ export default async function Page({ params }: Props) {
         >
           <CityleagueMonthLink monthKey={monthKey} />
         </CityleagueHubLinkMemory>
+
+        {/*
+          同じ日のバトラボのページ(全会場のデッキ種類の内訳・優勝デッキ)。こちらは会場ごとの結果を並べ、
+          種類ごとに数えた内訳は向こうにある。分類が 1 件でも届いている日にだけ出す。結果はバトラボの
+          索引より先に入るので、日付だけで出すと、取り込みを待っているあいだ行き先が 404 になる。
+        */}
+        {hasLabPage && (
+          <CityleagueLabLink
+            href={vslabEventDatePageUrl(dateParam)}
+            label={`${dateLabel}のデッキ種類の内訳をバトラボで見る`}
+          />
+        )}
 
         {/* 記事や動画で引用する人へ: コピーできる出典の一行と、引用の条件へのリンク */}
         <CitationNote path={`/cityleague_results/dates/${dateParam}`} title={buildTitle(dateLabel)} placement="cityleague_date" />

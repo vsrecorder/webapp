@@ -159,4 +159,47 @@ describe("CityleagueRelatedSection", () => {
       "/cityleague_results/months/2026-12",
     );
   });
+  it("分類が届いている大会では、バトラボの種類のページと、同じ大会・同じ開催日のページへ送る", async () => {
+    getCityleagueEventsInTerm.mockResolvedValue(MONTH);
+    getCityleagueWinners.mockResolvedValue({});
+
+    render(
+      await CityleagueRelatedSection({
+        event: SELF,
+        labArchetypes: [{ id: "dragapult-ex", name: "ドラパルトex" }],
+      }),
+    );
+
+    const lab = screen.getByRole("heading", { name: "入賞デッキの種類をバトラボで見る" })
+      .parentElement!;
+    const links = within(lab).getAllByRole("link");
+
+    expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+      ["ドラパルトex", "https://lab.vsrecorder.mobi/archetypes/dragapult-ex"],
+      ["この大会のデッキ種類の内訳", "https://lab.vsrecorder.mobi/events/10"],
+      [
+        "2026年12月26日(土)の全会場のデッキ種類の内訳",
+        "https://lab.vsrecorder.mobi/events/date/2026-12-26",
+      ],
+    ]);
+    // 別タブで開き、リファラは渡す(noreferrer を付けない)
+    for (const link of links) {
+      expect(link.getAttribute("target")).toBe("_blank");
+      expect(link.getAttribute("rel")).toBe("noopener");
+    }
+  });
+
+  it("分類が無い大会(旧シーズン・取り込み待ち)では、バトラボへのリンクを出さない", async () => {
+    getCityleagueEventsInTerm.mockResolvedValue(MONTH);
+    getCityleagueWinners.mockResolvedValue({});
+
+    render(await CityleagueRelatedSection({ event: SELF }));
+
+    expect(screen.queryByRole("heading", { name: "入賞デッキの種類をバトラボで見る" })).toBeNull();
+    expect(
+      screen
+        .getAllByRole("link")
+        .some((link) => link.getAttribute("href")?.startsWith("https://lab.vsrecorder.mobi")),
+    ).toBe(false);
+  });
 });

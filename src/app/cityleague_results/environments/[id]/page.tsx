@@ -7,6 +7,7 @@ import CitationNote from "@app/components/organisms/Citation/CitationNote";
 import CityleagueEventLinkList from "@app/components/organisms/Cityleague/CityleagueEventLinkList";
 import CityleagueHubHeader from "@app/components/organisms/Cityleague/CityleagueHubHeader";
 import CityleagueHubPager from "@app/components/organisms/Cityleague/CityleagueHubPager";
+import CityleagueLabLink from "@app/components/organisms/Cityleague/CityleagueLabLink";
 import EnvironmentTitleLine from "@app/components/organisms/Cityleague/EnvironmentTitleLine";
 
 import { buildBreadcrumbJsonLd, JsonLd } from "@app/utils/breadcrumb";
@@ -22,6 +23,7 @@ import { getCityleagueDateHints } from "@app/utils/cityleagueSkeletonHintServer"
 import { getCityleagueWinnersInTerm, termWinnerDecksSentence } from "@app/utils/cityleagueWinner";
 import { OG_SIZE, renderCityleagueTermOgImage } from "@app/utils/ogImage";
 import { ogImageUrlFor } from "@app/utils/ogStorage";
+import { isVslabEnvironment, vslabEnvironmentPageUrl } from "@app/utils/vslabPages";
 
 type Props = {
   params: Promise<{
@@ -157,6 +159,18 @@ export default async function Page({ params }: Props) {
 
           {/* 前の環境・次の環境へ。索引へ戻らずに続けて見られるようにする */}
           <CityleagueHubPager axis="環境" {...adjacent} />
+
+          {/*
+            同じ環境のバトラボのページ(デッキシェア・Tier)。こちらは環境の大会を並べ、種類ごとに
+            数えた集計は向こうにある。バトラボが扱う環境(『30th CELEBRATION』以降)で、結果が
+            1 件でもあるときだけ出す(発売前の環境は、バトラボの索引にまだ無い)。
+          */}
+          {isVslabEnvironment(environment) && events.length > 0 && (
+            <CityleagueLabLink
+              href={vslabEnvironmentPageUrl(environment.id)}
+              label={`環境『${environment.title}』のデッキシェア・Tierをバトラボで見る`}
+            />
+          )}
 
           {/* 記事や動画で引用する人へ: コピーできる出典の一行と、引用の条件へのリンク */}
           <CitationNote path={`/cityleague_results/environments/${environment.id}`} title={buildTitle(environment)} placement="cityleague_environment" />

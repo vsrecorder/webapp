@@ -82,7 +82,7 @@ function eventOgImageUrl(event: OfficialEventType, winner?: DescriptionWinner | 
   );
 }
 
-// 構造化データ(Event)のうち、結果のページと開催情報のページで同じになる部分(日時・会場・主催者)
+// 構造化データ(Event)のうち、結果のページと開催情報のページで同じになる部分(日時・会場)
 function eventJsonLdBase(event: OfficialEventType) {
   return {
     name: `${event.title} ${event.shop_name}`,
@@ -94,8 +94,6 @@ function eventJsonLdBase(event: OfficialEventType) {
       region: event.prefecture_name,
       streetAddress: event.address,
     },
-    // 公式イベントのデータで「イベント主催者」にあたるのは開催店舗
-    organizer: { name: event.shop_name },
   };
 }
 

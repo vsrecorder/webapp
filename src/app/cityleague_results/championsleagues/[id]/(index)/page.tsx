@@ -36,7 +36,7 @@ import {
 import { getDeckSummaries } from "@app/utils/deckSummaryServer";
 import { OG_SIZE, renderChampionsleagueOgImage } from "@app/utils/ogImage";
 import { ogImageUrlFor } from "@app/utils/ogStorage";
-import { buildEventJsonLd, isHostedByPokemon, POKEMON_ORGANIZER } from "@app/utils/eventJsonLd";
+import { buildEventJsonLd } from "@app/utils/eventJsonLd";
 import { toJSTDateString } from "@app/utils/date";
 
 type Props = {
@@ -173,9 +173,6 @@ export default async function Page({ params }: Props) {
   const venueEvent = eventResults
     .map((eventResult) => officialEvents[eventResult.official_event_id])
     .find((event) => !!event?.venue);
-  const hostedByPokemon = isHostedByPokemon(
-    eventResults.map((eventResult) => officialEvents[eventResult.official_event_id]),
-  );
 
   const items: ChampionsleagueLeagueListItem[] = leagueGroups.map((group) => {
     const leagueTitle = championsleagueLeagueTitle(group.leagueType);
@@ -218,8 +215,6 @@ export default async function Page({ params }: Props) {
           renderChampionsleagueOgImage(schedule),
         ),
         place: venueEvent && { name: venueEvent.venue, streetAddress: venueEvent.address },
-        // 公式イベントのデータで主催が店舗 0 番(株式会社ポケモン)になっている大会だけ、主催者を書く
-        organizer: hostedByPokemon ? POKEMON_ORGANIZER : undefined,
       }),
       {
         "@type": "BreadcrumbList",

@@ -5,8 +5,6 @@ import {
   eventDateTime,
   eventEndDate,
   eventStartDate,
-  isHostedByPokemon,
-  POKEMON_ORGANIZER,
 } from "@app/utils/eventJsonLd";
 
 describe("eventDateTime", () => {
@@ -69,18 +67,6 @@ describe("eventEndDate", () => {
   });
 });
 
-describe("isHostedByPokemon", () => {
-  it("引けたイベントがすべて店舗 0 番なら true", () => {
-    expect(isHostedByPokemon([{ shop_id: 0 }, undefined, { shop_id: 0 }])).toBe(true);
-  });
-
-  it("店舗が主催するイベントが混ざる・1件も引けないときは false", () => {
-    expect(isHostedByPokemon([{ shop_id: 0 }, { shop_id: 18168 }])).toBe(false);
-    expect(isHostedByPokemon([undefined])).toBe(false);
-    expect(isHostedByPokemon([])).toBe(false);
-  });
-});
-
 describe("buildEventJsonLd", () => {
   const input = {
     name: "シティリーグ2027 シーズン2 テスト店",
@@ -90,7 +76,6 @@ describe("buildEventJsonLd", () => {
     endDate: "2026-12-27",
     image: "https://cdn.example.test/images/ogp/1.png",
     place: { name: "テスト店", region: "福島県", streetAddress: "福島県郡山市1-2-3" },
-    organizer: { name: "テスト店" },
     capacity: 64,
   };
 
@@ -116,8 +101,12 @@ describe("buildEventJsonLd", () => {
           streetAddress: "福島県郡山市1-2-3",
         },
       },
-      organizer: { "@type": "Organization", name: "テスト店" },
     });
+  });
+
+  it("主催者(organizer)は書かない(url の無い主催者は Search Console の検証に通らないため)", () => {
+    expect(buildEventJsonLd(input)).not.toHaveProperty("organizer");
+    expect(JSON.stringify(buildEventJsonLd(input))).not.toContain("Organization");
   });
 
   it("Event を入れ子にしない(名前だけの Event が、項目の欠けたイベントとして数えられるため)", () => {
@@ -132,27 +121,20 @@ describe("buildEventJsonLd", () => {
       ...input,
       image: null,
       place: undefined,
-      organizer: { name: "" },
       capacity: 0,
     });
 
     expect(node).not.toHaveProperty("image");
     expect(node).not.toHaveProperty("location");
-    expect(node).not.toHaveProperty("organizer");
     expect(node).not.toHaveProperty("maximumAttendeeCapacity");
   });
 
-  it("主催者は名前だけを載せ(url は書かない)、都道府県が無ければ住所から省く", () => {
+  it("都道府県が無ければ住所から省く", () => {
     const node = buildEventJsonLd({
       ...input,
       place: { name: "パシフィコ横浜", streetAddress: "横浜市西区みなとみらい1-1-1" },
-      organizer: POKEMON_ORGANIZER,
     });
 
-    expect(node.organizer).toEqual({
-      "@type": "Organization",
-      name: "株式会社ポケモン",
-    });
     expect(node.location?.address).toEqual({
       "@type": "PostalAddress",
       addressCountry: "JP",

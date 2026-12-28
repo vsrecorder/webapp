@@ -1,4 +1,3 @@
-import { OfficialEventType } from "@app/types/official_event";
 import { isZeroDate, toJSTDate, toJSTDateString } from "@app/utils/date";
 
 /*
@@ -11,41 +10,20 @@ import { isZeroDate, toJSTDate, toJSTDateString } from "@app/utils/date";
  *     (重大な問題)として 256 件を無効にしていた。上位の大会はパンくずと名前で伝わっている。
  *   - 時刻が分からない日時を「0 時ちょうど」で書かない(Google は日付だけの形を勧めている)。
  *     上流は時刻の分からない値を開催日の 0:00 で返すので、そのまま書くと 0 時開始のイベントになる。
- *   - endDate・image・organizer を書く(どれも推奨項目)。
+ *   - endDate・image を書く(どちらも推奨項目)。
  *
  * offers(参加費・申込先)と performer(出演者)は書かない。参加費と申込期間は手元のデータに無く、
  * 大会に出演者はいない。推奨項目は、不正確な値で埋めるより欠けているほうがよい(Google の指針)。
  *
- * organizer は名前だけを書き、url は書かない(運営者の決定、2026-12-28)。Search Console には
- * 「項目『url』がありません(organizer に含まれる)」(重大ではない問題)が出るが、直し漏れではない。
- * 一度は開催店舗のサイト・株式会社ポケモンのサイトを書いていたが、どちらもやめた。
+ * organizer(主催者)も書かない(運営者の決定、2026-12-28)。Search Console には「項目『organizer』が
+ * ありません」(重大ではない問題)が出るが、直し漏れではない。一度は開催店舗・株式会社ポケモンを
+ * 名前だけで書いたが、url が無いと「項目『url』がありません(organizer に含まれる)」が出て検証に
+ * 通らず、店舗のサイトは半分ほどの店舗にしか登録が無いので、主催者ごとやめた。
  *
  * ここには取得を伴わない純粋な関数だけを置く。
  */
 
 type DateValue = Date | string | null | undefined;
-
-// 大型大会(チャンピオンズリーグ・PJCS)の主催者。公式イベントのデータでは店舗 0 番がこの名前
-export const POKEMON_ORGANIZER: EventOrganizer = {
-  name: "株式会社ポケモン",
-};
-
-/*
- * 主催が株式会社ポケモンの大会か(大型大会のページ用)。公式イベント情報が1件も引けなければ false。
- *
- * 店舗が主催するイベントは shop_id に店舗の番号が入る。大型大会は 0 番(shops の「株式会社ポケモン」)。
- */
-export function isHostedByPokemon(
-  events: (Pick<OfficialEventType, "shop_id"> | undefined)[],
-): boolean {
-  const found = events.filter((event) => !!event);
-
-  return found.length > 0 && found.every((event) => event.shop_id === 0);
-}
-
-export type EventOrganizer = {
-  name: string;
-};
 
 export type EventPlace = {
   name: string;
@@ -63,7 +41,6 @@ export type EventJsonLdInput = {
   // 画像(OGP 画像)の URL。配信元が無い環境では null
   image?: string | null;
   place?: EventPlace;
-  organizer?: EventOrganizer;
   // 定員。分からなければ省く
   capacity?: number;
 };
@@ -103,7 +80,7 @@ export function eventEndDate(endedAt: DateValue, startedAt: DateValue, date: Dat
 }
 
 export function buildEventJsonLd(input: EventJsonLdInput) {
-  const { place, organizer } = input;
+  const { place } = input;
 
   return {
     "@type": "Event",
@@ -127,12 +104,6 @@ export function buildEventJsonLd(input: EventJsonLdInput) {
           ...(place.region && { addressRegion: place.region }),
           ...(place.streetAddress && { streetAddress: place.streetAddress }),
         },
-      },
-    }),
-    ...(organizer?.name && {
-      organizer: {
-        "@type": "Organization",
-        name: organizer.name,
       },
     }),
   };

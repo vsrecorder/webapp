@@ -17,7 +17,7 @@ function parse(csp: string): Map<string, string[]> {
 }
 
 describe("pageCsp", () => {
-  const nonce = "AAAAAAAAAAAAAAAAAAAAAA==";
+  const nonce = "0123456789abcdef0123456789abcdef";
   const csp = parse(pageCsp(nonce));
 
   it("script-src は nonce と 'strict-dynamic' を持ち、'unsafe-inline' を持たない", () => {
@@ -72,7 +72,10 @@ describe("pageCsp", () => {
     ["セミコロンで別のディレクティブを足そうとする値", "abc; script-src *"],
     ["空白を含む値", "abc def"],
     ["改行を含む値", "abc\r\nX-Injected: 1"],
-  ])("base64 でない nonce(%s)は受け付けない", (_name, bad) => {
+    // 以前の形(base64)。「/」で始まる値をクローラがサイト内の URL と読むので、もう作らない
+    ["「/」を含む base64 の値", "/b5f2WB3uo14TbukWSErHg=="],
+    ["大文字の 16 進", "0123456789ABCDEF0123456789ABCDEF"],
+  ])("16 進でない nonce(%s)は受け付けない", (_name, bad) => {
     expect(() => pageCsp(bad)).toThrow();
   });
 });
@@ -90,7 +93,7 @@ describe("staticCsp", () => {
   });
 
   it("script-src 以外はページの CSP と同じ", () => {
-    const page = parse(pageCsp("AAAAAAAAAAAAAAAAAAAAAA=="));
+    const page = parse(pageCsp("0123456789abcdef0123456789abcdef"));
 
     for (const [name, values] of csp) {
       if (name === "script-src") continue;
@@ -101,11 +104,29 @@ describe("staticCsp", () => {
 });
 
 describe("generateNonce", () => {
-  it("16 バイト(128 ビット)の乱数を base64 にした値を返す", () => {
+  it("16 バイト(128 ビット)の乱数を 16 進 32 文字にした値を返す", () => {
     const nonce = generateNonce();
 
-    expect(nonce).toMatch(/^[A-Za-z0-9+/]{22}==$/);
-    expect(Buffer.from(nonce, "base64")).toHaveLength(16);
+    expect(nonce).toMatch(/^[0-9a-f]{32}$/);
+    expect(Buffer.from(nonce, "hex")).toHaveLength(16);
+  });
+
+  it("URL やパスに見える文字(「/」「+」「=」)を含まない", () => {
+    // base64 だったころは 64 回に 1 回「/」で始まり、クローラがサイト内の URL と読んで 404 を受けていた
+    for (let i = 0; i < 2000; i++) {
+      expect(generateNonce()).not.toMatch(/[/+=]/);
+    }
+  });
+
+  it("先頭の 0 を落とさない(どのバイトも 2 文字になる)", () => {
+    const spy = vi.spyOn(crypto, "getRandomValues").mockImplementation((array) => {
+      (array as Uint8Array).set([0, 1, 15, 16, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10]);
+      return array;
+    });
+
+    expect(generateNonce()).toBe("00010f10ff" + "00".repeat(10) + "0a");
+
+    spy.mockRestore();
   });
 
   it("呼ぶたびに違う値を返す", () => {

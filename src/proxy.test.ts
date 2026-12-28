@@ -24,7 +24,7 @@ describe("proxy の Content-Security-Policy", () => {
     const res = get("/");
     const csp = res.headers.get("Content-Security-Policy");
 
-    expect(nonceIn(csp)).toMatch(/^[A-Za-z0-9+/]{22}==$/);
+    expect(nonceIn(csp)).toMatch(/^[0-9a-f]{32}$/);
     expect(csp).toContain("'strict-dynamic'");
     expect(csp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
   });

@@ -80,14 +80,14 @@ function join(scriptSrc: string): string {
   return [defaultSrc, scriptSrc, ...rest].join("; ");
 }
 
-// nonce に使える文字(base64)。それ以外が混ざると、ヘッダの中で別のディレクティブを
+// nonce に使える文字(16 進)。それ以外が混ざると、ヘッダの中で別のディレクティブを
 // 足されるおそれがあるので受け付けない
-const NONCE_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
+const NONCE_PATTERN = /^[0-9a-f]+$/;
 
 /** ページ(HTML)に付ける CSP。nonce は要求ごとに作り直した値を渡す */
 export function pageCsp(nonce: string): string {
   if (!NONCE_PATTERN.test(nonce)) {
-    throw new Error("CSP の nonce が base64 ではない");
+    throw new Error("CSP の nonce が 16 進ではない");
   }
   return join(
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' ${isDev ? `'unsafe-eval' ` : ""}${SCRIPT_HOSTS}`,
@@ -104,10 +104,22 @@ export function staticCsp(): string {
   return join(`script-src 'self' ${isDev ? `'unsafe-eval' ` : ""}${SCRIPT_HOSTS}`);
 }
 
-/** 要求ごとの nonce(128 ビットの乱数を base64 にしたもの) */
+/*
+ * 要求ごとの nonce(128 ビットの乱数を 16 進 32 文字にしたもの)。
+ *
+ * 以前は base64 だった。base64 は「/」を含み、64 回に 1 回は「/」で始まる。nonce は HTML の中に
+ * 文字列として何度も出るので、Googlebot が「/」で始まる値をサイト内の URL と読んで取りに来て、
+ * 404 を受けていた(`/b5f2WB3uo14TbukWSErHg==` の形。2026-12-28 は個別の大会ページ 810 種類に対して
+ * 14 件で、64 分の 1 と合う)。Search Console の「見つかりませんでした(404)」に実在しない URL が
+ * 並ぶ原因になる。
+ *
+ * 16 進は英数字だけなので、URL にもパスにも見えない。CSP の nonce に使える文字(base64 の文字)の
+ * 一部でもあるので、どのブラウザでもそのまま通る(base64url の「-」「_」は CSP Level 3 で足された
+ * 文字で、古いブラウザでの扱いを確かめる必要が出るので選ばなかった)。乱数の量は変わらない。
+ */
 export function generateNonce(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
-  return btoa(String.fromCharCode(...bytes));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 // proxy.ts が nonce を載せる要求ヘッダ。layout.tsx が headers() で読む

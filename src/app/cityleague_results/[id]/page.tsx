@@ -19,8 +19,6 @@ import {
 } from "@app/utils/cityleague";
 import { formatDateParam, toDateParam } from "@app/utils/cityleagueDate";
 import { cityleagueResultTitle } from "@app/utils/cityleagueResultDetail";
-import { cityleagueEventOrganizerUrl, CityleagueShopType } from "@app/utils/cityleagueShop";
-import { getCityleagueShops } from "@app/utils/cityleagueShopServer";
 import {
   CITYLEAGUE_UPCOMING_PATH,
   CityleagueUpcomingInfo,
@@ -85,7 +83,7 @@ function eventOgImageUrl(event: OfficialEventType, winner?: DescriptionWinner | 
 }
 
 // 構造化データ(Event)のうち、結果のページと開催情報のページで同じになる部分(日時・会場・主催者)
-function eventJsonLdBase(event: OfficialEventType, organizerUrl: string | undefined) {
+function eventJsonLdBase(event: OfficialEventType) {
   return {
     name: `${event.title} ${event.shop_name}`,
     url: `https://${process.env.VSRECORDER_DOMAIN}/cityleague_results/${event.id}`,
@@ -96,8 +94,8 @@ function eventJsonLdBase(event: OfficialEventType, organizerUrl: string | undefi
       region: event.prefecture_name,
       streetAddress: event.address,
     },
-    // 公式イベントのデータで「イベント主催者」にあたるのは開催店舗。店舗のサイトが分かれば添える
-    organizer: { name: event.shop_name, url: organizerUrl },
+    // 公式イベントのデータで「イベント主催者」にあたるのは開催店舗
+    organizer: { name: event.shop_name },
   };
 }
 
@@ -202,11 +200,9 @@ function upcomingMetadata(event: OfficialEventType, upcoming: CityleagueUpcoming
 function UpcomingPage({
   event,
   upcoming,
-  organizerUrl,
 }: {
   event: OfficialEventType;
   upcoming: CityleagueUpcomingInfo;
-  organizerUrl: string | undefined;
 }) {
   const domain = process.env.VSRECORDER_DOMAIN;
   const pageUrl = `https://${domain}/cityleague_results/${event.id}`;
@@ -216,7 +212,7 @@ function UpcomingPage({
     "@context": "https://schema.org",
     "@graph": [
       buildEventJsonLd({
-        ...eventJsonLdBase(event, organizerUrl),
+        ...eventJsonLdBase(event),
         description: cityleagueUpcomingDescription(upcoming),
         image: eventOgImageUrl(event),
         capacity: upcoming.capacity,
@@ -277,18 +273,14 @@ export default async function Page({ params }: Props) {
   const deckSummaryLimit = AbortSignal.timeout(DECK_SUMMARY_WAIT_MS);
 
   // 検索エンジンに結果本文を読ませるため、クライアントではなくサーバ側で取得する。
-  // 店舗の一覧は、構造化データの主催者に店舗のサイトを添えるためのもの(付随物なので、取れなくても出す)
-  const [event, cityleagueResult, shops] = await Promise.all([
+  const [event, cityleagueResult] = await Promise.all([
     getOfficialEventById(officialEventId),
     getCityleagueResultByOfficialEventId(officialEventId),
-    getCityleagueShops().catch((): CityleagueShopType[] => []),
   ]);
 
   if (!event) {
     notFound();
   }
-
-  const organizerUrl = cityleagueEventOrganizerUrl(event, shops);
 
   /*
    * 結果がまだ無い大会。開催前〜開催直後のシティリーグなら、同じ URL で開催情報を出す
@@ -298,7 +290,7 @@ export default async function Page({ params }: Props) {
     const upcoming = cityleagueUpcomingOf(event);
     if (!upcoming) notFound();
 
-    return <UpcomingPage event={event} upcoming={upcoming} organizerUrl={organizerUrl} />;
+    return <UpcomingPage event={event} upcoming={upcoming} />;
   }
 
   /*
@@ -321,7 +313,7 @@ export default async function Page({ params }: Props) {
     const upcoming = cityleagueUpcomingOf(event, { resultsHidden: true });
     if (!upcoming) notFound();
 
-    return <UpcomingPage event={event} upcoming={upcoming} organizerUrl={organizerUrl} />;
+    return <UpcomingPage event={event} upcoming={upcoming} />;
   }
 
   /*
@@ -342,7 +334,7 @@ export default async function Page({ params }: Props) {
     "@context": "https://schema.org",
     "@graph": [
       buildEventJsonLd({
-        ...eventJsonLdBase(event, organizerUrl),
+        ...eventJsonLdBase(event),
         description: buildDescription(event, winner),
         image: eventOgImageUrl(event, winner),
       }),

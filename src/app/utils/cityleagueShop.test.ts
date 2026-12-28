@@ -5,7 +5,6 @@ import {
   CityleagueShopApiType,
   CityleagueShopType,
   classifiedCityleagueShopEvents,
-  cityleagueEventOrganizerUrl,
   cityleagueShopAddress,
   cityleagueShopDescription,
   cityleagueShopDisplayName,
@@ -230,88 +229,6 @@ describe("店舗の表記", () => {
     }
 
     expect(cityleagueShopSiteHost("https://www.example.com/shop")).toBe("example.com");
-  });
-});
-
-describe("cityleagueEventOrganizerUrl", () => {
-  const SITE = "https://www.example.com/hiroshima";
-  const officialEvent = (overrides: Record<string, unknown> = {}) => ({
-    shop_id: 18961,
-    shop_name: "GIRAFULL 広島店",
-    address: "広島県広島市中区紙屋町1丁目4－7",
-    ...overrides,
-  });
-  const shops = [shop({ shop_id: 1, url: "https://other.example.com/" }), shop({ url: SITE })];
-
-  it("大会の店舗にサイトがあれば、その URL を返す", () => {
-    expect(cityleagueEventOrganizerUrl(officialEvent(), shops)).toBe(SITE);
-  });
-
-  it("店舗が一覧に無い・サイトの登録が無い・http(s) でないときは返さない", () => {
-    expect(cityleagueEventOrganizerUrl(officialEvent({ shop_id: 999 }), shops)).toBeUndefined();
-    expect(cityleagueEventOrganizerUrl(officialEvent(), [])).toBeUndefined();
-    expect(cityleagueEventOrganizerUrl(officialEvent(), [shop({ url: "" })])).toBeUndefined();
-    expect(
-      cityleagueEventOrganizerUrl(officialEvent(), [shop({ url: "javascript:alert(1)" })]),
-    ).toBeUndefined();
-  });
-
-  it("店舗の番号が無い大会(0・未設定)は返さない", () => {
-    expect(
-      cityleagueEventOrganizerUrl(officialEvent({ shop_id: 0 }), [shop({ shop_id: 0, url: SITE })]),
-    ).toBeUndefined();
-    expect(
-      cityleagueEventOrganizerUrl(officialEvent({ shop_id: undefined }), shops),
-    ).toBeUndefined();
-  });
-
-  it("短縮 URL は行き先が分からないので返さない", () => {
-    expect(
-      cityleagueEventOrganizerUrl(officialEvent(), [shop({ url: "https://t.co/abcdEFGH" })]),
-    ).toBeUndefined();
-  });
-
-  it("名前の表記が違っても、住所が同じなら同じ店とみなす(全角半角・ハイフンの字の違いは無視)", () => {
-    expect(
-      cityleagueEventOrganizerUrl(
-        officialEvent({ shop_name: "ジラフル広島店", address: "広島県広島市中区紙屋町１丁目4-7" }),
-        shops,
-      ),
-    ).toBe(SITE);
-  });
-
-  it("住所が違っても(店舗の外の会場)、名前が同じなら同じ店とみなす(空白・全角半角の違いは無視)", () => {
-    expect(
-      cityleagueEventOrganizerUrl(
-        officialEvent({ shop_name: "ＧＩＲＡＦＵＬＬ　広島店", address: "広島県広島市南区のホール" }),
-        shops,
-      ),
-    ).toBe(SITE);
-  });
-
-  it("名前も住所も違う大会(移転・改称の前、番号が別の店に付け替わる前)は返さない", () => {
-    expect(
-      cityleagueEventOrganizerUrl(
-        officialEvent({ shop_name: "TSUTAYA JR尼崎駅前店", address: "兵庫県尼崎市潮江1丁目4番5号" }),
-        shops,
-      ),
-    ).toBeUndefined();
-  });
-
-  it("いちばん新しい大会と名前も住所も違う店舗は、読み替えでサイトが空になるので返さない", () => {
-    const moved = toCityleagueShop(
-      apiShop({
-        event_shop_name: "TSUTAYA JR尼崎駅前店",
-        event_address: "広島県尼崎市潮江1丁目4番5号",
-      }),
-    );
-
-    expect(
-      cityleagueEventOrganizerUrl(
-        officialEvent({ shop_name: "TSUTAYA JR尼崎駅前店", address: "広島県尼崎市潮江1丁目4番5号" }),
-        [moved],
-      ),
-    ).toBeUndefined();
   });
 });
 

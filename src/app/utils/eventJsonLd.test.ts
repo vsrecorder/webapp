@@ -142,7 +142,7 @@ describe("buildEventJsonLd", () => {
     expect(node).not.toHaveProperty("maximumAttendeeCapacity");
   });
 
-  it("主催者に URL があれば載せ、都道府県が無ければ住所から省く", () => {
+  it("主催者は名前だけを載せ(url は書かない)、都道府県が無ければ住所から省く", () => {
     const node = buildEventJsonLd({
       ...input,
       place: { name: "パシフィコ横浜", streetAddress: "横浜市西区みなとみらい1-1-1" },
@@ -152,7 +152,6 @@ describe("buildEventJsonLd", () => {
     expect(node.organizer).toEqual({
       "@type": "Organization",
       name: "株式会社ポケモン",
-      url: "https://www.pokemon-card.com/",
     });
     expect(node.location?.address).toEqual({
       "@type": "PostalAddress",

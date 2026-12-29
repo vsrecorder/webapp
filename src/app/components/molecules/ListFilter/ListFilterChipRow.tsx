@@ -9,6 +9,8 @@ import {
   LIST_FILTER_CHIP_REMOVE_HIT,
   LIST_FILTER_CHIP_REMOVE_HIT_BELOW,
   LIST_FILTER_CHIP_REMOVE_HIT_FLUSH,
+  LIST_FILTER_COUNT,
+  LIST_FILTER_COUNT_STALE,
   LIST_FILTER_HIT_BELOW,
 } from "@app/components/molecules/ListFilter/listFilterChipLayout";
 
@@ -44,8 +46,9 @@ type Props = {
    * null・未指定なら出さない(まだ分からない・上流が件数を返さない)。条件が無いときも総数として出す。
    */
   total?: number | null;
-  // 件数が、いま読み込み中の一覧のものではないか(条件やタブを変えた直後の、前の件数)。薄く出す。
-  // 読み込みのあいだ件数を消すと、右に並ぶチップが件数の幅だけ左右に動くので、消さずに薄くする
+  // 件数が、いま読み込み中の一覧のものではないか(条件やタブを変えた直後の、前の件数)。
+  // 読み込みのあいだ件数を消すと、右に並ぶチップが件数の幅だけ左右に動くので、消さずに残し、
+  // 読み込みが長引いたときだけ薄くする(LIST_FILTER_COUNT_STALE)
   isTotalStale?: boolean;
   // 押せる範囲を下へ広げるか(列がバーの下の余白まで含んでいるときだけ true にする。listFilterChipLayout)
   hitBelow?: boolean;
@@ -94,9 +97,7 @@ export default function ListFilterChipRow({
       {total !== null && (
         <span
           role="status"
-          className={`shrink-0 text-[11px] font-bold tabular-nums text-default-500 transition-opacity ${
-            isTotalStale ? "opacity-40" : ""
-          }`}
+          className={isTotalStale ? `${LIST_FILTER_COUNT} ${LIST_FILTER_COUNT_STALE}` : LIST_FILTER_COUNT}
         >
           {total.toLocaleString("ja-JP")}件
         </span>

@@ -990,3 +990,20 @@ body:has(
     animation: none;
   }
 }
+
+/*
+ * 絞り込みのバーの件数(ListFilterChipRow)が、読み込み中の一覧のものでない間。0.3 秒待ってから薄くする。
+ *
+ * transition の遅れではなく animation にするのは、デッキ一覧ではバーが一覧ごと作り直されるため。
+ * 作り直された要素は最初から薄い状態で描かれ、transition は働かない。
+ * 件数が届いたらクラスが外れ、その場で元の濃さになる(薄い数字から濃くなる途中を見せない)。
+ */
+.list-filter-count-stale {
+  animation: list-filter-count-dim 0.15s linear 0.3s forwards;
+}
+
+@keyframes list-filter-count-dim {
+  to {
+    opacity: 0.4;
+  }
+}

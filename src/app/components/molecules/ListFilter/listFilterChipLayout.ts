@@ -38,3 +38,18 @@ export const LIST_FILTER_CHIP_REMOVE_HIT =
   "relative before:absolute before:-left-3 before:-right-1.5 before:-top-0.5 before:content-['']";
 export const LIST_FILTER_CHIP_REMOVE_HIT_BELOW = "before:-bottom-2.5";
 export const LIST_FILTER_CHIP_REMOVE_HIT_FLUSH = "before:-bottom-0.5";
+
+/*
+ * 「絞り込み」の右の件数。3桁ぶんの幅を最初から取り、数字は右へ寄せる(「件」の位置が動かない)。
+ *
+ * 条件を変えるとチップが先に変わり、件数は読み込みのあとで変わる。幅を数字に任せると、桁が変わったとき
+ * (10件 → 4件)に、出たばかりのチップが遅れて横へ動く。4桁(1,234件)からは幅が伸びる。
+ * 3ch は数字3つ(tabular-nums なので同じ幅)、1em は「件」。
+ */
+export const LIST_FILTER_COUNT =
+  "min-w-[calc(3ch+1em)] shrink-0 text-right text-[11px] font-bold tabular-nums text-default-500";
+/*
+ * 前の条件の件数を出している間(読み込み中)。少し待ってから薄くする(globals.css)。
+ * すぐ薄くすると、一瞬で終わる読み込みのたびに件数が薄くなって戻り、ちらついて見える。
+ */
+export const LIST_FILTER_COUNT_STALE = "list-filter-count-stale";

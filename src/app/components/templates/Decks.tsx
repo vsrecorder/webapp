@@ -161,7 +161,7 @@ export default function TemplateDecks({
   );
   /*
    * 一覧の上に出す件数。最後に分かった件数を持ち続け、条件・タブ・並びを変えて読み込み直している間は
-   * 前の件数を薄く出す(loadState.totalCount が null の間)。読み込みのあいだ消すと、右に並ぶチップが
+   * 前の件数を残す(loadState.totalCount が null の間。長引けば薄くなる)。読み込みのあいだ消すと、右に並ぶチップが
    * 件数の幅だけ動く。件数を返さない古い上流では null のままで、何も出ない
    */
   const [lastTotal, setLastTotal] = useState<number | null>(loadState.totalCount ?? null);

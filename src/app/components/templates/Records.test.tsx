@@ -4,6 +4,7 @@ import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { LIST_FILTER_COUNT_STALE } from "@app/components/molecules/ListFilter/listFilterChipLayout";
 import TemplateRecords from "@app/components/templates/Records";
 
 import { RecordGetResponseType } from "@app/types/record";
@@ -367,7 +368,7 @@ describe("TemplateRecords の件数", () => {
     show({ ...initial, total_count: 7 });
 
     expect(status()?.textContent).toBe("7件");
-    expect(status()?.className).not.toContain("opacity-40");
+    expect(status()?.className).not.toContain(LIST_FILTER_COUNT_STALE);
   });
 
   it("件数を返さない上流では出さない", () => {
@@ -384,16 +385,16 @@ describe("TemplateRecords の件数", () => {
     expect(status()?.textContent).toBe("12件");
   });
 
-  it("条件を変えて読み込み直す間は前の件数を薄く出し、取れたら新しい件数にする", () => {
+  it("条件を変えて読み込み直す間は前の件数を残し、取れたら新しい件数にする", () => {
     show({ ...initial, total_count: 7 });
 
     fireEvent.click(screen.getByRole("button", { name: "「幕張」の条件を外す" }));
     expect(status()?.textContent).toBe("7件");
-    expect(status()?.className).toContain("opacity-40");
+    expect(status()?.className).toContain(LIST_FILTER_COUNT_STALE);
 
     act(() => reportTotals.all(40));
     expect(status()?.textContent).toBe("40件");
-    expect(status()?.className).not.toContain("opacity-40");
+    expect(status()?.className).not.toContain(LIST_FILTER_COUNT_STALE);
   });
 
   it("タブごとの件数を出す(戻ったタブは、取り直さずに前の件数を出す)", () => {
@@ -402,14 +403,14 @@ describe("TemplateRecords の件数", () => {
     fireEvent.click(screen.getByRole("tab", { name: "公式イベント" }));
     // まだ読み込み中のタブでは、前のタブの件数を薄く出す
     expect(status()?.textContent).toBe("7件");
-    expect(status()?.className).toContain("opacity-40");
+    expect(status()?.className).toContain(LIST_FILTER_COUNT_STALE);
 
     act(() => reportTotals.official(3));
     expect(status()?.textContent).toBe("3件");
-    expect(status()?.className).not.toContain("opacity-40");
+    expect(status()?.className).not.toContain(LIST_FILTER_COUNT_STALE);
 
     fireEvent.click(screen.getByRole("tab", { name: "すべて" }));
     expect(status()?.textContent).toBe("7件");
-    expect(status()?.className).not.toContain("opacity-40");
+    expect(status()?.className).not.toContain(LIST_FILTER_COUNT_STALE);
   });
 });

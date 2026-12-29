@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { LIST_FILTER_COUNT_STALE } from "@app/components/molecules/ListFilter/listFilterChipLayout";
 import TemplateDecks from "@app/components/templates/Decks";
 
 import { DecksInitialDataType } from "@app/types/deck";
@@ -395,7 +396,7 @@ describe("TemplateDecks の件数", () => {
 
     const status = header().getByRole("status");
     expect(status.textContent).toBe("2件");
-    expect(status.className).not.toContain("opacity-40");
+    expect(status.className).not.toContain(LIST_FILTER_COUNT_STALE);
   });
 
   it("件数を返さない上流では出さない", () => {
@@ -405,22 +406,22 @@ describe("TemplateDecks の件数", () => {
     expect(header().queryByRole("status")).toBeNull();
   });
 
-  it("一覧が通知した件数を出し、条件を変えて読み込み直す間は前の件数を薄く出す", () => {
+  it("一覧が通知した件数を出し、条件を変えて読み込み直す間は前の件数を残す", () => {
     window.history.replaceState(null, "", "/decks?usage=used");
     show();
     act(() => reportLoadState({ ...LOADED, totalCount: 12 }));
     expect(header().getByRole("status").textContent).toBe("12件");
-    expect(header().getByRole("status").className).not.toContain("opacity-40");
+    expect(header().getByRole("status").className).not.toContain(LIST_FILTER_COUNT_STALE);
 
     fireEvent.click(screen.getByRole("button", { name: "一覧の条件をクリア" }));
     // 作り直した一覧が読み込み中を通知する
     act(() => reportLoadState({ isInitialLoaded: false, isEmpty: false, hasItems: false, totalCount: null }));
     expect(header().getByRole("status").textContent).toBe("12件");
-    expect(header().getByRole("status").className).toContain("opacity-40");
+    expect(header().getByRole("status").className).toContain(LIST_FILTER_COUNT_STALE);
 
     act(() => reportLoadState({ ...LOADED, totalCount: 30 }));
     expect(header().getByRole("status").textContent).toBe("30件");
-    expect(header().getByRole("status").className).not.toContain("opacity-40");
+    expect(header().getByRole("status").className).not.toContain(LIST_FILTER_COUNT_STALE);
   });
 
   it("絞り込んで0件なら「0件」を出す", () => {

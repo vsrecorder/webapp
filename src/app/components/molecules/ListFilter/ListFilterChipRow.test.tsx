@@ -32,7 +32,7 @@ describe("件数", () => {
     expect(status.textContent).toBe("12件");
     // 絞り込みボタンの直後
     expect(status.previousElementSibling).toBe(screen.getByRole("button", { name: "絞り込み" }));
-    expect(status.className).not.toContain("opacity-40");
+    expect(status.className).not.toContain("list-filter-count-stale");
   });
 
   it("0件も出す。桁の多い件数は区切る", () => {
@@ -53,9 +53,22 @@ describe("件数", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("読み込み直している間は、前の件数を薄く出す(消すとチップが左右に動く)", () => {
+  it("読み込み直している間も、前の件数を残す(消すとチップが左右に動く)", () => {
     show({ total: 12, isTotalStale: true });
-    expect(screen.getByRole("status").className).toContain("opacity-40");
+
+    const status = screen.getByRole("status");
+    expect(status.textContent).toBe("12件");
+    // 薄くするのは少し待ってから(globals.css)。すぐ薄くすると、短い読み込みのたびにちらつく
+    expect(status.className).toContain("list-filter-count-stale");
+    expect(status.className).not.toContain("opacity-");
+  });
+
+  it("桁が変わってもチップが動かないよう、3桁ぶんの幅を取る(読み込み中も同じ)", () => {
+    for (const isTotalStale of [false, true]) {
+      show({ total: 4, isTotalStale });
+      expect(screen.getByRole("status").className).toContain("min-w-[calc(3ch+1em)]");
+      cleanup();
+    }
   });
 
   it("件数はチップより前に並ぶ", () => {

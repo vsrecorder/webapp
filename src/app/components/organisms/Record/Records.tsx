@@ -22,6 +22,7 @@ import { resolveRecordEventType, stepRecordPage } from "@app/utils/recordListPag
 import { RecordListFilter, recordListFilterKey } from "@app/utils/recordListFilter";
 import { RecordsTab } from "@app/utils/recordListPrefs";
 import { rememberRecordList } from "@app/utils/recordListShape";
+import { subscribeRecordChanges } from "@app/utils/recordSyncClient";
 import { REOPEN_MODAL_EVENT_TYPE, REOPEN_MODAL_RECORD_ID } from "@app/utils/recordModalReopen";
 import { writeSessionStorage } from "@app/utils/sessionStorageStore";
 import { useRecordListShape } from "@app/hooks/useRecordListShape";
@@ -202,16 +203,20 @@ export default function Records({
   const [initialStep] = useState(() =>
     initialPage ? stepRecordPage(initialPage, new Set(), "") : null,
   );
-  const [items, setItems] = useState<RecordType[]>(() => {
-    const appended = initialStep?.appended ?? [];
-    return limit !== 0 ? appended.slice(0, limit) : appended;
-  });
+  const [loadedItems, setLoadedItems] = useState<RecordType[]>(() => initialStep?.appended ?? []);
   const [nextCursor, setNextCursor] = useState<string>(() => initialStep?.nextCursor ?? "");
-  const [hasMore, setHasMore] = useState(() => {
-    if (!initialStep) return true;
-    if (limit !== 0 && initialStep.appended.length >= limit) return false;
-    return initialStep.hasNext;
-  });
+  // 読み込んだ分の先に、続きのページがあるか
+  const [hasNext, setHasNext] = useState(() => initialStep?.hasNext ?? true);
+  /*
+   * 一覧に出す記録と、まだ読める続きがあるか。limit(ダッシュボードの「最近の記録」)があるときは
+   * その件数で打ち切る。読み込んだ分は切り捨てずに持っておき、出す直前に切る
+   * (記録を消したときに、次の記録で埋められるように)
+   */
+  const items = useMemo(
+    () => (limit !== 0 ? loadedItems.slice(0, limit) : loadedItems),
+    [loadedItems, limit],
+  );
+  const hasMore = hasNext && !(limit !== 0 && loadedItems.length >= limit);
   // 絞り込みに当たる記録の件数(上流が先頭のページでだけ返す total_count)。分からなければ null
   const [totalCount, setTotalCount] = useState<number | null>(() => initialPage?.total_count ?? null);
   const [isInitialLoaded, setIsInitialLoaded] = useState(initialStep !== null);
@@ -268,6 +273,34 @@ export default function Records({
   const loadedIdsRef = useRef<Set<string>>(
     new Set(initialStep?.appended.map((r) => r.data.id)),
   );
+  // 表示中に削除された記録の ID。消す前に始めた取得の結果に入っていても、一覧へ戻さない
+  const deletedIdsRef = useRef<Set<string>>(new Set());
+
+  /*
+   * 記録が削除されたら、一覧からも取り除く(知らせるのは記録カード。utils/recordSyncClient)。
+   * カードは自分の表示を消すだけなので、残しておくと最後の1件を消しても0件とみなされず、
+   * 空の案内も出ない何も無い画面になる。消した記録の月の見出しと、バーの件数も残る。
+   */
+  useEffect(
+    () =>
+      subscribeRecordChanges((recordId, record) => {
+        if (record !== null || deletedIdsRef.current.has(recordId)) return;
+        deletedIdsRef.current.add(recordId);
+
+        // この一覧に読み込んでいた記録なら、件数からも引く
+        if (loadedIdsRef.current.has(recordId)) {
+          setTotalCount((prev) => (prev === null ? null : Math.max(0, prev - 1)));
+        }
+        loadedIdsRef.current.add(recordId);
+        setLoadedItems((prev) =>
+          prev.some((item) => item.data.id === recordId)
+            ? prev.filter((item) => item.data.id !== recordId)
+            : prev,
+        );
+      }),
+    [],
+  );
+
   /*
    * 再開が済むまで画面全体をローディングで覆う（デッキ一覧の再開時と同じ共通フック）。
    *
@@ -328,18 +361,20 @@ export default function Records({
 
   /*
    * 続きを読み込んでいる最中か。読み込みの「要求」は state ではなく条件から導く:
-   * 初回の読み込み・対象カードを探すための自動読み込み・「更に読み込む」の押下のいずれかで、
-   * 読める続きがあり(hasMore)、1ページ目の取り直し中でない間。
+   * 初回の読み込み・対象カードを探すための自動読み込み・「更に読み込む」の押下・読み込んだ分が
+   * すべて削除されたときのいずれかで、読める続きがあり(hasMore)、1ページ目の取り直し中でない間。
    * 下の effect はこれが立っている間、次のページを取って一覧に足す。足し終えると
    * (nextCursor が進むので)条件を見直し、まだ立っていれば次のページを取る。
    *
    * 続きの有無は BFF が付ける has_next で決める(以前は2ページ目を先読みして判定していたので、
-   * 表示のたびに往復が1つ余計に走っていた)。limit(ダッシュボードの「最近の記録」)が
-   * あるときはその件数で打ち切る。
+   * 表示のたびに往復が1つ余計に走っていた)。
    */
+  // 読み込んだ分がすべて削除されたが、続きがある(取得に失敗したら、取り直しは利用者に任せる)
+  const allDeletedPending = loadedItems.length === 0 && !error;
   const isLoading =
-    !isRefreshing && hasMore && (!isInitialLoaded || autoLoadPending || manualLoadPending);
-  const itemCount = items.length;
+    !isRefreshing &&
+    hasMore &&
+    (!isInitialLoaded || autoLoadPending || manualLoadPending || allDeletedPending);
 
   useEffect(() => {
     if (!isLoading) return;
@@ -354,17 +389,10 @@ export default function Records({
 
         const step = stepRecordPage(page, loadedIdsRef.current, nextCursor);
 
-        let appended = step.appended;
-        let more = step.hasNext;
-        if (limit !== 0 && itemCount + appended.length >= limit) {
-          appended = appended.slice(0, Math.max(0, limit - itemCount));
-          more = false;
-        }
-
-        for (const record of appended) loadedIdsRef.current.add(record.data.id);
-        setItems((prev) => [...prev, ...appended]);
+        for (const record of step.appended) loadedIdsRef.current.add(record.data.id);
+        setLoadedItems((prev) => [...prev, ...step.appended]);
         setNextCursor(step.nextCursor);
-        setHasMore(more);
+        setHasNext(step.hasNext);
       })
       .catch((error) => {
         if (cancelled) return;
@@ -380,7 +408,7 @@ export default function Records({
     return () => {
       cancelled = true;
     };
-  }, [isLoading, apiEventType, deck_id, nextCursor, limit, itemCount, filterQuery]);
+  }, [isLoading, apiEventType, deck_id, nextCursor, filterQuery]);
 
   // 「更に読み込む」と、失敗後の再読み込み。読み込み中・取り直し中・続きが無いときは何もしない
   const loadMore = () => {
@@ -400,14 +428,17 @@ export default function Records({
         const page = await fetchRecords(apiEventType, deck_id, "", filterQuery);
         if (cancelled) return;
 
-        if (page.total_count !== undefined) setTotalCount(page.total_count);
-
-        const step = stepRecordPage(page, new Set(), "");
-        const appended = limit !== 0 ? step.appended.slice(0, limit) : step.appended;
-        loadedIdsRef.current = new Set(appended.map((r) => r.data.id));
-        setItems(appended);
+        const step = stepRecordPage(page, deletedIdsRef.current, "");
+        // 取り直しの間に削除された記録がまだ入っていたら、件数からも引く
+        const deletedCount = page.records.length - step.appended.length;
+        if (page.total_count !== undefined) setTotalCount(page.total_count - deletedCount);
+        loadedIdsRef.current = new Set([
+          ...step.appended.map((r) => r.data.id),
+          ...deletedIdsRef.current,
+        ]);
+        setLoadedItems(step.appended);
         setNextCursor(step.nextCursor);
-        setHasMore(limit !== 0 && appended.length >= limit ? false : step.hasNext);
+        setHasNext(step.hasNext);
         setError(false);
       } catch (error) {
         // 取り直しに失敗しても、サーバで取った1ページ目は出ているのでそのまま残す
@@ -420,7 +451,7 @@ export default function Records({
     return () => {
       cancelled = true;
     };
-  }, [isRefreshing, apiEventType, deck_id, limit, filterQuery]);
+  }, [isRefreshing, apiEventType, deck_id, filterQuery]);
 
   // 対象カードを探し始める時点から覆う(自動追加読み込みの間も含む)。
   // 見つかったときはカード側の handleReopenComplete が(モーダルが開き切るまで残して)外し、

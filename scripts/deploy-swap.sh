@@ -50,8 +50,10 @@ FLAG=$FLAG_DIR/webapp-standby
 # (nginx をコンテナで動かす試験では、nginx から見たパスが FLAG と違うので分けてある)
 NGINX_SITE=${DEPLOY_NGINX_SITE:-/etc/nginx/sites-enabled/vsrecorder.mobi}
 NGINX_FLAG=${DEPLOY_NGINX_FLAG:-$FLAG}
-# 控えのログの控え。控えのログ(docker logs)はコンテナと一緒に消えるので、消す前に直近の分をここへ写す。
+# 控えのログの控え。消す前に、控えの直近の分をここへ写す。
 # 入れ替えのあいだの要求は控えが処理しているので、反映直後のエラーを調べるときはここも見る。
+# (ログは journald にも残る(journalctl -t webapp)。本体と控えは同じ tag なので、
+# 控えの分だけ見るなら journalctl -t webapp CONTAINER_NAME=webapp-webapp-standby-1)
 STANDBY_LOG=$FLAG_DIR/webapp-standby.last.log
 #
 # 切り替えてから止めるまでに待つ秒数(応答の途中の要求を終わらせる)。

@@ -5,15 +5,12 @@ import {
   getCityleagueWinnersInTerm,
   termWinnerDecksSentence,
 } from "@app/utils/cityleagueWinner";
-import { getCityleagueResultByOfficialEventId } from "@app/utils/cityleague";
 import { getJson } from "@app/utils/coreApi";
 import { getDeckArchetypesByCodes } from "@app/utils/deckArchetypeServer";
 import { getDeckSummaries } from "@app/utils/deckSummaryServer";
 
-import { CityleagueResultType } from "@app/types/cityleague_result";
 import { OfficialEventType } from "@app/types/official_event";
 
-vi.mock("@app/utils/cityleague", () => ({ getCityleagueResultByOfficialEventId: vi.fn() }));
 vi.mock("@app/utils/coreApi", () => ({ getJson: vi.fn(), LIST_REVALIDATE_SECONDS: 300 }));
 vi.mock("@app/utils/deckArchetypeServer", () => ({ getDeckArchetypesByCodes: vi.fn() }));
 vi.mock("@app/utils/deckSummaryServer", () => ({ getDeckSummaries: vi.fn() }));
@@ -26,17 +23,25 @@ const RESULTS: Record<number, { schedule: string; code: string; player: string }
 
 const events = Object.keys(RESULTS).map((id) => ({ id: Number(id) })) as OfficialEventType[];
 
+// core-apiserver の /cityleague_results/winners?official_event_ids=… の応答(並べたイベントの1位だけ)
+function winnersResponse(ids: number[]) {
+  const winners = ids
+    .filter((id) => RESULTS[id])
+    .map((id) => ({
+      official_event_id: id,
+      cityleague_schedule_id: RESULTS[id].schedule,
+      player_name: RESULTS[id].player,
+      deck_code: RESULTS[id].code,
+    }));
+  return { count: winners.length, winners };
+}
+
+function idsOf(url: string): number[] {
+  return new URL(url, "http://core").searchParams.get("official_event_ids")!.split(",").map(Number);
+}
+
 function mockSources({ archetypesFail = false } = {}) {
-  vi.mocked(getCityleagueResultByOfficialEventId).mockImplementation(
-    async (id: number) =>
-      ({
-        cityleague_schedule_id: RESULTS[id].schedule,
-        results: [
-          { rank: 1, player_name: RESULTS[id].player, deck_code: RESULTS[id].code },
-          { rank: 2, player_name: "準優勝", deck_code: "OTHER1-OTHER2-OTHER3" },
-        ],
-      }) as unknown as CityleagueResultType,
-  );
+  vi.mocked(getJson).mockImplementation(async (url: string) => winnersResponse(idsOf(url)) as never);
   vi.mocked(getDeckSummaries).mockResolvedValue({
     "gLHng9-cjxplA-gQPggn": { mainPokemon: ["ドラパルトex"] },
     "OLD111-OLD222-OLD333": { mainPokemon: ["ケーシィ", "ユンゲラー"] },
@@ -86,6 +91,76 @@ describe("getCityleagueWinners", () => {
 
     expect(winners[1115321].deckName).toBe("ドラパルトex");
     expect(winners[952758].deckName).toBe("ケーシィ・ユンゲラー");
+  });
+
+  // 以前は大会ごとに入賞者つきの結果を引いていた(大会ページ1枚で7回ほど、トップで100回)
+  it("優勝者を1回の要求で引き、ID は重複を除いて昇順に並べる", async () => {
+    mockSources();
+    const shuffled = [{ id: 1115321 }, { id: 952758 }, { id: 1115321 }] as OfficialEventType[];
+
+    await getCityleagueWinners(shuffled);
+
+    expect(getJson).toHaveBeenCalledTimes(1);
+    expect(getJson).toHaveBeenCalledWith(
+      "/api/v1beta/cityleague_results/winners?official_event_ids=952758,1115321",
+      300,
+    );
+  });
+
+  it("core-apiserver の上限(100件)を超える大会は、100件ずつに分けて引く", async () => {
+    mockSources();
+    const many = Array.from({ length: 205 }, (_, i) => ({ id: 2000000 + i })) as OfficialEventType[];
+
+    await getCityleagueWinners(many);
+
+    expect(getJson).toHaveBeenCalledTimes(3);
+    const sizes = vi.mocked(getJson).mock.calls.map(([url]) => idsOf(url as string).length);
+    expect(sizes).toEqual([100, 100, 5]);
+  });
+
+  it("大会が無ければ要求しない", async () => {
+    mockSources();
+
+    expect(await getCityleagueWinners([])).toEqual({});
+    expect(getJson).not.toHaveBeenCalled();
+  });
+
+  it("結果の無い大会は含めない", async () => {
+    mockSources();
+    const winners = await getCityleagueWinners([...events, { id: 999999 }] as OfficialEventType[]);
+
+    expect(Object.keys(winners).map(Number).sort((a, b) => a - b)).toEqual([952758, 1115321]);
+  });
+
+  it("同じ大会に1位が2行あっても、先頭の1人だけを使う", async () => {
+    mockSources();
+    vi.mocked(getJson).mockResolvedValue({
+      count: 2,
+      winners: [
+        { official_event_id: 952758, cityleague_schedule_id: "2026s4", player_name: "むかし", deck_code: "OLD111-OLD222-OLD333" },
+        { official_event_id: 952758, cityleague_schedule_id: "2026s4", player_name: "二人目", deck_code: "OTHER1-OTHER2-OTHER3" },
+      ],
+    } as never);
+
+    const winners = await getCityleagueWinners([{ id: 952758 }] as OfficialEventType[]);
+
+    expect(winners[952758].playerName).toBe("むかし");
+    expect(getDeckSummaries).toHaveBeenCalledWith(["OLD111-OLD222-OLD333"]);
+  });
+
+  it("取れなかったとき(無応答・この指定が入る前の 400)は空を返し、カード内訳も引かない", async () => {
+    mockSources();
+    vi.mocked(getJson).mockRejectedValue(new Error("400"));
+
+    expect(await getCityleagueWinners(events)).toEqual({});
+    expect(getDeckSummaries).not.toHaveBeenCalled();
+  });
+
+  it("形の違う応答は、優勝者が無いものとして扱う", async () => {
+    mockSources();
+    vi.mocked(getJson).mockResolvedValue({ error: "unexpected" } as never);
+
+    expect(await getCityleagueWinners(events)).toEqual({});
   });
 });
 

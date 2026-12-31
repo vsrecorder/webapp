@@ -130,9 +130,12 @@ RUN --mount=type=bind,from=runtime,source=/nodejs/bin/node,target=/tmp/runtime-n
 # 更新は Dependabot の PR で受ける(.github/dependabot.yml の /docker/pm2)。
 # 手で上げるときは docker/pm2 で package.json の版を書き換え、`npm install --package-lock-only`。
 #
-# package.json の overrides の semver は、範囲の解析の ReDoS(GHSA-rfgr-cjwv-66j6)への対応。
-# pm2 は最新の 7.1.4 でも semver を 7.7.2 に固定していて、pm2 を上げても直らないので上書きしている。
-# pm2 が修正済みの版(7.8.6 以上)を指定するようになったら、overrides を消して lock を作り直す。
+# package.json の overrides は、pm2 の依存の脆弱性への対応。pm2 は最新の 7.1.4 でも下の3つを
+# 修正前の版に固定していて、pm2 を上げても直らないので上書きしている。
+#   semver  7.8.6 以上  範囲の解析の ReDoS(GHSA-rfgr-cjwv-66j6)
+#   ws      8.23.2 以上 細工したフレームでの停止・メモリの枯渇(GHSA-w7p6-25gg-jppr、GHSA-rx28-c24h-x234)
+#   js-yaml 4.3.3 以上  細工した YAML での CPU・メモリの枯渇(GHSA-2xrw-5p2q-h55j)
+# pm2 が修正済みの版を指定するようになったものから、overrides の行を消して lock を作り直す。
 #
 # アプリの依存は pnpm に移したが(2026-11-30)、ここは npm のまま残している。
 # pm2 はアプリから import しない独立した道具で、本番の pid 1 として動く。pnpm にすると node_modules が

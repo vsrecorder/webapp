@@ -50,7 +50,8 @@ export type CityleagueWinnerType = {
   deckName: string;
 };
 
-// GET /api/v1beta/cityleague_results/winners の1件。期間内の大会の優勝者(1位)だけが返る
+// GET /api/v1beta/cityleague_results/winners の1件。期間内(from_date・to_date)か、並べたイベント(official_event_ids)の
+// 優勝者(1位)だけが返る
 export type CityleagueResultWinnerType = {
   official_event_id: number;
   cityleague_schedule_id: string;

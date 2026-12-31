@@ -5,9 +5,7 @@ import {
   CityleagueWinnerType,
 } from "@app/types/cityleague_result";
 import { OfficialEventType } from "@app/types/official_event";
-import { getCityleagueResultByOfficialEventId } from "@app/utils/cityleague";
 import { DateWinnerDeck, summarizeDateWinners } from "@app/utils/cityleagueDateShare";
-import { mapWithConcurrency } from "@app/utils/concurrency";
 import { getJson, LIST_REVALIDATE_SECONDS } from "@app/utils/coreApi";
 import { toJSTDateString } from "@app/utils/date";
 import { DeckArchetypeMap, DeckArchetypeType } from "@app/types/deck_archetype";
@@ -19,8 +17,14 @@ import {
 import { getDeckArchetypesByCodes } from "@app/utils/deckArchetypeServer";
 import { getDeckSummaries } from "@app/utils/deckSummaryServer";
 
-// core-apiserver への同時要求数。1件は DB 参照だけで軽い。
-const RESULT_CONCURRENCY = 10;
+// core-apiserver の /cityleague_results/winners が1回に受け付けるイベントIDの数(official_event_ids の上限)
+const WINNERS_BY_IDS_MAX = 100;
+
+function chunk<T>(items: T[], size: number): T[][] {
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += size) chunks.push(items.slice(i, i + size));
+  return chunks;
+}
 
 // 各イベントの優勝者と、その優勝デッキの呼び名を引く。
 // 一覧ハブの各行に「優勝：○○ex(△△型)（□□選手）」を添えるためのもので、
@@ -31,37 +35,60 @@ const RESULT_CONCURRENCY = 10;
 // 未分類のデッキはカード構成から求めた主なポケモン。以前は一覧だけ主なポケモンで呼んでいたため、
 // 個別ページの「ドラパルトex(カーストボム型)」が一覧では「ドラパルトex」になるなど食い違っていた。
 //
-// 結果は個別ページと同じ取得関数(24時間キャッシュ)で引くため、個別ページ側と二重には取りに行かない。
-// イベント単位の取得失敗はそのイベントを省くに留め、全体は落とさない。分類が取れなかったとき
-// (バトラボの無応答・索引への取り込み待ち)は主なポケモンで呼ぶ。
+// 優勝者は core-apiserver の /cityleague_results/winners?official_event_ids=… で、1位だけを1回で受け取る。
+// 以前はイベントごとに入賞者つきの結果(getCityleagueResultByOfficialEventId)を引いていて、大会ページ1枚で
+// 関連リンクの7回ほど、シティリーグのトップでは最新100大会の100回の往復と、入賞者全員ぶんの読み込みになっていた。
+// 2026-12-30 に AI クローラが大会ページへ集中したとき、webapp のワーカーが落ちて接続が切れた。
+//
+// ID は重複を除いて昇順に並べる。同じ大会の組み合わせなら並び順が違っても同じ URL になり、キャッシュに当たる。
+// 取れなかったとき(core-apiserver の無応答・この指定が入る前の 400)は、優勝者の無い一覧として空を返す。
+// 分類が取れなかったとき(バトラボの無応答・索引への取り込み待ち)は主なポケモンで呼ぶ。
 export async function getCityleagueWinners(
   events: OfficialEventType[],
 ): Promise<Record<number, CityleagueWinnerType>> {
-  const results = await mapWithConcurrency(events, RESULT_CONCURRENCY, (event) =>
-    getCityleagueResultByOfficialEventId(event.id).catch(() => null),
+  const ids = [...new Set(events.map((event) => event.id))].sort((a, b) => a - b);
+  if (ids.length === 0) return {};
+
+  const responses = await Promise.all(
+    chunk(ids, WINNERS_BY_IDS_MAX).map((part) =>
+      getJson<CityleagueResultGetWinnersResponseType>(
+        `/api/v1beta/cityleague_results/winners?official_event_ids=${part.join(",")}`,
+        // 結果は取り込みの途中で増えるので、個別ページの結果(getCityleagueResultByOfficialEventId)と同じ長さで持つ
+        LIST_REVALIDATE_SECONDS,
+      ).catch(() => null),
+    ),
   );
 
-  const winners = events.flatMap((event, index) => {
-    const result = results[index];
-    const winner = result?.results.find((entry) => entry.rank === 1);
-    return winner
-      ? [
-          {
-            eventId: event.id,
-            winner,
-            hasArchetype: isDeckArchetypeSeason(result?.cityleague_schedule_id),
-          },
-        ]
-      : [];
-  });
+  const winners: { eventId: number; playerName: string; deckCode: string; hasArchetype: boolean }[] = [];
+  const seen = new Set<number>();
+
+  for (const response of responses) {
+    // 形の違う応答は、優勝者が無いものとして扱う
+    const rows = Array.isArray(response?.winners) ? response.winners : [];
+
+    for (const row of rows) {
+      // 同じ大会に1位が2行あっても(取り込みの不整合)、先頭の1人だけを使う
+      if (seen.has(row.official_event_id)) continue;
+      seen.add(row.official_event_id);
+
+      winners.push({
+        eventId: row.official_event_id,
+        playerName: row.player_name,
+        deckCode: row.deck_code,
+        hasArchetype: isDeckArchetypeSeason(row.cityleague_schedule_id),
+      });
+    }
+  }
+
+  if (winners.length === 0) return {};
 
   // 分類が付くのは 2027 シーズン以降の大会だけ。それより前のデッキコードは照会しない
   const archetypeCodes = winners
-    .filter(({ hasArchetype, winner }) => hasArchetype && !!winner.deck_code)
-    .map(({ winner }) => winner.deck_code);
+    .filter(({ hasArchetype, deckCode }) => hasArchetype && !!deckCode)
+    .map(({ deckCode }) => deckCode);
 
   const [summaries, archetypes] = await Promise.all([
-    getDeckSummaries(winners.map(({ winner }) => winner.deck_code)),
+    getDeckSummaries(winners.map(({ deckCode }) => deckCode)),
     archetypeCodes.length > 0
       ? getDeckArchetypesByCodes(archetypeCodes).catch((): DeckArchetypeMap => ({}))
       : Promise.resolve<DeckArchetypeMap>({}),
@@ -69,13 +96,10 @@ export async function getCityleagueWinners(
 
   const byEventId: Record<number, CityleagueWinnerType> = {};
 
-  for (const { eventId, winner, hasArchetype } of winners) {
+  for (const { eventId, playerName, deckCode, hasArchetype } of winners) {
     byEventId[eventId] = {
-      playerName: winner.player_name,
-      deckName: deckDisplayName(
-        hasArchetype ? archetypes[winner.deck_code] : undefined,
-        summaries[winner.deck_code],
-      ),
+      playerName,
+      deckName: deckDisplayName(hasArchetype ? archetypes[deckCode] : undefined, summaries[deckCode]),
     };
   }
 
@@ -96,8 +120,8 @@ const NO_TERM_WINNERS: CityleagueTermWinners = { byEventId: {}, decks: [] };
  * 期間内の大会の優勝者と、その優勝デッキの呼び名を引く。
  * 開催月・シーズン・環境のまとめ(数百件の大会が並ぶ)の各行に「優勝：…」を添えるためのもの。
  *
- * getCityleagueWinners は大会ごとに入賞者(16人ぶん)を引くので、数百件のまとめには使えない。
- * こちらは core-apiserver の /cityleague_results/winners で、期間の1位だけを1回で受け取る。
+ * getCityleagueWinners と同じ core-apiserver の /cityleague_results/winners を、期間で引く。
+ * まとめは数百件の大会が並ぶので、ID を並べる代わりに期間の1位を1回で受け取る。
  *
  * デッキの呼び名は、バトラボ(vslab)の分類で付ける(100 件ずつの一括照会)。分類が付くのは
  * 2027 シーズン以降の大会だけなので、それより前の期間・大会には優勝の行そのものを出さない。

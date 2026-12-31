@@ -30,17 +30,27 @@ services:
     memswap_limit: 1024m
     mem_reservation: 256m
     #
-    # docker logs の上限。本番ホストの Docker は既定のまま(json-file・上限なし、/etc/docker/daemon.json なし)で、
-    # 指定しないとコンテナを作り直すまでログが無制限に溜まる。
-    # 平常時は 25 分で約 2.4KB(2026-11-29 の本番)なので、普段は 1 ファイル目すら埋まらない。
-    # 上限が効くのは、エラーが大量に出続ける障害のとき(古い方から捨てられる)。
-    # pm2 はファイルへ書かない設定にしてあるので(ecosystem.config.cjs の out_file)、ログはここだけ。
+    # ログの出し先。pm2 はファイルへ書かない設定にしてあるので(ecosystem.config.cjs の out_file)、
+    # アプリの標準出力・標準エラーと pm2 自身の記録(ワーカーの再起動とその理由)はここだけに出る。
+    #
+    # 以前は json-file(10m×5)だったが、json-file のログはコンテナと一緒に消える。make deploy・
+    # make swap はコンテナを作り直すので、デプロイのたびにそれまでのログが無くなっていた。
+    # 2026-12-30 に AI クローラの集中でワーカーが落ちて接続が切れたとき(nginx の error.log の
+    # "upstream prematurely closed connection"・deploying.html の 503)、落ちた理由(メモリの上限か、
+    # ヒープ切れか、例外か)を読もうとしたが、翌日のデプロイで消えていて確かめられなかった。
+    # core-apiserver・バトラボと同じく journald に出し、ホストに残す。
+    #
+    # 読み方: journalctl -t webapp(本体・控えとも同じ tag)。docker logs もこれまでどおり使える(journald から読む)。
+    # 古いものは journald が上限(/etc/systemd/journald.conf の SystemMaxUse。既定はディスクの 10%、
+    # 最大 4GiB)で消す。平常時は 25 分で約 2.4KB(2026-11-29 の本番)と少ない。
+    # journald は 1 つのサービス(docker)から 30 秒に 10,000 行を超えると超えた分を捨てる
+    # (RateLimitBurst の既定)。エラーが大量に出続ける障害のときは、json-file の上限と同じく一部が欠ける。
+    # 変えた設定は、次にコンテナを作り直したとき(make deploy)から効く。
     #
     logging:
-      driver: json-file
+      driver: journald
       options:
-        max-size: "10m"
-        max-file: "5"
+        tag: webapp
     #
     # 応答できる状態になったかの判定。
     #

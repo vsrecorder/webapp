@@ -201,11 +201,19 @@ make restart   # 再起動
 
 - 新しい版が起動しない・API に届かないときは、控えの段階で止まります。本体には触らないので、利用者にはいまの版が出続けます。
 - 入れ替えのあいだは本体と控えが同時に動くので、空きメモリが 700MB 無いと始めません。
-- 入れ替えのあいだの要求は控えが処理します。控えのログはコンテナと一緒に消えるので、直近の分を
+- 入れ替えのあいだの要求は控えが処理します。控えの直近のログは、消す前に
   `/run/vsrecorder-deploy/webapp-standby.last.log` に写してあります（反映直後のエラーを調べるときはここも見る）。
 - 本体が立たずに止まったときは、控えが応答を続けています。原因を直して `make deploy`（または `make swap`）を流し直すと、本体の作り直しから続けます。
 - 切り戻しは、戻し先のイメージに `latest` を付け直して `make swap`（`make deploy` は pull で `latest` を上書きするので使わない）。
 - `docker compose up -d` を直接流すと、控えを使わずにその場で作り直します（そのあいだ 503）。急いで止めたい機能のフラグなど、速さを優先するときだけ。
+
+ログ（アプリの標準出力・標準エラーと、pm2 のワーカーの再起動とその理由）は journald に出ていて、デプロイでコンテナを作り直しても残ります。
+
+```bash
+journalctl -t webapp --since "2026-12-30 06:00"                        # 本体と控えの両方
+journalctl -t webapp CONTAINER_NAME=webapp-webapp-standby-1            # 控えの分だけ
+journalctl -t webapp -o cat | grep "PM2 log" | grep -v "online\|starting" # ワーカーが落ちた・再起動した記録
+```
 
 実行用イメージはディストロレス（`gcr.io/distroless/nodejs26-debian13`）で、シェルも `wget` も `ps` も入っていません。
 

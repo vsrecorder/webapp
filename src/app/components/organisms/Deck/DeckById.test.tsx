@@ -36,7 +36,8 @@ vi.mock("@app/components/organisms/Share/PanelShareModal", () => ({
   default: () => null,
 }));
 vi.mock("@app/components/organisms/Deck/Modal/CreateDeckCodeModal", () => ({
-  default: () => null,
+  default: ({ isOpen, deckcode }: { isOpen: boolean; deckcode: { code: string } | null }) =>
+    isOpen ? <div>作成モーダル:{deckcode?.code ?? "元なし"}</div> : null,
 }));
 vi.mock("@app/components/molecules/KizunaDeckSprites", () => ({ default: () => null }));
 vi.mock("@app/components/molecules/PinnedBar", () => ({
@@ -480,8 +481,8 @@ describe("DeckById の見せられないデッキ", () => {
 });
 
 /*
- * このページは見るための画面にしている。記録する・新バージョン・編集・その他(アーカイブ・削除)と
- * ページのURLのコピーは置かない(デッキ一覧から開くモーダルで行う)。
+ * 記録する・編集・その他(アーカイブ・削除)とページのURLのコピーは置かない
+ * (デッキ一覧から開くモーダルで行う)。新しいバージョンの作成だけは「デッキ」のカードからできる。
  */
 describe("DeckById の並び", () => {
   it("操作のボタンとページのURLのコピーは出さない", async () => {
@@ -491,7 +492,7 @@ describe("DeckById の並び", () => {
     await respondUsage(Response.json(USAGE));
     await screen.findByLabelText("20戦 11勝 9敗");
 
-    for (const label of ["記録する", "新バージョン", "編集", "その他"]) {
+    for (const label of ["記録する", "編集", "その他"]) {
       expect(screen.queryByRole("button", { name: label })).toBeNull();
     }
     expect(screen.queryByText(/ページのURL/)).toBeNull();
@@ -515,5 +516,58 @@ describe("DeckById の並び", () => {
     const deckHeading = screen.getByText("デッキ");
     expect(after(record, deckHeading)).toBe(true);
     expect(after(deckHeading, screen.getByText("対戦分析"))).toBe(true);
+  });
+});
+
+/*
+ * 「デッキ」のカードから新しいバージョンを作る。モーダルには、選んでいるバージョンを
+ * 元(差分・タグ・アイコンの引き継ぎ元)として渡す。
+ */
+describe("DeckById の新しいバージョンの作成", () => {
+  const version = (id: string, code: string) => ({
+    id,
+    code,
+    created_at: "2026-12-01T12:00:00+09:00",
+    deck_id: "d1",
+    memo: "",
+    tags: [],
+    pokemon_sprites: [],
+  });
+  const V2 = version("c2", "code-2");
+  const V1 = version("c1", "code-1");
+
+  // renderId は1回ずつ変える。同じものを使うと「戻る操作での使い回し」と見なされ、取り直しが走る
+  let renders = 0;
+  function renderVersions(deck: object, deckcodes: object[]) {
+    vi.stubGlobal(
+      "fetch",
+      // バージョンごとの戦績・相手デッキの分析など。ここでは中身を見ないので「取れなかった」で返す
+      vi.fn(async () => new Response("{}", { status: 404 })),
+    );
+    renderDeck(new Map(), {
+      ...initialData(`render-create-${++renders}`),
+      deck: { ...DECK, ...deck },
+      deckcodes,
+    } as unknown as DeckDetailInitialDataType);
+  }
+  const click = (name: string | RegExp) =>
+    act(async () => screen.getByRole("button", { name }).click());
+
+  it("選んでいるバージョンを元に、作成のモーダルを開く", async () => {
+    renderVersions({ latest_deck_code: V2 }, [V2, V1]);
+    expect(screen.queryByText(/作成モーダル/)).toBeNull();
+
+    await click(/Ver\.1/);
+    await click("このバージョンから新しく作成");
+
+    expect(screen.getByText("作成モーダル:code-1")).toBeTruthy();
+  });
+
+  it("最新を選んでいるときは、最新を元に開く", async () => {
+    renderVersions({ latest_deck_code: V2 }, [V2, V1]);
+
+    await click("このバージョンから新しく作成");
+
+    expect(screen.getByText("作成モーダル:code-2")).toBeTruthy();
   });
 });

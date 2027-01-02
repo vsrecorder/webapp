@@ -96,6 +96,7 @@ function renderPanel(props: Partial<React.ComponentProps<typeof DeckVersionPanel
   );
 }
 
+const CREATE = "このバージョンから新しく作成";
 const chip = (name: RegExp) => screen.getByRole("button", { name });
 
 afterEach(() => {
@@ -195,12 +196,75 @@ describe("DeckVersionPanel", () => {
     expect(screen.getByText("2バージョン")).toBeTruthy();
   });
 
+  it("選んでいるバージョンを元に、新しいバージョンを作れる", () => {
+    const onCreateVersion = vi.fn();
+    renderPanel({ onCreateVersion });
+
+    fireEvent.click(screen.getByRole("button", { name: CREATE }));
+    expect(onCreateVersion).toHaveBeenLastCalledWith(V3);
+
+    fireEvent.click(chip(/Ver\.1/));
+    fireEvent.click(screen.getByRole("button", { name: CREATE }));
+    expect(onCreateVersion).toHaveBeenLastCalledWith(V1);
+  });
+
+  it("アーカイブ済みのデッキでは、新しいバージョンを作る入口を出さない", () => {
+    renderPanel({ isArchived: true, onCreateVersion: vi.fn() });
+
+    expect(screen.getByText("画像:code-3")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: CREATE })).toBeNull();
+  });
+
+  it("古いバージョンを選んだまま新しいバージョンを作ったら、作ったものに切り替わる", () => {
+    const { rerender } = renderPanel();
+    fireEvent.click(chip(/Ver\.1/));
+    expect(screen.getByText("画像:code-1")).toBeTruthy();
+
+    const V4 = version("c4", "code-4");
+    rerender(
+      <DeckVersionPanel
+        deckId="d1"
+        deckSprites={[]}
+        latest={V4}
+        deckcodes={[V4, ...ALL]}
+        userId="u1"
+        isArchived={false}
+      />,
+    );
+
+    expect(screen.getByText("画像:code-4")).toBeTruthy();
+    expect(chip(/Ver\.4/).getAttribute("aria-pressed")).toBe("true");
+    expect(chip(/Ver\.1/).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByText("4バージョン")).toBeTruthy();
+  });
+
+  it("同じ最新バージョンを取り直しただけなら、選んでいるバージョンはそのまま", () => {
+    const { rerender } = renderPanel();
+    fireEvent.click(chip(/Ver\.1/));
+
+    rerender(
+      <DeckVersionPanel
+        deckId="d1"
+        deckSprites={[]}
+        latest={{ ...V3 }}
+        deckcodes={[{ ...V3 }, V2, V1]}
+        userId="u1"
+        isArchived={false}
+      />,
+    );
+
+    expect(screen.getByText("画像:code-1")).toBeTruthy();
+  });
+
   it("バージョンの無いデッキでは、最初のバージョンを作る案内を出す", () => {
     const onCreateVersion = vi.fn();
     renderPanel({ latest: null, deckcodes: [], onCreateVersion });
 
     fireEvent.click(screen.getByText("デッキのバージョンを作成しよう"));
     expect(onCreateVersion).toHaveBeenCalledTimes(1);
+    // 元にするバージョンは無い(押したときのイベントなどを渡さない)
+    expect(onCreateVersion).toHaveBeenCalledWith();
+    expect(screen.queryByRole("button", { name: CREATE })).toBeNull();
     expect(screen.queryByRole("button", { name: /Ver\./ })).toBeNull();
   });
 

@@ -7,9 +7,10 @@ import { LuTag } from "react-icons/lu";
 
 import TagSelector from "@app/components/organisms/Tag/TagSelector";
 
+import { useAccordionMotion } from "@app/hooks/useAccordionMotion";
+
 import { TagPresetCategory, TagType } from "@app/types/tag";
 import { focusTriggerOnPress } from "@app/utils/accordionFocus";
-import { ACCORDION_MOTION_PROPS } from "@app/utils/accordionMotion";
 
 type Props = {
   selectedTagIds: string[];
@@ -60,6 +61,8 @@ export default function TagSelectorAccordion({
 }: Props) {
   const heading =
     selectedTagIds.length > 0 ? `${title}（${selectedTagIds.length}）` : title;
+
+  const motionProps = useAccordionMotion();
 
   const rootRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -268,7 +271,7 @@ export default function TagSelectorAccordion({
           key={ITEM_KEY}
           // 中身をマウントしたままにして、展開時の仕事を高さアニメーションだけにする。
           keepContentMounted
-          motionProps={ACCORDION_MOTION_PROPS}
+          motionProps={motionProps}
           onPress={focusTriggerOnPress}
           aria-label={title}
           title={heading}

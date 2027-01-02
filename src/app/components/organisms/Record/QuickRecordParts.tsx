@@ -3,8 +3,9 @@
 import { Accordion, AccordionItem } from "@heroui/react";
 import { LuSlidersHorizontal } from "react-icons/lu";
 
+import { useAccordionMotion } from "@app/hooks/useAccordionMotion";
+
 import { focusTriggerOnPress } from "@app/utils/accordionFocus";
-import { ACCORDION_MOTION_PROPS } from "@app/utils/accordionMotion";
 
 /*
  * クイック記録(templates/QuickRecordCreate)の、データによらず変わらない部分。
@@ -57,12 +58,14 @@ export function SpriteSelectNote() {
 
 // 「詳細を追加」。アコーディオンだと分かるよう splitted のカード＋開閉インジケータで表示する
 export function QuickRecordDetailAccordion({ children }: { children?: React.ReactNode }) {
+  const motionProps = useAccordionMotion();
+
   return (
     <Accordion variant="splitted" className="px-0">
       <AccordionItem
         key="detail"
         aria-label="詳細を追加"
-        motionProps={ACCORDION_MOTION_PROPS}
+        motionProps={motionProps}
         onPress={focusTriggerOnPress}
         startContent={<LuSlidersHorizontal className="w-5 h-5 text-primary" />}
         title={<span className="text-sm font-bold">詳細を追加</span>}

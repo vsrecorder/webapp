@@ -160,12 +160,19 @@ export default function DeckById({ id, valueMeterEnabled = false, initial }: Pro
   // 「シェアする」モーダル（記録情報のシェアと同じ流れ：画像＋ポスト文を共有）の開閉。
   const [shareOpen, setShareOpen] = useState(false);
 
-  // バージョンの無いデッキに出す「デッキのバージョンを作成しよう」から開く
+  // 新しいバージョンの作成。「デッキ」のカードから開く
   const {
     isOpen: isOpenForCreateDeckCodeModal,
     onOpen: onOpenForCreateDeckCodeModal,
     onOpenChange: onOpenChangeForCreateDeckCodeModal,
   } = useDisclosure();
+  // 元にするバージョン(差分・タグ・アイコンの引き継ぎ元)。「デッキ」のカードで選んでいるもの。
+  // null なら最新(バージョンの無いデッキで最初のバージョンを作るとき)
+  const [createBaseDeckCode, setCreateBaseDeckCode] = useState<DeckCodeType | null>(null);
+  const handleCreateVersion = (base?: DeckCodeType) => {
+    setCreateBaseDeckCode(base ?? null);
+    onOpenForCreateDeckCodeModal();
+  };
 
   // このデッキの全バージョン（デッキコード）。「デッキ」のカードでバージョンを切り替えるのに使う。
   const { deckcodes } = useDeckCodes(
@@ -208,8 +215,9 @@ export default function DeckById({ id, valueMeterEnabled = false, initial }: Pro
 
       {/*
         先頭の1枚：どのデッキで、何戦して、勝率はいくつか。開いてすぐ要点が見えるよう、
-        デッキ名と対戦成績を1枚にまとめる。操作(記録する・新バージョン・編集・アーカイブ・削除)は
-        置かない。このページは見るためのもので、操作はデッキ一覧から開くデッキのモーダルで行う。
+        デッキ名と対戦成績を1枚にまとめる。操作(記録する・編集・アーカイブ・削除)は
+        置かず、デッキ一覧から開くデッキのモーダルで行う。新しいバージョンの作成だけは、
+        下の「デッキ」のカードからできる。
         CardBody を使わないのは、縦のスクロールの箱(overflow-y-auto)になり、きずなの灯が
         はみ出したぶんでカードの中が縦に動くため
       */}
@@ -292,7 +300,8 @@ export default function DeckById({ id, valueMeterEnabled = false, initial }: Pro
         「強かったか」と「どう歩んできたか」を対等に並べる */}
       {kizuna && <DeckKizunaPanel kizuna={kizuna} />}
 
-      {/* デッキ：バージョンを選ぶと、そのバージョンの画像・コード・戦績・カードに切り替わる */}
+      {/* デッキ：バージョンを選ぶと、そのバージョンの画像・コード・戦績・カードに切り替わる。
+          選んでいるバージョンを元に、新しいバージョンも作れる */}
       <DeckVersionPanel
         deckId={deck.id}
         deckSprites={deck.pokemon_sprites}
@@ -300,7 +309,7 @@ export default function DeckById({ id, valueMeterEnabled = false, initial }: Pro
         deckcodes={deckcodes}
         userId={userId}
         isArchived={isArchived}
-        onCreateVersion={onOpenForCreateDeckCodeModal}
+        onCreateVersion={handleCreateVersion}
       />
 
       {/* 対戦相手のデッキ分析・勝率の分析 */}
@@ -334,11 +343,11 @@ export default function DeckById({ id, valueMeterEnabled = false, initial }: Pro
         )}
       </PanelShareModal>
 
-      {/* バージョンの無いデッキで、最初のバージョンを作る */}
+      {/* 新しいバージョンを作る(「デッキ」のカードから開く) */}
       <CreateDeckCodeModal
         deck={deck}
         setDeck={setDeck}
-        deckcode={deckcode}
+        deckcode={createBaseDeckCode ?? deckcode}
         setDeckCode={setDeckCode}
         isOpen={isOpenForCreateDeckCodeModal}
         onOpenChange={onOpenChangeForCreateDeckCodeModal}

@@ -42,6 +42,7 @@ import { refreshRecordingNow } from "@app/utils/recordingNowClient";
 import { recordNextStepKey } from "@app/hooks/useRecordNextStep";
 import { katakanaToHiragana } from "@app/utils/kana";
 import { httpErrorMessage, errorMessageOf } from "@app/utils/httpError";
+import { TALL_CENTER_MODAL_CLASS_NAMES } from "@app/utils/modal";
 
 // 失敗レスポンスのボディをそのまま返すと、選択肢を組み立てるmap/forEachがレンダー中に
 // 例外になりページ全体が落ちる。取得できなかったことはSWRのerrorとして扱う。
@@ -553,8 +554,10 @@ export default function UpdateUsedDeckModal({
         setIsDeckChangedByUser(false);
         setIsUpdating(false);
       }}
+      // デッキ画像が幅いっぱいに出るので、幅のある画面ほど高くなる。画面より高くても先頭から送れるようにする
       classNames={{
-        base: "sm:max-w-full",
+        wrapper: TALL_CENTER_MODAL_CLASS_NAMES.wrapper,
+        base: `sm:max-w-full ${TALL_CENTER_MODAL_CLASS_NAMES.base}`,
       }}
     >
       <ModalContent>

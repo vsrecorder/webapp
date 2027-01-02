@@ -17,6 +17,7 @@ import { Modal } from "@app/components/atoms/AppModal";
 import { UserPlayerCreateRequestType, UserPlayerType } from "@app/types/user_player";
 import { scrollIntoViewAfterKeyboard } from "@app/utils/keyboard";
 import { errorMessageOf } from "@app/utils/httpError";
+import { TALL_CENTER_MODAL_CLASS_NAMES } from "@app/utils/modal";
 import {
   PLAYER_ID_LENGTH,
   isValidPlayerId,
@@ -139,6 +140,8 @@ export default function LinkPlayerIdModal({ isOpen, onOpenChange, onLinked }: Pr
         if (isDisabled) return;
         onOpenChange();
       }}
+      // 横向きのスマホや、キーボードが出て見える範囲が狭いときに、見出しと閉じるボタンが画面の外へ出ないようにする
+      classNames={TALL_CENTER_MODAL_CLASS_NAMES}
     >
       <ModalContent>
         {(onClose) => (

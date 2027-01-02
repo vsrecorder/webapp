@@ -1,6 +1,6 @@
 "use client";
 
-import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { memo, ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Button,
@@ -47,6 +47,13 @@ export type DashboardSection = {
    * 変えるとユーザーの設定が未知のID扱いになって並びが崩れる。
    */
   skeletonId?: DashboardBlockId;
+  /*
+   * 中身が「画面に近づくまでマウントしない」作り(DeferUntilVisible)で、サーバが描くのは骨格だけの節。
+   * こういう節は別のハイドレーション単位(HydrationUnit)に分けない。分けても得が小さい(骨格は軽い)うえ、
+   * React は大きい境界を「仮の中身(骨格)+あとから差し替える本体(これも骨格)」として送るので、
+   * 同じ骨格が HTML に 2 回入る(カレンダーで約 70KB 増えた。2027-01-02 の実測)。
+   */
+  deferred?: boolean;
 };
 
 type Props = {
@@ -149,6 +156,56 @@ function isOnboardingComplete(data: UserBadgesType): boolean {
   const onboarding = (data?.badges ?? []).filter((b) => b.category === "onboarding");
   return onboarding.length > 0 && onboarding.every((b) => b.achieved);
 }
+
+/*
+ * 区画を 1 つずつ別のハイドレーション単位にする箱。待つためではなく、分けるために Suspense を置く。
+ *
+ * 境界が無いと、ホームの十数枚のパネルは 1 回の処理でまとめてハイドレーションされ、それが終わるまで
+ * どのパネルもタップを受けられない。境界で囲むと、React は区画ごとに合間を空けて進め、押された区画が
+ * あればそこだけ先に済ませる。内容が出た直後に「今日の対戦を記録する」を押したときの応答は、
+ * 508ms → 320ms(出てから 0.5 秒後)、384ms → 220ms(0.9 秒後)になった(CPU 4 倍絞り、2027-01-02 の実測)。
+ *
+ * memo にしているのは、親(DashboardSections)が描き直されても境界に新しい props を渡さないため。
+ * 親はハイドレーション直後に必ず 1 回描き直す(useHydrated・保存済みの並びの読み込み)。そのとき
+ * まだハイドレーションの済んでいない境界へ新しい props が届くと、React はその境界を「更新あり」と見て
+ * その場でまとめて済ませてしまい、分けた意味が無くなる。children はサーバから届いた要素で、
+ * 親の描き直しでは作り直されないので、memo の比較で素通りする。
+ *
+ * fallback は、ページ内の移動でこの画面へ来て、区画の JS がまだ届いていないときにだけ見える。
+ * 骨格は実体と同じ寸法なので、差し替わっても下がずれない。
+ *
+ * 同じことをヘッダーや PC 用のサイドバーでやってはいけない(2027-01-02 に試して取りやめた)。
+ * ページの外枠(最初に届く HTML)の中に境界を置くと、React は 500 バイトを超える中身を別便にし、
+ * 差し込みを最初の描画の 300ms 後まで待つ。中身を待っていなくてもそうなるので、ロゴもボタンも無い
+ * ヘッダーが毎回 0.3 秒ほど映る。ここが大丈夫なのは、外側の Suspense(page.tsx の骨格)の中にあり、
+ * 外側と同時に差し込まれるため。
+ */
+const HydrationUnit = memo(function HydrationUnit({
+  skeletonIds,
+  skeletonClassName,
+  children,
+}: {
+  // fallback に出す骨格。文字列で受けるのは、配列だと親の描き直しのたびに別物になり memo が効かないため
+  skeletonIds: string;
+  // 骨格を複数並べるときの器(pinned は縦に並べる)
+  skeletonClassName?: string;
+  children: ReactNode;
+}) {
+  const skeletons = skeletonIds
+    .split(",")
+    .filter(isDashboardBlockId)
+    .map((id) => <DashboardBlockSkeleton key={id} id={id} />);
+
+  return (
+    <Suspense
+      fallback={
+        skeletonClassName ? <div className={skeletonClassName}>{skeletons}</div> : skeletons
+      }
+    >
+      {children}
+    </Suspense>
+  );
+});
 
 export default function DashboardSections({
   userId,
@@ -370,7 +427,14 @@ export default function DashboardSections({
   return (
     <>
       {pinned && (
-        <div className="mb-3 lg:mb-6 lg:break-inside-avoid-column">{pinned}</div>
+        <div className="mb-3 lg:mb-6 lg:break-inside-avoid-column">
+          <HydrationUnit
+            skeletonIds={(pinnedIds ?? []).join(",")}
+            skeletonClassName="flex flex-col gap-3 lg:gap-6"
+          >
+            {pinned}
+          </HydrationUnit>
+        </div>
       )}
 
       {/* data-overlay-boundary: パネルの中で重ねて開くデッキの候補(DeckPicker)は、この下端を越えるなら
@@ -379,7 +443,11 @@ export default function DashboardSections({
         {isLayoutReady
           ? visibleSections.map((s) => (
               <div key={s.id} className="mb-3 lg:mb-6 lg:break-inside-avoid-column">
-                {s.node}
+                {s.deferred ? (
+                  s.node
+                ) : (
+                  <HydrationUnit skeletonIds={s.skeletonId ?? s.id}>{s.node}</HydrationUnit>
+                )}
               </div>
             ))
           : /*
@@ -395,6 +463,8 @@ export default function DashboardSections({
             ))}
       </div>
 
+      {/* trailing(最近の記録)は HydrationUnit に分けない。中身が DeferUntilVisible で、サーバが描くのは
+          骨格だけ(理由は DashboardSection の deferred) */}
       {trailing && (
         <div className="mt-3 lg:mt-6 lg:break-inside-avoid-column">{trailing}</div>
       )}

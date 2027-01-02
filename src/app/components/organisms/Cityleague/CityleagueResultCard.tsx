@@ -47,6 +47,7 @@ import BoardPanel from "@app/components/organisms/Record/BoardPanel";
 import { preloadSocialSignIn } from "@app/components/molecules/SignIn/LazySocialSignIn";
 
 import { createLazyModal } from "@app/utils/lazyModal";
+import { SHORT_WIDE_MODAL_CLASS_NAMES } from "@app/utils/modal";
 import { openSignUpPrompt } from "@app/utils/signUpPrompt";
 
 import { ResultCardEntry } from "@app/types/cityleague_result";
@@ -441,10 +442,13 @@ export default function CityleagueResultCard({
         size={"md"}
         placement="center"
         onOpenChange={onOpenChange}
-        // 画面に収まらない高さになったら本文の中で送る(上端が画面の外へ出ると、閉じるボタンに手が届かない)
+        // 画面に収まらない高さになったら本文の中で送る(上端が画面の外へ出ると、閉じるボタンに手が届かない)。
+        // 横向きのスマホでは本文の分がわずかしか残らないので、モーダルを丸ごと送る(SHORT_WIDE_MODAL_CLASS_NAMES)
         scrollBehavior="inside"
         classNames={{
-          base: "sm:max-w-full max-h-[calc(100%-1rem)] sm:max-h-[calc(100%-8rem)]",
+          base: `sm:max-w-full max-h-[calc(100%-1rem)] sm:max-h-[calc(100%-8rem)] ${SHORT_WIDE_MODAL_CLASS_NAMES.base}`,
+          body: SHORT_WIDE_MODAL_CLASS_NAMES.body,
+          wrapper: SHORT_WIDE_MODAL_CLASS_NAMES.wrapper,
         }}
       >
         <ModalContent>

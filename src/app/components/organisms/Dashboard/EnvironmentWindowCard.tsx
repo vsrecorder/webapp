@@ -11,6 +11,7 @@ import DeckSprites from "@app/components/molecules/DeckSprites";
 import { WeeklyDeckUsageGroupingNote } from "@app/components/organisms/DeckMeta/WeeklyDeckUsageTexts";
 import DeckCodeQuickStartModal from "@app/components/organisms/Deck/Modal/DeckCodeQuickStartModal";
 import EnvironmentWindowCardSkeleton from "@app/components/organisms/Dashboard/Skeleton/EnvironmentWindowCardSkeleton";
+import { useStayPutOnCollapse } from "@app/hooks/useStayPutOnCollapse";
 import { deckFingerprintKey } from "@app/utils/fingerprint";
 import { UI_DEFAULT_DECK_USAGE_GROUPING } from "@app/utils/deckUsageGrouping";
 import { rankableDecks } from "@app/utils/deckEnv";
@@ -348,6 +349,9 @@ function UsageRankingSection({
   selectedMemberFingerprint?: string;
 }) {
   const [expanded, setExpanded] = useState(false);
+  // 閉じたとき、押したボタンを画面の同じ位置に残す(ボタンは 6〜10位の下にあり、閉じるとその行のぶん上へ行く)
+  const { anchorRef: toggleRef, markBeforeCollapse } =
+    useStayPutOnCollapse<HTMLButtonElement>(expanded);
   const top5 = ranking.slice(0, 5);
   const rest = ranking.slice(5, 10); // 6〜10位
 
@@ -373,8 +377,12 @@ function UsageRankingSection({
             />
           )}
           <button
+            ref={toggleRef}
             type="button"
-            onClick={() => setExpanded((v) => !v)}
+            onClick={() => {
+              if (expanded) markBeforeCollapse();
+              setExpanded(!expanded);
+            }}
             aria-expanded={expanded}
             className="flex items-center justify-center gap-1 py-1.5 text-[0.6875rem] font-bold text-default-500 hover:text-default-600"
           >

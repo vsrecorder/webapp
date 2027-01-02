@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import CardListAccordion from "@app/components/organisms/Deck/CardListAccordion";
@@ -89,5 +89,36 @@ describe("CardListAccordion", () => {
 
     expect(screen.getByTestId("detail-row")).toBeTruthy();
   });
-});
 
+  // jsdom は配置を計算しないので、本文の高さを留めて外すことだけを見る(大きさは実際の画面で測った)
+  describe("keepsModalSize", () => {
+    function renderInBody(keepsModalSize?: boolean) {
+      render(
+        <div data-testid="body" style={{ overflowY: "auto", height: "300px" }}>
+          <CardListAccordion code={CODE} keepsModalSize={keepsModalSize} />
+        </div>,
+      );
+      return {
+        body: screen.getByTestId("body"),
+        trigger: screen.getByRole("button", { name: "カードリスト" }),
+      };
+    }
+
+    it("開いているあいだ本文の高さを留め、閉じ切ったら外す", async () => {
+      const { body, trigger } = renderInBody(true);
+
+      fireEvent.click(trigger);
+      expect(body.style.flex).toBe("0 1 300px");
+
+      fireEvent.click(trigger);
+      await waitFor(() => expect(body.style.flex).toBe(""), { timeout: 3000 });
+    });
+
+    it("付けなければ本文に触らない", () => {
+      const { body, trigger } = renderInBody();
+
+      fireEvent.click(trigger);
+      expect(body.style.flex).toBe("");
+    });
+  });
+});

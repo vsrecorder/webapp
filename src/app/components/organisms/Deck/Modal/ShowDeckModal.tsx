@@ -255,9 +255,10 @@ export default function ShowDeckModal({
         isDismissable
         onOpenChange={onOpenChange}
         onClose={() => {}}
-        //className="h-[calc(100dvh-256px)] max-h-[calc(100dvh-256px)]"
+        // 画面に収まらない高さになったら本文の中で送る(上端が画面の外へ出ると、閉じるボタンに手が届かない)
+        scrollBehavior="inside"
         classNames={{
-          base: "sm:max-w-full lg:max-w-2xl",
+          base: "sm:max-w-full lg:max-w-2xl max-h-[calc(100%-1rem)] sm:max-h-[calc(100%-8rem)]",
           ...closingPassthroughClassNames(isOpen),
         }}
       >
@@ -327,7 +328,8 @@ export default function ShowDeckModal({
                   </div>
                 </>
               </ModalHeader>
-              <ModalBody className="px-3 pt-1 pb-1.5 flex flex-col gap-2 overflow-y-auto">
+              {/* [&>*]:shrink-0 は、本文の高さが足りないとき、中のカードを潰さずに送って見せるため */}
+              <ModalBody className="px-3 pt-1 pb-1.5 flex flex-col gap-2 overflow-y-auto [&>*]:shrink-0">
                 {/* デッキ画像・デッキコード・カードリストの順に並べる。
                     デッキコード欄は hideCode で画像側から切り離し、画像の下へ
                     配置している（コード表示自体は DeckCodeCard の hideImage 版に委譲）。 */}
@@ -345,7 +347,7 @@ export default function ShowDeckModal({
                   <>
                     <DeckCodeCard deckcode={deckcode} hideImage />
 
-                    <CardListAccordion code={deckcode.code} />
+                    <CardListAccordion code={deckcode.code} keepsModalSize />
                   </>
                 )}
               </ModalBody>

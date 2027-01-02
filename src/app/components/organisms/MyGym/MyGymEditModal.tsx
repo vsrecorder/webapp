@@ -73,7 +73,11 @@ export default function MyGymEditModal({
   const trimmed = keyword.trim();
   const searchActive = isOpen && trimmed !== "";
   const currentResult = searchActive && searchResult?.keyword === trimmed ? searchResult : null;
-  const shops = currentResult?.shops ?? [];
+  /*
+   * 検索しているあいだは、前の結果を出したままにする。文字を打つたびに一覧がスピナーへ替わると、
+   * 一覧が消えて出てをくり返す。前の結果が0件だったときは残すものが無いので、スピナーにする。
+   */
+  const shops = (searchActive ? (currentResult ?? searchResult)?.shops : null) ?? [];
   const hasSearched = currentResult !== null;
   const isSearching = searchActive && !hasSearched;
 
@@ -113,6 +117,12 @@ export default function MyGymEditModal({
 
   const registeredIds = new Set(userGyms.map((userGym) => userGym.shop.id));
   const isFull = userGyms.length >= limit;
+
+  const handleKeywordChange = (value: string) => {
+    setKeyword(value);
+    // 欄を空にしたら結果も捨てる。残すと、次に打ち始めたときに前の検索の結果が出る
+    if (value.trim() === "") setSearchResult(null);
+  };
 
   const handleRegister = async (shop: ShopType) => {
     setPendingShopId(shop.id);
@@ -208,6 +218,12 @@ export default function MyGymEditModal({
         if (pendingShopId !== null) return;
         onOpenChange(open);
       }}
+      classNames={{
+        // 検索結果の数や登録・解除で中身の量が変わっても、モーダルの大きさは変えない。
+        // 中身に合わせると、文字を打つたびに伸び縮みして、見出しと入力欄が上下に動く。
+        // 100%-8rem は scrollBehavior="inside" の上限と同じ値(結果が多いときは元からこの高さになる)
+        base: "h-[min(calc(100%-8rem),44rem)]",
+      }}
     >
       <ModalContent>
         {(onClose) => (
@@ -269,11 +285,11 @@ export default function MyGymEditModal({
                   size="sm"
                   name="my-gym-keyword"
                   value={keyword}
-                  onValueChange={setKeyword}
+                  onValueChange={handleKeywordChange}
                   placeholder="店舗名・住所で検索（例）町田"
                   startContent={<LuSearch className="w-4 h-4 text-default-400" />}
                   isClearable
-                  onClear={() => setKeyword("")}
+                  onClear={() => handleKeywordChange("")}
                   // キーボードの確定キーを「検索」にする(絞り込みのキーワード欄と同じ)
                   enterKeyHint="search"
                   // 【Android】キーボードが出ると react-aria は入力欄が「見える最小限」しか
@@ -304,12 +320,11 @@ export default function MyGymEditModal({
                   }}
                 />
 
-                {isSearching ? (
-                  <div className="flex justify-center py-4">
-                    <Spinner size="sm" />
-                  </div>
-                ) : shops.length > 0 ? (
-                  <div className="flex flex-col gap-1.5">
+                {shops.length > 0 ? (
+                  <div
+                    aria-busy={isSearching}
+                    className={`flex flex-col gap-1.5 transition-opacity ${isSearching ? "opacity-50" : ""}`}
+                  >
                     {shops.map((shop) => {
                       const isRegistered = registeredIds.has(shop.id);
 
@@ -338,6 +353,10 @@ export default function MyGymEditModal({
                         />
                       );
                     })}
+                  </div>
+                ) : isSearching ? (
+                  <div className="flex justify-center py-4">
+                    <Spinner size="sm" />
                   </div>
                 ) : hasSearched ? (
                   <span className="py-2 text-center text-xs text-default-500">

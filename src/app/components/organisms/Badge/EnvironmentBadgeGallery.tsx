@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Button,
   Card,
@@ -131,6 +131,32 @@ export default function EnvironmentBadgeGallery({ userId, initialBadges }: Props
   const [isExpanded, setIsExpanded] = useState(false);
   const { isOpen, onOpen, onOpenChange } = useDisclosure();
 
+  /*
+   * 閉じたとき、押したボタンを画面の同じ位置に残す。
+   *
+   * ボタンは一覧の下にあるので、閉じると減った行のぶん(33件で約850px)上へ行き、画面にはずっと下の
+   * 内容が残る。減ったぶんだけページも上へ送り、たたんだ一覧がその場に見えるようにする。
+   * 描き直したあと、画面に出る前に合わせるので、途中の位置は見えない。
+   */
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const topBeforeCloseRef = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    const before = topBeforeCloseRef.current;
+    topBeforeCloseRef.current = null;
+    if (isExpanded || before === null || !toggleRef.current) return;
+
+    const top = toggleRef.current.getBoundingClientRect().top - before;
+    if (top !== 0) window.scrollBy({ top, behavior: "instant" });
+  }, [isExpanded]);
+
+  function handleToggle() {
+    if (isExpanded) {
+      topBeforeCloseRef.current = toggleRef.current?.getBoundingClientRect().top ?? null;
+    }
+    setIsExpanded(!isExpanded);
+  }
+
   function handleSelect(badge: UserEnvironmentBadgeType) {
     setSelectedBadge(badge);
     onOpen();
@@ -174,10 +200,11 @@ export default function EnvironmentBadgeGallery({ userId, initialBadges }: Props
         </div>
         {hasMore && (
           <Button
+            ref={toggleRef}
             size="sm"
             variant="light"
             className="text-default-500"
-            onPress={() => setIsExpanded((prev) => !prev)}
+            onPress={handleToggle}
             endContent={isExpanded ? <LuChevronUp /> : <LuChevronDown />}
           >
             {isExpanded ? "閉じる" : `すべて表示 (${badges?.length ?? 0})`}

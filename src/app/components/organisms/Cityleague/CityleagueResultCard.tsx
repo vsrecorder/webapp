@@ -441,8 +441,10 @@ export default function CityleagueResultCard({
         size={"md"}
         placement="center"
         onOpenChange={onOpenChange}
+        // 画面に収まらない高さになったら本文の中で送る(上端が画面の外へ出ると、閉じるボタンに手が届かない)
+        scrollBehavior="inside"
         classNames={{
-          base: "sm:max-w-full",
+          base: "sm:max-w-full max-h-[calc(100%-1rem)] sm:max-h-[calc(100%-8rem)]",
         }}
       >
         <ModalContent>
@@ -454,7 +456,8 @@ export default function CityleagueResultCard({
                 {/* 順位表示は一覧カードと同じ塗り色バッジで統一する */}
                 <CityleagueRankBadge rank={result.rank} />
               </ModalHeader>
-              <ModalBody className="p-3 gap-3">
+              {/* [&>*]:shrink-0 は、本文の高さが足りないとき、中のカードを潰さずに送って見せるため */}
+              <ModalBody className="p-3 gap-3 [&>*]:shrink-0">
                 {/* プレイヤー情報：アイコン・名前・ID を 1 行に詰める。主役はデッキ情報なので、
                     ここは縦を取らない(以前は名前と ID の 2 行で 66px あった) */}
                 <div className="flex items-center gap-2 rounded-xl border border-primary/20 bg-linear-to-r from-primary/10 to-primary/5 px-3 py-1.5">
@@ -471,7 +474,9 @@ export default function CityleagueResultCard({
                     デッキ画像・デッキコード欄・カードリストのアコーディオンを、
                     記録側(UsedDeckCard)と同じ gap-2.5 で縦に並べる。 */}
                 <Card shadow="sm" className="w-full overflow-hidden">
-                  <CardBody className="p-0">
+                  {/* overflow-visible は iOS のスクロール不能対策。CardBody の既定の overflow-y-auto は実際には
+                      溢れないので、その上から始めたスワイプでは本文が動かない */}
+                  <CardBody className="p-0 overflow-visible">
                     <BoardPanel icon={<LuLayers />} label="デッキ情報">
                       {/* 中身(種類・画像・デッキコード欄・カードリスト・リンク)は 1 本の列にまとめて
                           同じ幅にする(modalImageWidth)。画像だけ幅を変えると、下のデッキコード欄や
@@ -498,7 +503,7 @@ export default function CityleagueResultCard({
                             <CopyableDeckCode code={result.deck_code} />
 
                             {/* カード内訳：展開でカードリストを見られるアコーディオン */}
-                            <CardListAccordion code={result.deck_code} />
+                            <CardListAccordion code={result.deck_code} keepsModalSize />
 
                             {/* 公式サイトでこのデッキコードから新しいデッキコードを作成 */}
                             <div>

@@ -259,8 +259,9 @@ export default function NotificationBell({ userId, initialNotifications }: Props
         setOpenSnapshot(open ? takeNotificationOpenSnapshot(notifications) : null);
       }}
       classNames={{
+        // 幅は 320px。画面の幅が足りないとき(幅 320px の端末)は、左右に 12px ずつ空けた幅にする
         content:
-          "min-w-80 max-w-80 p-1.5 rounded-2xl shadow-xl border border-default-100 dark:border-default-50",
+          "min-w-[min(20rem,calc(100vw-1.5rem))] max-w-[min(20rem,calc(100vw-1.5rem))] p-1.5 rounded-2xl shadow-xl border border-default-100 dark:border-default-50",
       }}
     >
       <DropdownTrigger>
@@ -320,7 +321,14 @@ export default function NotificationBell({ userId, initialNotifications }: Props
           aria-label="通知リスト"
           // 縦スクロールだけにする。overflow-y だけ auto にすると overflow-x も auto 扱いになり、
           // 中身が 1px でもはみ出すと吹き出しの中で横にスクロールできてしまう
-          classNames={{ group: "max-h-[430px] overflow-y-auto overflow-x-hidden" }}
+          //
+          // 高さは 430px まで。画面が低いとき(横向きのスマホ、iPhone SE の Safari など)は、下端が画面の外へ
+          // 出て末尾の通知が見えなくなるので、残りの高さに収める。引いているのは、画面の上端から一覧までと、
+          // 一覧の下の枠と隙間の合計(ヘッダーの高さが違うので、lg 以上は 43px 多い)
+          classNames={{
+            group:
+              "max-h-[min(430px,calc(100dvh-150px))] lg:max-h-[min(430px,calc(100dvh-193px))] overflow-y-auto overflow-x-hidden",
+          }}
         >
           {notifications.length === 0 ? (
             <DropdownItem

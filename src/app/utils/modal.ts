@@ -39,3 +39,18 @@ export const LOW_SCREEN_MODAL_CLASS_NAMES = {
   base: "low-screen:my-auto low-screen:max-h-none",
   body: "low-screen:overflow-y-visible",
 } as const;
+
+/*
+ * 中央のモーダル(本文の中で送らない形。scrollBehavior の指定なし)が画面より高くなったとき、先頭から送れるようにする。
+ *
+ * 既定の中央寄せ(items-center)のまま画面より高くなると、上端が画面の外に出る。上へは送れないので、
+ * 見出しと閉じるボタンに届かない(使用したデッキの編集は、横向きのスマホのほか PC の 1280×720 でも切れていた)。
+ * 先頭寄せにして、中央へ寄せるのは上下の余白(auto)に任せる。収まるときは、これまでどおり中央に出る。
+ *
+ * sm:items-start と sm:my-auto は、HeroUI の中央寄せ(sm:items-center)と余白(sm:my-16)が幅 640px 以上の指定を
+ * 別に持つため。Modal の classNames に足して使う。
+ */
+export const TALL_CENTER_MODAL_CLASS_NAMES = {
+  wrapper: "items-start sm:items-start overflow-y-auto py-2",
+  base: "my-auto sm:my-auto",
+} as const;

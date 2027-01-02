@@ -51,7 +51,16 @@ export default function DeckListSortSheet({ isOpen, onOpenChange, onClose, sort,
   };
 
   return (
-    <Modal isOpen={isOpen} onOpenChange={onOpenChange} onClose={onClose} placement="bottom" hideCloseButton>
+    <Modal
+      isOpen={isOpen}
+      onOpenChange={onOpenChange}
+      onClose={onClose}
+      placement="bottom"
+      hideCloseButton
+      // 横向きの小さなスマホ(高さ 320px)では収まらないので、本文の中で送る。見出し(下へ引いて閉じる所)は動かさない
+      scrollBehavior="inside"
+      classNames={{ base: "max-h-[calc(100%-1rem)]" }}
+    >
       <ModalContent>
         {() => (
           <>

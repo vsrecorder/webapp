@@ -7,7 +7,8 @@ import { Accordion, AccordionItem, type Selection } from "@heroui/react";
 import { LuList } from "react-icons/lu";
 
 import DeckCardDetailRow from "@app/components/organisms/Deck/DeckCardDetailRow";
-import { ACCORDION_MOTION_PROPS } from "@app/utils/accordionMotion";
+
+import { useAccordionMotion } from "@app/hooks/useAccordionMotion";
 
 type Props = {
   // 表示するカードリストのデッキコード
@@ -50,6 +51,7 @@ export default function CardListAccordion({
   //     画像の読み直し・選択中タブのリセットを避ける
   // の両方を満たす。
   const [hasOpened, setHasOpened] = useState(false);
+  const motionProps = useAccordionMotion();
 
   // 開閉の状態。スワイプだった操作による開閉を無視するため、アコーディオン任せにせずここで持つ
   const [expandedKeys, setExpandedKeys] = useState<Selection>(new Set());
@@ -118,7 +120,7 @@ export default function CardListAccordion({
           title="カードリスト"
           startContent={<LuList className="text-sm text-primary" />}
           keepContentMounted={hasOpened}
-          motionProps={ACCORDION_MOTION_PROPS}
+          motionProps={motionProps}
         >
           {hasOpened && <DeckCardDetailRow code={code} />}
         </AccordionItem>

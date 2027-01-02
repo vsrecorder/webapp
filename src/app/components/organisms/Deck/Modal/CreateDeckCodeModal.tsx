@@ -479,6 +479,7 @@ export default function CreateDeckCodeModal({
                   onChange={setTagIds}
                   title="このバージョンにタグを付ける"
                   onManageModeChange={setIsTagManaging}
+                  keepsModalSize
                 />
               )}
             </ModalBody>

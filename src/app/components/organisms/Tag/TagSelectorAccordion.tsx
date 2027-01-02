@@ -21,6 +21,18 @@ type Props = {
   // 付与先のレスポンスに入っているタグの実体(TagSelector にそのまま渡す)。
   knownTags?: TagType[];
   onManageModeChange?: (managing: boolean) => void;
+  /*
+   * 開いても、置いたモーダルの大きさを変えない。中身に合わせて高さの決まるモーダルで、
+   * 本文(スクロールする箱)のいちばん下に置くときに付ける。
+   *
+   * 付けないと、開いたぶん本文が伸びてモーダルごと大きくなり、中央に置いたモーダルでは
+   * 見出しと下のボタンが開閉のたびに上下へ動く。
+   *
+   * 場所は閉じた見出しのぶんだけ取り、開いた中身はその下へはみ出させる。はみ出しは本文の
+   * 高さには入らず、スクロールできる量には入るので、本文の中で送って見る形になる。
+   * 下に続くものがあると重なるので、最後に置くところでだけ使う。
+   */
+  keepsModalSize?: boolean;
 };
 
 const ITEM_KEY = "tags";
@@ -58,6 +70,7 @@ export default function TagSelectorAccordion({
   presetCategory,
   knownTags,
   onManageModeChange,
+  keepsModalSize = false,
 }: Props) {
   const heading =
     selectedTagIds.length > 0 ? `${title}（${selectedTagIds.length}）` : title;
@@ -252,8 +265,9 @@ export default function TagSelectorAccordion({
     followExpansion();
   };
 
-  return (
-    <div ref={rootRef}>
+  const accordion = (
+    // はみ出したぶんには本文の下の余白が付かないので、開いた下端がフッターに貼り付かないよう自前で持つ
+    <div ref={rootRef} className={keepsModalSize ? "pb-1" : undefined}>
       <Accordion
         isCompact
         className="px-0"
@@ -296,4 +310,7 @@ export default function TagSelectorAccordion({
       </Accordion>
     </div>
   );
+
+  // h-8 は閉じた見出しの高さ(上下の余白 py-2 + 文字の1行)
+  return keepsModalSize ? <div className="h-8 shrink-0">{accordion}</div> : accordion;
 }

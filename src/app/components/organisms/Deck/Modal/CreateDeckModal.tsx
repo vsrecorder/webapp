@@ -519,6 +519,7 @@ export default function CreateDeckModal({
                     selectedTagIds={tagIds}
                     onChange={setTagIds}
                     onManageModeChange={setIsTagManaging}
+                    keepsModalSize
                   />
                 )}
               </ModalBody>

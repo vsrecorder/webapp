@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // vi.mock のファクトリはファイル先頭へ巻き上げられるため、そこから参照する値も
 // vi.hoisted で一緒に巻き上げる
-const { send } = vi.hoisted(() => ({ send: vi.fn() }));
+const { send, constructed } = vi.hoisted(() => ({ send: vi.fn(), constructed: vi.fn() }));
 
 class FakeNotFound extends Error {
   constructor() {
@@ -24,6 +24,9 @@ class FakeNotFound extends Error {
 vi.mock("@aws-sdk/client-s3", () => ({
   S3Client: class {
     send = send;
+    constructor() {
+      constructed();
+    }
   },
   HeadObjectCommand: class {
     constructor(readonly input: unknown) {}
@@ -52,6 +55,7 @@ async function flush() {
 describe("ogImageUrlFor", () => {
   beforeEach(() => {
     send.mockReset();
+    constructed.mockReset();
   });
 
   afterEach(() => {
@@ -131,6 +135,22 @@ describe("ogImageUrlFor", () => {
     await flush();
 
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  // 画像ごとに作ると、待機中の接続と一緒に終わった要求のデータが残り、ワーカーのメモリが増え続ける
+  it("別々の画像を確かめても、S3 のクライアントは 1 つしか作らない", async () => {
+    const { ogImageUrlFor } = await loadModule();
+    send.mockResolvedValue({}); // HeadObject: ある
+    const render = vi.fn(async () => Buffer.from("png"));
+
+    ogImageUrlFor("cityleague_results/952758", render);
+    ogImageUrlFor("cityleague_results/952759", render);
+    await flush();
+    ogImageUrlFor("cityleague_results/952760", render);
+    await flush();
+
+    expect(send).toHaveBeenCalledTimes(3);
+    expect(constructed).toHaveBeenCalledTimes(1);
   });
 
   describe("描画関数が「まだ描けない」(null)と答えたとき", () => {

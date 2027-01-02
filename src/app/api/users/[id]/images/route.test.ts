@@ -15,8 +15,9 @@ vi.mock("@app/auth", () => ({ auth: () => auth() }));
 const send = vi.fn();
 vi.mock("@aws-sdk/client-s3", () => ({
   S3Client: class {
+    // どのクライアントから送ったかを send.mock.contexts で見られるよう、this を渡す
     send(...args: unknown[]) {
-      return send(...args);
+      return send.apply(this, args);
     }
   },
   PutObjectCommand: class {
@@ -93,6 +94,18 @@ describe("POST /api/users/{id}/images", () => {
     expect(Number(res.headers.get("Retry-After"))).toBeGreaterThan(0);
     expect(Number(res.headers.get("Retry-After"))).toBeLessThanOrEqual(3600);
     expect(send).toHaveBeenCalledTimes(10);
+  });
+
+  // 要求ごとに作ると、待機中の接続と一緒に終わった要求のデータが残り、メモリが増え続ける
+  it("アップロードのたびに S3 のクライアントを作らず、同じものを使い回す", async () => {
+    signInAs("user-reuse");
+    send.mockResolvedValue({});
+
+    expect((await upload("user-reuse")).status).toBe(200);
+    expect((await upload("user-reuse")).status).toBe(200);
+
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.contexts[1]).toBe(send.mock.contexts[0]);
   });
 
   it("回数は利用者ごとに数え、他人の上限には巻き込まれない", async () => {

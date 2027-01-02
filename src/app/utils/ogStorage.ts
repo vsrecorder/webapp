@@ -1,3 +1,5 @@
+import { getObjectStorageClient } from "@app/utils/objectStorageClient";
+
 import {
   HeadObjectCommand,
   NotFound,
@@ -6,10 +8,6 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 
-const accessKeyId = process.env.SAKURA_OBJECTSTORAGE_ACCESS_KEY_ID;
-const secretAccessKey = process.env.SAKURA_OBJECTSTORAGE_SECRET_ACCESS_KEY;
-const endpoint = process.env.SAKURA_OBJECTSTORAGE_ENDPOINT;
-const region = process.env.SAKURA_OBJECTSTORAGE_REGION;
 const bucketName = process.env.SAKURA_OBJECTSTORAGE_BUCKET_NAME;
 const cdnUrl = process.env.SAKURA_OBJECTSTORAGE_CDN_URL;
 
@@ -48,17 +46,6 @@ const NOT_READY_GIVE_UP_MS = 3 * 60 * 60 * 1000;
 
 // 描画関数。null を返すと「まだ描けない」(置かずに後で描き直す)。giveUp が true なら待つのをやめて描く
 export type OgImageRender = (options: { giveUp: boolean }) => Promise<Buffer | null>;
-
-function buildS3Client(): S3Client {
-  return new S3Client({
-    region,
-    endpoint,
-    credentials: {
-      accessKeyId: accessKeyId || "",
-      secretAccessKey: secretAccessKey || "",
-    },
-  });
-}
 
 export function buildOgImageKey(name: string): string {
   return `images/ogp/${name}-${OG_IMAGE_VERSION}.png`;
@@ -169,7 +156,8 @@ async function ensureStored(key: string, render: OgImageRender): Promise<void> {
   inFlightKeys.add(key);
 
   try {
-    const s3Client = buildS3Client();
+    // 呼ぶたびに作らない(作るとワーカーのメモリが増え続ける。objectStorageClient.ts を参照)
+    const s3Client = getObjectStorageClient();
 
     if (await exists(s3Client, key)) {
       ensuredKeys.add(key);

@@ -3,17 +3,10 @@ import { NextResponse, NextRequest } from "next/server";
 import { auth } from "@app/auth";
 import { AVATAR_IMAGE_SIZE } from "@app/utils/avatarImage";
 import { FixedWindowLimiter } from "@app/utils/fixedWindowLimiter";
+import { getObjectStorageClient } from "@app/utils/objectStorageClient";
 
-import {
-  S3Client,
-  PutObjectCommand,
-  PutObjectCommandInput,
-} from "@aws-sdk/client-s3";
+import { PutObjectCommand, PutObjectCommandInput } from "@aws-sdk/client-s3";
 
-const accessKeyId = process.env.SAKURA_OBJECTSTORAGE_ACCESS_KEY_ID;
-const secretAccessKey = process.env.SAKURA_OBJECTSTORAGE_SECRET_ACCESS_KEY;
-const endpoint = process.env.SAKURA_OBJECTSTORAGE_ENDPOINT;
-const region = process.env.SAKURA_OBJECTSTORAGE_REGION;
 const bucketName = process.env.SAKURA_OBJECTSTORAGE_BUCKET_NAME;
 const cdnUrl = process.env.SAKURA_OBJECTSTORAGE_CDN_URL;
 
@@ -138,14 +131,8 @@ export async function POST(
     const filename = `${id}_${datetime}.png`;
     const key = `images/users/${filename}`;
 
-    const s3Client = new S3Client({
-      region,
-      endpoint,
-      credentials: {
-        accessKeyId: accessKeyId || "",
-        secretAccessKey: secretAccessKey || "",
-      },
-    });
+    // 要求ごとに作らず、プロセスで 1 つのクライアントを使い回す(objectStorageClient.ts を参照)
+    const s3Client = getObjectStorageClient();
 
     const command = new PutObjectCommand({
       Bucket: bucketName,

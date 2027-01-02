@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import { Accordion, AccordionItem, type Selection } from "@heroui/react";
 
@@ -9,6 +9,8 @@ import { LuList } from "react-icons/lu";
 import DeckCardDetailRow from "@app/components/organisms/Deck/DeckCardDetailRow";
 
 import { useAccordionMotion } from "@app/hooks/useAccordionMotion";
+import { useFollowExpansion } from "@app/hooks/useFollowExpansion";
+import { useHeldBodyHeight } from "@app/hooks/useHeldBodyHeight";
 
 type Props = {
   // 表示するカードリストのデッキコード
@@ -17,6 +19,16 @@ type Props = {
   // bg-default-100の面（バージョン一覧のカードなど）に置く場合は"content1"を指定し、
   // 同じ面のデッキコード欄と揃えてコントラストを確保する。
   background?: "default-100" | "content1";
+  /*
+   * 開いても、置いたモーダルの大きさを変えない。中身に合わせて高さの決まるモーダルの本文に置くときに付ける。
+   *
+   * 付けないと、開いたぶんモーダルが伸びて、見出しと下のボタンが開閉のたびに上下へ動く。画面の低い端末では
+   * 上端が画面の外へ出て、閉じるボタン(×)に手が届かなくなっていた。
+   *
+   * 開いているあいだだけ本文の高さを留め、増えたぶんは本文の中で送って見せる。本文は縦にスクロールする箱で、
+   * 中の要素が縮まない(shrink-0)ようにしておくこと。
+   */
+  keepsModalSize?: boolean;
 };
 
 const CARD_LIST_KEY = "cardList";
@@ -43,6 +55,7 @@ const TAP_SLOP_PX = 16;
 export default function CardListAccordion({
   code,
   background = "default-100",
+  keepsModalSize = false,
 }: Props) {
   // 一度でも展開したか。閉じてもfalseへは戻さない。
   // これをkeepContentMountedへ渡すことで、
@@ -51,7 +64,21 @@ export default function CardListAccordion({
   //     画像の読み直し・選択中タブのリセットを避ける
   // の両方を満たす。
   const [hasOpened, setHasOpened] = useState(false);
-  const motionProps = useAccordionMotion();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const { follow, stop } = useFollowExpansion(rootRef);
+  const { hold, release } = useHeldBodyHeight(rootRef);
+
+  const accordionMotion = useAccordionMotion();
+  const motionProps = useMemo<typeof accordionMotion>(
+    () => ({
+      ...accordionMotion,
+      // 閉じ切ったら留めた高さを外す(中身は開く前の高さに戻っているので、見た目は動かない)
+      onAnimationComplete: (definition) => {
+        if (definition === "exit") release();
+      },
+    }),
+    [accordionMotion, release],
+  );
 
   // 開閉の状態。スワイプだった操作による開閉を無視するため、アコーディオン任せにせずここで持つ
   const [expandedKeys, setExpandedKeys] = useState<Selection>(new Set());
@@ -64,8 +91,20 @@ export default function CardListAccordion({
     // スワイプの指を離したときの「押された」は開閉として扱わない
     if (gestureRef.current?.dragged) return;
 
+    const willOpen = keys === "all" || keys.has(CARD_LIST_KEY);
+
     setExpandedKeys(keys);
-    if (keys === "all" || keys.has(CARD_LIST_KEY)) setHasOpened(true);
+    if (willOpen) setHasOpened(true);
+
+    if (!keepsModalSize) return;
+
+    if (willOpen) {
+      // 中身がまだ高さに入っていない今のうちに、本文の高さを留める
+      hold();
+      follow();
+    } else {
+      stop();
+    }
   };
 
   return (
@@ -73,6 +112,7 @@ export default function CardListAccordion({
     // 包まれているため、開閉のタップで編集モーダルが開かないよう伝播を止める。
     // シェア画像は操作用UIを含めたくないため、書き出し時は取り除く。
     <div
+      ref={rootRef}
       data-capture-hide="true"
       onClick={(e) => e.stopPropagation()}
       // 開閉ボタンの押下(usePress)より先に見るため、キャプチャで拾う

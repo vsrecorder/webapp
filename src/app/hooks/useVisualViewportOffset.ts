@@ -23,11 +23,21 @@ export function useVisualViewportOffset(isEnabled: boolean) {
 
     const root = document.documentElement;
 
+    /*
+     * 値が変わらないときは書かない。<html> の CSS 変数はページの全要素が継ぐので、書くたびに
+     * ブラウザは全要素のスタイルを計算し直す。以前はマウント時に必ず「0px」を書いていて、
+     * ハイドレーション直後(いちばんタップが来やすい時)に、どのページでもこの計算が 1 回走っていた
+     * (CPU 4 倍絞りで約 90ms。2027-01-02 の実測)。変数が未設定のあいだは CSS 側の既定値
+     * (var(--vv-offset-top, 0px))が効くので、「未設定」と「0px」は同じ見た目になる。
+     */
+    let written = root.style.getPropertyValue("--vv-offset-top") || "0px";
+
     const update = () => {
-      root.style.setProperty(
-        "--vv-offset-top",
-        `${Math.max(0, Math.round(viewport.offsetTop))}px`,
-      );
+      const next = `${Math.max(0, Math.round(viewport.offsetTop))}px`;
+      if (next === written) return;
+
+      written = next;
+      root.style.setProperty("--vv-offset-top", next);
     };
 
     update();

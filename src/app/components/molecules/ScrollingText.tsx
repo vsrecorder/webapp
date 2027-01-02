@@ -21,11 +21,15 @@ export default function ScrollingText({ text, className, animationClass = "anima
     const check = () => {
       setShouldScroll(textEl.scrollWidth > container.clientWidth);
     };
-    check();
 
     // window の resize だけでは、リロードボタンのように後から表示状態が変わる
     // 兄弟要素によってコンテナ幅が変化するケースを検知できないため、
-    // コンテナ・テキスト双方のサイズ変化を直接監視する
+    // コンテナ・テキスト双方のサイズ変化を直接監視する。
+    //
+    // 最初の判定も ResizeObserver に任せる(見張り始めると、次の描画でレイアウトが済んだあとに
+    // 必ず 1 回呼ばれる)。ここで直接 check() を呼ぶと、その場でページ全体のレイアウトを
+    // やり直させる。ヘッダーの対戦環境の表示がこれを使っているので、どのページでも
+    // ハイドレーションの直後に 60ms(CPU 4 倍絞り)の塞がりになっていた(2027-01-02 の実測)
     const observer = new ResizeObserver(check);
     observer.observe(container);
     observer.observe(textEl);

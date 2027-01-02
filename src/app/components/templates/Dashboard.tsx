@@ -677,6 +677,8 @@ export default async function TemplateDashboard({
   sections.push({
     id: "calendar",
     label: "活動ログのカレンダー",
+    // サーバが描くのは骨格だけ(下の DeferUntilVisible)
+    deferred: true,
     node: (
       <section key="calendar" className="flex flex-col gap-2">
         <h2 className="text-sm font-bold text-default-700">活動ログのカレンダー</h2>

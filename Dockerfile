@@ -63,6 +63,9 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 # package.json の "deepmerge": "file:vendor/deepmerge" が指す先。pnpm install の前に要る
 # (pnpm は vendor/deepmerge の中身を node_modules/.pnpm へ写して使う)。
 COPY vendor ./vendor
+# pnpm-workspace.yaml の patchedDependencies が指すパッチ。これも pnpm install の前に要る
+# (無いと ENOENT で落ちる)。
+COPY patches ./patches
 
 # --frozen-lockfile: pnpm-lock.yaml と package.json / pnpm-workspace.yaml が食い違っていたら、lock を書き換えずに落とす
 RUN pnpm install --frozen-lockfile

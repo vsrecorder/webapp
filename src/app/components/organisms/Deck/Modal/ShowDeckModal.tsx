@@ -52,7 +52,7 @@ import { LuTrophy } from "react-icons/lu";
 import { DeckGetByIdResponseType } from "@app/types/deck";
 import { DeckCodeType } from "@app/types/deck_code";
 
-import { closingPassthroughClassNames } from "@app/utils/modal";
+import { closingPassthroughClassNames, SHORT_WIDE_MODAL_CLASS_NAMES } from "@app/utils/modal";
 import { markDeckModalReopen } from "@app/utils/deckModalReopen";
 import { isZeroDate } from "@app/utils/date";
 import { sortTagsPresetFirst } from "@app/utils/tagOrder";
@@ -244,6 +244,7 @@ export default function ShowDeckModal({
 
   // archived_atがゼロ値(年が1)なら未アーカイブ
   const isArchived = !isZeroDate(deck.archived_at);
+  const closingPassthrough = closingPassthroughClassNames(isOpen);
 
   return (
     <>
@@ -255,11 +256,14 @@ export default function ShowDeckModal({
         isDismissable
         onOpenChange={onOpenChange}
         onClose={() => {}}
-        // 画面に収まらない高さになったら本文の中で送る(上端が画面の外へ出ると、閉じるボタンに手が届かない)
+        // 画面に収まらない高さになったら本文の中で送る(上端が画面の外へ出ると、閉じるボタンに手が届かない)。
+        // 横向きのスマホでは本文の分が残らないので、モーダルを丸ごと送る(SHORT_WIDE_MODAL_CLASS_NAMES)
         scrollBehavior="inside"
         classNames={{
-          base: "sm:max-w-full lg:max-w-2xl max-h-[calc(100%-1rem)] sm:max-h-[calc(100%-8rem)]",
-          ...closingPassthroughClassNames(isOpen),
+          base: `sm:max-w-full lg:max-w-2xl max-h-[calc(100%-1rem)] sm:max-h-[calc(100%-8rem)] ${SHORT_WIDE_MODAL_CLASS_NAMES.base}`,
+          body: SHORT_WIDE_MODAL_CLASS_NAMES.body,
+          wrapper: `${SHORT_WIDE_MODAL_CLASS_NAMES.wrapper} ${closingPassthrough.wrapper}`,
+          backdrop: closingPassthrough.backdrop,
         }}
       >
         <ModalContent>

@@ -92,10 +92,13 @@ describe("CardListAccordion", () => {
 
   // jsdom は配置を計算しないので、本文の高さを留めて外すことだけを見る(大きさは実際の画面で測った)
   describe("keepsModalSize", () => {
-    function renderInBody(keepsModalSize?: boolean) {
+    function renderInBody(keepsModalSize?: boolean, inModalBase = true) {
       render(
-        <div data-testid="body" style={{ overflowY: "auto", height: "300px" }}>
-          <CardListAccordion code={CODE} keepsModalSize={keepsModalSize} />
+        // モーダル本体(縦に並べる箱)と、その中の本文
+        <div style={{ display: inModalBase ? "flex" : "block", flexDirection: "column" }}>
+          <div data-testid="body" style={{ overflowY: "auto", height: "300px" }}>
+            <CardListAccordion code={CODE} keepsModalSize={keepsModalSize} />
+          </div>
         </div>,
       );
       return {
@@ -112,6 +115,14 @@ describe("CardListAccordion", () => {
 
       fireEvent.click(trigger);
       await waitFor(() => expect(body.style.flex).toBe(""), { timeout: 3000 });
+    });
+
+    // 横向きのスマホではモーダルを丸ごと送る。最寄りのスクロールの箱はモーダルの外枠になる
+    it("スクロールの箱が縦に並べる箱の中に無ければ(モーダルの外枠)、留めない", () => {
+      const { body, trigger } = renderInBody(true, false);
+
+      fireEvent.click(trigger);
+      expect(body.style.flex).toBe("");
     });
 
     it("付けなければ本文に触らない", () => {

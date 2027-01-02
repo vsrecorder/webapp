@@ -17,7 +17,7 @@ export default function CreateRecordFloating({ eventType }: Props) {
   return (
     <Button
       isIconOnly
-      aria-label="記事を作成する"
+      aria-label="記録を作成する"
       radius="full"
       size="lg"
       color="primary"

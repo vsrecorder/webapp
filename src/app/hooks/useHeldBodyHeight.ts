@@ -23,6 +23,12 @@ export function useHeldBodyHeight(rootRef: RefObject<HTMLElement | null>) {
     const body = findScrollContainer(rootRef.current);
     if (!body) return;
 
+    // 留められるのは、縦に並べる箱(モーダル本体)の中に置かれた本文だけ。モーダルを丸ごと送る形
+    // (横向きのスマホ。utils/modal.ts の SHORT_WIDE_MODAL_CLASS_NAMES)では、最寄りのスクロールの箱が
+    // モーダルの外枠になる。外枠は留める相手ではないので触らない(モーダルは中身に合わせて伸び、外枠で送る)
+    const parent = body.parentElement;
+    if (!parent || !getComputedStyle(parent).display.includes("flex")) return;
+
     // 開くときの拡大のアニメーションの影響を受けない、配置上の高さで測る
     body.style.flex = `0 1 ${getComputedStyle(body).height}`;
     heldRef.current = body;

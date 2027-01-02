@@ -197,4 +197,43 @@ describe("EnvironmentWindowCard", () => {
 
     errorSpy.mockRestore();
   });
+
+  // ボタンは 6〜10位の下にあるので、閉じるとその行のぶん上へ行く。ページも同じだけ送ってその場に残す
+  it("「6〜10位を閉じる」で、ボタンが上へ動いたぶんだけページも送る(開くときは送らない)", async () => {
+    const ids = ["0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008"];
+    const decks = ids.map((id, i) => row([id], 20 - i, 0.5));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/deck_meta/weekly_usage")) {
+          return Response.json({ ...EXACT, grouping: "first_sprite", decks });
+        }
+        return Response.json(url.includes("/api/decks/all") ? [] : { decks: [] });
+      }),
+    );
+    const scrollBy = vi.fn();
+    vi.stubGlobal("scrollBy", scrollBy);
+
+    const { container } = render(
+      <EnvironmentWindowCard userId="user-1" totalRecords={3} showEmptyState />,
+    );
+    const card = within(container);
+
+    const toggle = await waitFor(() => card.getByRole("button", { name: /6〜10位を見る/ }));
+    expect(toggle.textContent).toContain("あと3件");
+
+    // 出ている行の数に応じてボタンの位置が決まるとみなす(1行50px)
+    vi.spyOn(toggle, "getBoundingClientRect").mockImplementation(
+      () => ({ top: (toggle.getAttribute("aria-expanded") === "true" ? 8 : 5) * 50 }) as DOMRect,
+    );
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(scrollBy).not.toHaveBeenCalled();
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(scrollBy).toHaveBeenCalledWith({ top: -150, behavior: "instant" });
+  });
 });

@@ -45,3 +45,18 @@ overrides:
   # (npm のときは @heroui/theme 基準で解決されたので "$deepmerge" で package.json の指定を参照していた。
   # pnpm では "$" の参照は非推奨)。package.json の dependencies の "deepmerge" と同じ値にしておく
   deepmerge: "file:vendor/deepmerge"
+
+# 依存の中身を直すパッチ(pnpm patch / pnpm patch-commit で作る。置き場は patches/)。
+# パッチは「名前@版」に結び付く。版を上げるとパッチが当たらず pnpm install が落ちるので、
+# 上げるときは新しい版で作り直すか、不要になっていれば消す。Dockerfile も patches/ を install の前に写している。
+# パッチを足した・作り直した・外したあとは、手元の .next/cache を消してからビルドする
+# (webpack のキャッシュは「同じ名前・同じ版」の依存を使い回すので、消さないと前の中身のままになる。
+# CI と Docker のビルドはキャッシュを持ち越さないので関係ない)。
+patchedDependencies:
+  # テーマが変わっていないときは <html> の class を付け直さない。
+  # next-themes はマウントのたびに light / dark を外して付け直す。値が同じでも、ブラウザは class の
+  # 付け外しのたびに全要素のスタイルを計算し直すので、どのページでもハイドレーション直後
+  # (いちばんタップが来やすい時)に約 90ms(CPU 4 倍絞り、2027-01-02 の実測)操作を受けられなかった。
+  # 直したのは dist の 1 か所(g==="class" の分岐に「すでにその状態なら何もしない」を足した)。
+  # next-themes は 2025-03 の 0.4.6 から更新が無い。
+  next-themes@0.4.6: patches/next-themes@0.4.6.patch

@@ -52,7 +52,7 @@ import { LuTrophy } from "react-icons/lu";
 import { DeckGetByIdResponseType } from "@app/types/deck";
 import { DeckCodeType } from "@app/types/deck_code";
 
-import { closingPassthroughClassNames, SHORT_WIDE_MODAL_CLASS_NAMES } from "@app/utils/modal";
+import { closingPassthroughClassNames, LOW_SCREEN_MODAL_CLASS_NAMES } from "@app/utils/modal";
 import { markDeckModalReopen } from "@app/utils/deckModalReopen";
 import { isZeroDate } from "@app/utils/date";
 import { sortTagsPresetFirst } from "@app/utils/tagOrder";
@@ -257,12 +257,12 @@ export default function ShowDeckModal({
         onOpenChange={onOpenChange}
         onClose={() => {}}
         // 画面に収まらない高さになったら本文の中で送る(上端が画面の外へ出ると、閉じるボタンに手が届かない)。
-        // 横向きのスマホでは本文の分が残らないので、モーダルを丸ごと送る(SHORT_WIDE_MODAL_CLASS_NAMES)
+        // 背の低い画面(横向きのスマホなど)では本文の分が残らないので、モーダルを丸ごと送る(LOW_SCREEN_MODAL_CLASS_NAMES)
         scrollBehavior="inside"
         classNames={{
-          base: `sm:max-w-full lg:max-w-2xl max-h-[calc(100%-1rem)] sm:max-h-[calc(100%-8rem)] ${SHORT_WIDE_MODAL_CLASS_NAMES.base}`,
-          body: SHORT_WIDE_MODAL_CLASS_NAMES.body,
-          wrapper: `${SHORT_WIDE_MODAL_CLASS_NAMES.wrapper} ${closingPassthrough.wrapper}`,
+          base: `sm:max-w-full lg:max-w-2xl max-h-[calc(100%-1rem)] sm:max-h-[calc(100%-8rem)] ${LOW_SCREEN_MODAL_CLASS_NAMES.base}`,
+          body: LOW_SCREEN_MODAL_CLASS_NAMES.body,
+          wrapper: `${LOW_SCREEN_MODAL_CLASS_NAMES.wrapper} ${closingPassthrough.wrapper}`,
           backdrop: closingPassthrough.backdrop,
         }}
       >

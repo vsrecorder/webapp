@@ -13,6 +13,26 @@
  */
 @custom-variant short (@media (max-height: 604px));
 
+/*
+ * 中央のモーダルを「本文の中で送る形」(scrollBehavior="inside")にすると、本文の分が残らない画面向けの variant。
+ * この画面ではモーダルを丸ごと送る形に切り替える(utils/modal.ts の LOW_SCREEN_MODAL_CLASS_NAMES)。
+ *
+ * デッキ情報のモーダルは、動かない見出しとフッターだけで約 274px ある。本文に残るのは、
+ *   - 幅 640px 未満(上下の余白が計 16px): 画面の高さ - 290px
+ *   - 幅 640px 以上(上下の余白が計 128px): 画面の高さ - 402px
+ *
+ * 区切りは次のとおり。
+ *   - 高さ 449px 以下(幅は問わない): 横向きのスマホ。いちばん高い機種でも 430px(932×430)で、小さい機種
+ *     (568×320)では本文が 30px しか残らない。縦向きでいちばん低いのは初代 iPhone SE の Safari の 460px
+ *     (本文 170px)なので、縦向きのスマホは入らない
+ *   - 幅 640px 以上・高さ 604px 以下: 余白が広いぶん、早く足りなくなる(605px で本文 203px)。short と同じ高さ
+ */
+@custom-variant low-screen {
+  @media (max-height: 449px), (min-width: 40rem) and (max-height: 604px) {
+    @slot;
+  }
+}
+
 /* メイン領域のドット背景: ライト/ダークでドット色と地色を切り替える */
 .app-dot-bg {
   background-color: #fafcff;

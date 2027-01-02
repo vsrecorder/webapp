@@ -117,7 +117,7 @@ describe("CardListAccordion", () => {
       await waitFor(() => expect(body.style.flex).toBe(""), { timeout: 3000 });
     });
 
-    // 横向きのスマホではモーダルを丸ごと送る。最寄りのスクロールの箱はモーダルの外枠になる
+    // 背の低い画面(横向きのスマホなど)ではモーダルを丸ごと送る。最寄りのスクロールの箱はモーダルの外枠になる
     it("スクロールの箱が縦に並べる箱の中に無ければ(モーダルの外枠)、留めない", () => {
       const { body, trigger } = renderInBody(true, false);
 

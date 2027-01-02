@@ -14,6 +14,7 @@ import ModalBackgroundScrollLock from "@app/components/organisms/Layout/ModalBac
 import CloseModalOnBack from "@app/components/organisms/Layout/CloseModalOnBack";
 import ScrollResetOnNavigation from "@app/components/organisms/Layout/ScrollResetOnNavigation";
 import UpdateOverlay from "@app/components/organisms/Layout/UpdateOverlay";
+import ThemeChangeTransitionGuard from "@app/components/organisms/Layout/ThemeChangeTransitionGuard";
 
 export default function Providers({
   children,
@@ -55,8 +56,10 @@ export default function Providers({
       <HeroUIProvider locale="ja-JP">
         {/* OS連動方式: classで.darkを付与し、既定では端末（OS）のライト/ダーク設定に
             自動追従する。手動トグルで切り替えた場合はその選択を保存して優先する。 */}
-        {/* disableTransitionOnChange: 切替の瞬間だけ全要素のトランジションを止め、
-            要素ごとの変化タイミングのズレ（ちらつき）を防いで一斉に切り替える */}
+        {/* 切り替えの瞬間に全要素のトランジションを止めて一斉に切り替える処理は、next-themes の
+            disableTransitionOnChange ではなく、下の ThemeChangeTransitionGuard が受け持つ。
+            disableTransitionOnChange は、テーマが変わっていないページ表示のたびにもページ全体の
+            スタイルを計算し直させ、読み込み直後の操作を遅らせていた(utils/themeTransitionGuard) */}
         {/* nonce: next-themes は、描画前に <html> へ .dark を付けるインラインスクリプトを出す。
             CSP の script-src は nonce の付いたスクリプトしか通さないので(utils/csp.ts)、
             渡さないとこのスクリプトが止められ、ダーク設定の人に最初の一瞬ライトの画面が出る */}
@@ -64,9 +67,9 @@ export default function Providers({
           attribute="class"
           defaultTheme="system"
           enableSystem
-          disableTransitionOnChange
           nonce={nonce}
         >
+          <ThemeChangeTransitionGuard />
           <UserAvatarProvider>
             {/* ToastProviderはポータルせず、その場にトースト領域(z-100)を描画する。
                 モーダル(z-50、body末尾へポータル)より前面に出すには、この領域が

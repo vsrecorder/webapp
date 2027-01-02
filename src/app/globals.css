@@ -1,3 +1,22 @@
+/*
+ * react-aria(HeroUI のボタン類)が実行時に <head> へ差し込む <style> の中身を、最初からここに入れておく。
+ *
+ * react-aria は、押せる部品が最初にマウントされた時に
+ *   @layer { [data-react-aria-pressable] { touch-action: pan-x pan-y pinch-zoom; } }
+ * を <head> の先頭へ差し込む(usePress。ダブルタップ拡大の待ち時間を無くすため)。
+ * スタイルシートが後から増えると、ブラウザは全要素のスタイルとレイアウトを計算し直す。
+ * これがどのページでもハイドレーション直後に 1 回走っていた(CPU 4 倍絞りで約 120ms+レイアウト 30ms。
+ * 2027-01-02 の実測)。id="react-aria-pressable-style" の要素があれば react-aria は差し込まないので、
+ * ルートレイアウトがその id の空の <style> を出し、規則そのものはこのファイルが持つ
+ * (utils/reactAriaPressableStyle.ts。react-aria 側の中身が変わったらテストが落ちる)。
+ *
+ * レイヤーを @import より前で宣言しているのは、優先順位を react-aria と同じ(いちばん弱い)にするため。
+ * react-aria は <head> の先頭に差し込むので、そのレイヤーは最初に宣言されたことになり、
+ * Tailwind の touch-none / touch-pan-y などがこれに勝つ。後ろで宣言すると逆に勝ってしまい、
+ * モーダルのドラッグなどが効かなくなる。
+ */
+@layer react-aria-pressable;
+
 @import "tailwindcss";
 @plugin './hero.ts';
 
@@ -12,6 +31,13 @@
  * 下部ナビは浮かせたバー(68px)＋画面下端との隙間(16px)で 84px なので、合計 604px。
  */
 @custom-variant short (@media (max-height: 604px));
+
+/* react-aria が実行時に差し込んでいた規則(理由はこのファイルの先頭) */
+@layer react-aria-pressable {
+  [data-react-aria-pressable] {
+    touch-action: pan-x pan-y pinch-zoom;
+  }
+}
 
 /* メイン領域のドット背景: ライト/ダークでドット色と地色を切り替える */
 .app-dot-bg {

@@ -14,6 +14,7 @@ import { OG_SIZE, renderSiteOgImage } from "@app/utils/ogImage";
 import { ogImageUrlFor } from "@app/utils/ogStorage";
 import { CDN_ORIGIN } from "@app/utils/cdn";
 import { NONCE_HEADER } from "@app/utils/csp";
+import { REACT_ARIA_PRESSABLE_STYLE_ID } from "@app/utils/reactAriaPressableStyle";
 import { SITE_DESCRIPTION, SITE_ROBOTS, SITE_TITLE } from "@app/utils/siteMeta";
 
 const domain = process.env.VSRECORDER_DOMAIN;
@@ -113,6 +114,13 @@ export default async function RootLayout({
             __html: platformDetectScript(getStatusBarColor()),
           }}
         />
+        {/*
+          react-aria(HeroUI のボタン類)に、実行時の <style> の差し込みをさせないための目印。
+          この id の要素があると差し込まない。中身は globals.css が最初から持っている
+          (理由は globals.css の先頭。差し込まれると、どのページでもハイドレーション直後に
+          全要素のスタイルとレイアウトが計算し直される)。
+        */}
+        <style id={REACT_ARIA_PRESSABLE_STYLE_ID} />
         {/*
           dev環境では debugMode を有効にし、GA4のDebugViewでイベントを即時検証できるようにする。
           (gtag('config') に debug_mode を渡すだけで、本番の計測には影響しない)

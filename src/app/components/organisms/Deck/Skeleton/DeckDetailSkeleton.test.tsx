@@ -136,6 +136,15 @@ describe("DeckDetailSkeleton", () => {
     expect(screen.queryByText("最新のデッキ")).toBeNull();
   });
 
+  it("新しいバージョンを作るボタンの場所を取り(押せない)、アーカイブ済みなら置かない", () => {
+    const { unmount } = renderSkeleton({ hasDeckCode: true });
+    expect(screen.getByText("このバージョンから新しく作成").closest("[inert]")).toBeTruthy();
+    unmount();
+
+    renderSkeleton({ hasDeckCode: true, isArchived: true });
+    expect(screen.queryByText("このバージョンから新しく作成")).toBeNull();
+  });
+
   it("アーカイブ済みのデッキでは、登録日の横のチップと、別の案内の形にする", () => {
     renderSkeleton({ createdAt: "2026-12-01T00:00:00Z", isArchived: true, hasDeckCode: false });
     expect(screen.getByText("アーカイブ済み")).toBeTruthy();

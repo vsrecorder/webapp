@@ -35,6 +35,7 @@ import {
 } from "react-icons/lu";
 
 import { Modal } from "@app/components/atoms/AppModal";
+import CreateFromVersionButton from "@app/components/organisms/Deck/CreateFromVersionButton";
 import DeckCardDiff from "@app/components/organisms/Deck/DeckCardDiff";
 import CardListAccordion from "@app/components/organisms/Deck/CardListAccordion";
 import FetchError from "@app/components/molecules/FetchError";
@@ -1051,16 +1052,11 @@ export default function DisplayDeckCodesModal({
                                         {/* このバージョンを基準に新バージョンを作成する導線。
                                             差分・デッキコードはこのバージョンを基準にする */}
                                         {showPerVersionCreate && (
-                                          <button
-                                            type="button"
-                                            onClick={() =>
+                                          <CreateFromVersionButton
+                                            onPress={() =>
                                               onOpenCreateDeckCode?.(deckcode)
                                             }
-                                            className="flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-primary/40 bg-primary/5 py-2 text-tiny font-bold text-primary active:opacity-70"
-                                          >
-                                            <LuBookPlus className="text-sm" />
-                                            このバージョンから新しく作成
-                                          </button>
+                                          />
                                         )}
                                       </div>
                                     ) : (

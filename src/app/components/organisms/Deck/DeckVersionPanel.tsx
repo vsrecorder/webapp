@@ -10,6 +10,9 @@ import PulseBar from "@app/components/atoms/PulseBar";
 import TextSkeleton from "@app/components/atoms/TextSkeleton";
 import DeckSprites from "@app/components/molecules/DeckSprites";
 import TagChips from "@app/components/molecules/TagChips";
+import CreateFromVersionButton, {
+  CreateFromVersionButtonSkeleton,
+} from "@app/components/organisms/Deck/CreateFromVersionButton";
 import DeckCardDetailRow, {
   DeckCardDetailRowSkeleton,
 } from "@app/components/organisms/Deck/DeckCardDetailRow";
@@ -22,6 +25,7 @@ import DeckCodeCardSkeleton, {
 
 import { getDeckCodeVersionNumber } from "@app/hooks/useDeckCodes";
 import { useDeckCodeUsage } from "@app/hooks/useDeckCodeUsage";
+import { useSyncOnChange } from "@app/hooks/useSyncOnChange";
 import { useTagResolver } from "@app/hooks/useTagResolver";
 
 import { DeckCodeType } from "@app/types/deck_code";
@@ -41,7 +45,7 @@ import { pickBestVersionId } from "@app/utils/deckVersionStats";
  * バージョンが増えるほどページが伸びて、下の対戦分析・記録一覧が遠くなっていた。
  * 1枚にまとめ、上の列で選んだバージョンの中身を同じ場所に出す。
  *
- * このページでは見るだけにする。メモ・タグの編集、バージョンの追加・削除は、
+ * 選んだバージョンを元に、新しいバージョンをここから作れる。メモ・タグの編集とバージョンの削除は、
  * デッキ一覧から開くバージョン履歴(Modal/DisplayDeckCodes)で行う。
  */
 
@@ -119,8 +123,10 @@ type Props = {
   // バージョンごとの戦績を取るのに使う。セッションの確認中は undefined
   userId: string | undefined;
   isArchived: boolean;
-  // バージョンの無いデッキに出す「デッキのバージョンを作成しよう」から呼ばれる
-  onCreateVersion?: () => void;
+  // 新しいバージョンの作成を始めるときに呼ばれる。base は元にするバージョン(選んでいるもの)で、
+  // バージョンの無いデッキに出す「デッキのバージョンを作成しよう」からは付かない。
+  // アーカイブ済みのデッキでは作れないので、渡されていても入口を出さない
+  onCreateVersion?: (base?: DeckCodeType) => void;
 };
 
 export default function DeckVersionPanel({
@@ -134,6 +140,9 @@ export default function DeckVersionPanel({
 }: Props) {
   // 選んだバージョン。選ぶまで(null)と、選んだものが一覧から消えたときは最新を出す
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // 最新が入れ替わったら(ここから新しいバージョンを作ったとき)、選び直して最新を出す。
+  // 古いバージョンを元に作ると選択が残り、作ったものが出ないため
+  useSyncOnChange({ latestId: latest?.id ?? null }, () => setSelectedId(null));
 
   const { stat: usageStat, isLoading: usageLoading } = useDeckCodeUsage(userId, deckId);
   const resolveTags = useTagResolver();
@@ -144,7 +153,7 @@ export default function DeckVersionPanel({
         <DeckCodeCard
           deckcode={latest}
           totalVersionCount={deckcodes?.length ?? null}
-          onCreateVersion={isArchived ? undefined : onCreateVersion}
+          onCreateVersion={isArchived ? undefined : () => onCreateVersion?.()}
           isArchived={isArchived}
         />
       </PanelCard>
@@ -175,9 +184,12 @@ export default function DeckVersionPanel({
     <PanelCard count={deckcodes?.length}>
       {/* バージョンを選ぶ列。新しい順に左から並べ、多いときは横に送る。
           スクロールバーを出さないので、続きがある側の端に影を重ねて、送れることを伝える。
-          1つしか無いデッキでも出す(一覧が届いてから列が現れると、下がずれるため) */}
+          1つしか無いデッキでも出す(一覧が届いてから列が現れると、下がずれるため)。
+          最新が入れ替わったら作り直し、右へ送ってあった列を先頭(作ったバージョン)へ戻す
+          (下の中身も id を key にしているので、重ならないよう接頭辞を付ける) */}
       {deckcodes ? (
         <HScrollRow
+          key={`versions-${latest.id}`}
           edgeShadows
           wrapperClassName="-mx-3"
           className="px-3 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] scrollbar-none"
@@ -240,6 +252,11 @@ export default function DeckVersionPanel({
 
         {/* デッキ画像とデッキコード */}
         <DeckCodeCard deckcode={selected} />
+
+        {/* 選んでいるバージョンを元に、新しいバージョンを作る */}
+        {!isArchived && onCreateVersion && (
+          <CreateFromVersionButton onPress={() => onCreateVersion(selected)} />
+        )}
 
         {selected.memo && (
           <div className={MEMO_BOX_CLASS}>
@@ -305,6 +322,7 @@ export function DeckVersionPanelSkeleton({
       </div>
       <RecordStripPlaceholder />
       <DeckCodeCardSkeleton />
+      {!isArchived && <CreateFromVersionButtonSkeleton />}
       {memo && (
         <div className={MEMO_BOX_CLASS}>
           <div className="text-tiny font-bold text-default-600">メモ</div>

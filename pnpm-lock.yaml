@@ -304,6 +304,9 @@ importers:
       undici:
         specifier: ^8.14.1
         version: 8.14.1
+      web-vitals:
+        specifier: ^6.2.3
+        version: 6.2.3
     devDependencies:
       '@tailwindcss/postcss':
         specifier: ^4

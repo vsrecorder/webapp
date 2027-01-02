@@ -215,6 +215,18 @@ journalctl -t webapp CONTAINER_NAME=webapp-webapp-standby-1            # 控え�
 journalctl -t webapp -o cat | grep "PM2 log" | grep -v "online\|starting" # ワーカーが落ちた・再起動した記録
 ```
 
+実利用者の INP（押してから画面が変わるまでの時間。Search Console の「INP の問題」の元になる値）も、このログに 1 件 1 行（`web_vitals {…}`）で出ています。画面がページを離れるときに `/api/vitals` へ送ったもので、項目の意味は `src/app/utils/webVitalsReport.ts` にあります。同じ表示（`id`）から複数回届くことがあるので、`id` ごとに最大を取ってから数えます。
+
+```bash
+# Search Console(CrUX)に数えられる端末(Android の Chrome)の、直近 7 日の件数と 75 パーセンタイル
+journalctl -t webapp -o cat --since "7 days ago" | grep -o 'web_vitals {.*' | cut -d' ' -f2- \
+  | jq -s 'map(select(.crux)) | group_by(.id) | map(max_by(.value)) | sort_by(.value) | {count: length, p75: (.[(length * 0.75 | floor)] // {}).value}'
+
+# 200ms を超えた操作を、画面・押した要素・読み込みの段階ごとに数える(多い順)
+journalctl -t webapp -o cat --since "7 days ago" | grep -o 'web_vitals {.*' | cut -d' ' -f2- \
+  | jq -s 'group_by(.id) | map(max_by(.value)) | map(select(.value > 200)) | group_by([.path, .target, .loadState]) | map({n: length, path: .[0].path, target: .[0].target, label: .[0].label, loadState: .[0].loadState, median: (sort_by(.value) | .[(length / 2 | floor)].value)}) | sort_by(-.n)'
+```
+
 実行用イメージはディストロレス（`gcr.io/distroless/nodejs26-debian13`）で、シェルも `wget` も `ps` も入っていません。
 
 - コンテナの中で何かを確かめるときは node に直接やらせます: `docker compose exec -T webapp node -e '...'`

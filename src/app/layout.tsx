@@ -5,6 +5,7 @@ import { preconnect } from "react-dom";
 import "./globals.css";
 
 import LazyGoogleAnalytics from "@app/components/atoms/LazyGoogleAnalytics";
+import WebVitalsReporter from "@app/components/atoms/WebVitalsReporter";
 
 import Layout from "@app/components/templates/Layout";
 import { isDevEnv } from "@app/utils/appIcon";
@@ -118,6 +119,11 @@ export default async function RootLayout({
           (gtag('config') に debug_mode を渡すだけで、本番の計測には影響しない)
         */}
         {gaId ? <LazyGoogleAnalytics gaId={gaId} debugMode={isDevEnv()} nonce={nonce} /> : null}
+        {/*
+          実利用者の INP(押してから画面が変わるまでの時間)を測り、/api/vitals 経由でサーバのログに残す。
+          計測の本体は load のあとで取り込むので、最初に読む JS は増えない(atoms/WebVitalsReporter)。
+        */}
+        <WebVitalsReporter />
         <Layout nonce={nonce}>{children}</Layout>
       </body>
     </html>
